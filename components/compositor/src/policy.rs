@@ -757,6 +757,31 @@ pub enum Action {
     /// Envoie la fenêtre focusée à l'espace N puis bascule avec elle
     /// (convention sway — v0.6 étape 3, tiling).
     WorkspaceSend(usize),
+    /// Lance un outil de bureau v0.7 (client layer-shell).
+    Tool(Tool),
+}
+
+/// Outils de bureau lancés par raccourci (v0.7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tool {
+    Launcher,
+    Center,
+    Overview,
+    AltTab,
+    AltTabPrev,
+}
+
+impl Tool {
+    /// Programme et arguments (installés dans /usr/bin).
+    pub fn command(self) -> (&'static str, &'static [&'static str]) {
+        match self {
+            Tool::Launcher => ("yaor-launcher", &[]),
+            Tool::Center => ("yaor-center", &[]),
+            Tool::Overview => ("yaor-switcher", &["--overview"]),
+            Tool::AltTab => ("yaor-switcher", &["--alttab"]),
+            Tool::AltTabPrev => ("yaor-switcher", &["--alttab-prev"]),
+        }
+    }
 }
 
 /// Identifie l'action déclenchée par la touche pressée (raccourcis
@@ -777,6 +802,11 @@ pub fn find_action(mods: &ModifiersState, raw: Keysym, modified: Keysym) -> Opti
         (&cfg.keys.ratio_shrink, Action::RatioShrink),
         (&cfg.keys.quit, Action::Quit),
         (&cfg.keys.minimize, Action::Minimize),
+        (&cfg.keys.launcher, Action::Tool(Tool::Launcher)),
+        (&cfg.keys.center, Action::Tool(Tool::Center)),
+        (&cfg.keys.overview, Action::Tool(Tool::Overview)),
+        (&cfg.keys.alt_tab, Action::Tool(Tool::AltTab)),
+        (&cfg.keys.alt_tab_prev, Action::Tool(Tool::AltTabPrev)),
     ];
     // Espaces de travail (étape 3) : bascule Mod+N, envoi Mod+Shift+N.
     // Indice hors bornes (config plus longue que WORKSPACE_COUNT) :
@@ -828,6 +858,7 @@ pub fn parse_shortcut(spec: &str) -> Option<(ModifiersState, Keysym)> {
                         "Up" | "up" => Keysym::Up,
                         "Down" | "down" => Keysym::Down,
                         "Tab" | "tab" => Keysym::Tab,
+                        "Space" | "space" => Keysym::space,
                         "Return" | "Enter" => Keysym::Return,
                         "Escape" | "Esc" => Keysym::Escape,
                         _ => return None,
@@ -878,6 +909,11 @@ pub fn run_action(state: &mut Yaor, action: Action) {
     }
 
     match action {
+        Action::Tool(tool) => {
+            let (prog, args) = tool.command();
+            let socket = state.socket_name.clone();
+            state.launcher.spawn_tool(&socket, prog, args);
+        }
         Action::Quit => {
             tracing::info!("arrêt demandé par un raccourci");
             state.running.store(false, std::sync::atomic::Ordering::SeqCst);
@@ -1041,7 +1077,7 @@ pub(crate) fn same_window(a: &WindowElement, b: &WindowElement) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_shortcut;
+    use super::{parse_shortcut, Tool};
     use smithay::input::keyboard::Keysym;
 
     /// Leçon t-diag-key2 (run du 2026-10-28) : « Mod+Q » désigne la
@@ -1067,5 +1103,16 @@ mod tests {
         // Mod+g (ratio) et Mod+Tab (maître) inchangés.
         assert_eq!(parse_shortcut("Mod+g").unwrap().1, Keysym::from_char('g'));
         assert_eq!(parse_shortcut("Mod+Tab").unwrap().1, Keysym::Tab);
+        assert_eq!(parse_shortcut("Mod+Space").unwrap().1, Keysym::space);
+        let (m, k) = parse_shortcut("Alt+Shift+Tab").unwrap();
+        assert!(m.alt && m.shift && !m.logo && k == Keysym::Tab, "Alt+Maj+Tab");
     }
+
+    #[test]
+    fn outils_v07_ont_leur_commande() {
+        assert_eq!(Tool::Overview.command(), ("yaor-switcher", &["--overview"][..]));
+        assert_eq!(Tool::AltTabPrev.command().1, &["--alttab-prev"]);
+        assert_eq!(Tool::Launcher.command(), ("yaor-launcher", &[][..]));
+    }
+
 }

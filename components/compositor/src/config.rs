@@ -66,13 +66,13 @@ impl Palette {
     /// repli par couleur.
     pub fn from_config(t: &yaor_config::ThemeConfig) -> Palette {
         Palette {
-            accent: Palette::color(&t.accent, 0xFFE8_862E),
-            accent_dark: Palette::color(&t.accent_dark, 0xFFB9_6A1F),
-            panel_bg: Palette::color(&t.panel_bg, 0xFF10_1014),
-            button_bg: Palette::color(&t.button_bg, 0xFF26_262E),
-            text_fg: Palette::color(&t.text_fg, 0xFFF2_E8DC),
-            text_gray: Palette::color(&t.text_gray, 0xFF8A_8A92),
-            separator: Palette::color(&t.separator, 0xFF2A_2A33),
+            accent: Palette::color(&t.accent, 0xFFFF_7A1A),
+            accent_dark: Palette::color(&t.accent_dark, 0xFFC8_5A0B),
+            panel_bg: Palette::color(&t.panel_bg, 0xFF0B_0D12),
+            button_bg: Palette::color(&t.button_bg, 0xFF18_1C25),
+            text_fg: Palette::color(&t.text_fg, 0xFFF4_F1EC),
+            text_gray: Palette::color(&t.text_gray, 0xFF98_A0B3),
+            separator: Palette::color(&t.separator, 0xFF23_2834),
             corner_radius: (t.corner_radius as i32).clamp(Palette::RAYON_MIN, Palette::RAYON_MAX),
             shadow: if t.shadow.is_finite() {
                 t.shadow.clamp(0.0, 1.0)
@@ -285,7 +285,7 @@ mod tests {
         assert_eq!(p.corner_radius, Palette::RAYON_MAX);
         assert_eq!(p.shadow, 1.0);
         // Chaîne invalide : repli canonique, jamais du noir.
-        assert_eq!(p.accent, 0xFFE8_862E);
+        assert_eq!(p.accent, 0xFFFF_7A1A);
 
         update(|c| {
             c.theme.corner_radius = 0;

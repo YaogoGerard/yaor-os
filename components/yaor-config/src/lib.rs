@@ -101,6 +101,14 @@ pub struct KeysConfig {
     /// elle (convention sway). Même convention d'indices que
     /// `workspace`.
     pub workspace_send: Vec<String>,
+    /// Outils de bureau (v0.7), lancés comme clients layer-shell :
+    /// lanceur de recherche, centre de contrôle, vue d'ensemble des
+    /// fenêtres, sélecteur Alt+Tab (avant / arrière).
+    pub launcher: String,
+    pub center: String,
+    pub overview: String,
+    pub alt_tab: String,
+    pub alt_tab_prev: String,
 }
 
 impl Default for KeysConfig {
@@ -124,6 +132,11 @@ impl Default for KeysConfig {
                 .iter()
                 .map(|s| s.to_string())
                 .collect(),
+            launcher: "Mod+Space".to_string(),
+            center: "Mod+n".to_string(),
+            overview: "Mod+o".to_string(),
+            alt_tab: "Alt+Tab".to_string(),
+            alt_tab_prev: "Alt+Shift+Tab".to_string(),
         }
     }
 }
@@ -307,6 +320,10 @@ pub struct ThemeConfig {
     pub corner_radius: u32,
     /// Intensité de l'ombre des fenêtres (0.0 = pas d'ombre, 1.0 = max).
     pub shadow: f64,
+    /// Couleurs sémantiques (v0.7 identité Braise) : succès / alerte / danger.
+    pub ok: String,
+    pub warn: String,
+    pub danger: String,
 
     // --- v0.7 « Verre » : style de surface et matériau glass --------------
     // Tous les champs ont un défaut : un `[theme]` v0.6 reste valable et
@@ -334,28 +351,10 @@ pub struct ThemeConfig {
 }
 
 impl Default for ThemeConfig {
+    /// Identité v0.7 « Braise » : verre sur graphite nuit, accent tiré du
+    /// logo. `presets::flat()` conserve la palette v0.6 (ambre sur noir).
     fn default() -> Self {
-        Self {
-            accent: "#E8862E".to_string(),
-            accent_dark: "#B96A1F".to_string(),
-            panel_bg: "#101014".to_string(),
-            button_bg: "#26262E".to_string(),
-            text_fg: "#F2E8DC".to_string(),
-            text_gray: "#8A8A92".to_string(),
-            separator: "#2A2A33".to_string(),
-            corner_radius: 10,
-            shadow: 0.55,
-            name: "flat".to_string(),
-            style: "flat".to_string(),
-            glass_blur: 22,
-            glass_opacity: 0.55,
-            glass_saturation: 1.35,
-            glass_tint: String::new(),
-            glass_border: "#FFFFFF2E".to_string(),
-            glass_highlight: 0.5,
-            glass_grain: 0.03,
-            anim_ms: 150,
-        }
+        crate::presets::glass_braise()
     }
 }
 
@@ -630,10 +629,11 @@ mod tests {
     }
 
     #[test]
-    fn theme_defaut_ambre_sur_noir() {
+    fn theme_defaut_braise_sur_graphite() {
         let cfg = DesktopConfig::parse_str("").unwrap();
-        assert_eq!(parse_color(&cfg.theme.accent), Some(0xFFE8862E));
-        assert_eq!(cfg.theme.corner_radius, 10);
+        assert_eq!(parse_color(&cfg.theme.accent), Some(0xFFFF7A1A));
+        assert!(cfg.theme.is_glass(), "identité v0.7 : verre par défaut");
+        assert_eq!(cfg.theme.corner_radius, 14);
         assert!(cfg.theme.shadow > 0.0 && cfg.theme.shadow <= 1.0);
     }
 
@@ -720,6 +720,17 @@ mod tests {
         assert_eq!(cfg.wallpaper.path, "/usr/share/yaor/fond_ecran.png");
         assert_eq!(cfg.wallpaper.fit, ImageFit::Cover);
         assert_eq!(cfg.logo.path, "/usr/share/yaor/logo.png");
+    }
+
+    #[test]
+    fn raccourcis_des_outils_v07_par_defaut_et_surchargeables() {
+        let cfg = DesktopConfig::parse_str("").unwrap();
+        assert_eq!(cfg.keys.launcher, "Mod+Space");
+        assert_eq!(cfg.keys.alt_tab, "Alt+Tab");
+        assert_eq!(cfg.keys.alt_tab_prev, "Alt+Shift+Tab");
+        let cfg = DesktopConfig::parse_str("[keys]\nlauncher = \"Ctrl+Space\"\n").unwrap();
+        assert_eq!(cfg.keys.launcher, "Ctrl+Space");
+        assert_eq!(cfg.keys.center, "Mod+n", "les autres gardent leur défaut");
     }
 
     #[test]

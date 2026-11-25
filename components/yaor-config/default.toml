@@ -50,8 +50,15 @@ quit = "Mod+Shift+E"
 workspace = ["Mod+1", "Mod+2", "Mod+3", "Mod+4", "Mod+5"]
 workspace_send = ["Mod+Shift+1", "Mod+Shift+2", "Mod+Shift+3", "Mod+Shift+4", "Mod+Shift+5"]
 
+# Outils de bureau v0.7 (clients layer-shell lancés par le compositor) :
+launcher = "Mod+Space"      # recherche : applications, calcul, « > commande »
+center = "Mod+n"            # centre de contrôle : réseau, son, luminosité, notifications
+overview = "Mod+o"          # vue d'ensemble de toutes les fenêtres
+alt_tab = "Alt+Tab"         # sélecteur ; la sélection est validée au relâchement d'Alt
+alt_tab_prev = "Alt+Shift+Tab"
+
 # Fond d'écran réel (1e.fond) : image fournie, couvre tout l'écran.
-# Chemin vide = dégradé procédural (identité « ambre sur noir »).
+# Chemin vide = dégradé procédural aux couleurs de l'accent.
 [wallpaper]
 path = "/usr/share/yaor/fond_ecran.png"
 fit = "cover"
@@ -61,30 +68,46 @@ fit = "cover"
 [logo]
 path = "/usr/share/yaor/logo.png"
 
-# Thème « ambre sur noir » (1e.theme) — palette canonique du branding.
-# Couleurs « #RRGGBB » (ou « #RRGGBBAA ») routées par le compositor
-# (décorations, à chaud au SIGHUP) et par les clients du bureau
-# (panel, dock — à leur démarrage).
+# Thème v0.7 « Braise » : graphite nuit + accent tiré du logo, VERRE par
+# défaut. Couleurs « #RRGGBB » (ou « #RRGGBBAA ») routées par le compositor
+# (barres de titre, à chaud au SIGHUP) et par les clients du bureau (panel,
+# dock, notifications, centre de contrôle, lanceur… — rechargés au SIGHUP).
 # Une valeur invalide retombe sur la couleur canonique, pas sur du noir.
 # corner_radius : borné 2..24 ; shadow : 0.0 (aucune) à 1.0 (max).
+# Ce bloc est EXACTEMENT le préset « glass-braise » ; un autre thème s'applique
+# par `yaor-ctl theme set <préset>` ou l'app Réglages (qui réécrivent ce bloc).
 [theme]
-accent = "#E8862E"
-accent_dark = "#B96A1F"
-panel_bg = "#101014"
-button_bg = "#26262E"
-text_fg = "#F2E8DC"
-text_gray = "#8A8A92"
-separator = "#2A2A33"
-corner_radius = 10
-shadow = 0.55
+name = "glass-braise"
+style = "glass"
+accent = "#FF7A1A"
+accent_dark = "#C85A0B"
+panel_bg = "#0B0D12"
+button_bg = "#181C25"
+text_fg = "#F4F1EC"
+text_gray = "#98A0B3"
+separator = "#232834"
+ok = "#34D399"
+warn = "#FBBF24"
+danger = "#F87171"
+corner_radius = 14
+shadow = 0.7
+glass_blur = 24
+glass_opacity = 0.52
+glass_saturation = 1.4
+glass_tint = "#0C1017"
+glass_border = "#FFEBD638"
+glass_highlight = 0.55
+glass_grain = 0.03
+anim_ms = 150
 
 # --- v0.7 « Verre » (matière des surfaces) -----------------------------------
-# `style = "flat"` (défaut) : rendu v0.6 EXACT, conforme aux PNG du design.
+# Identité v0.7 « Braise » : verre par défaut. `style = "flat"` + le préset
+# « flat » redonnent la palette et le rendu v0.6 (ambre sur noir, opaque).
 # `style = "glass"` : fond d'écran flouté + teinte + liseré spéculaire sur
 # barre, taskbar, menu, dialog, dock et barres de titre des fenêtres.
 # Le plus simple : un préset complet, par script ou par l'app Réglages —
 #   yaor-ctl theme list
-#   yaor-ctl theme set glass-glacier      # flat | glass-ambre | glass-glacier
+#   yaor-ctl theme set glass-glacier      # flat | glass-braise | glass-glacier
 #                                         # | glass-amethyste | glass-emeraude
 #   yaor-ctl theme tune glass_blur=30 accent=#5AB8FF
 # Clés (toutes optionnelles ; bornes appliquées, valeurs invalides refusées
@@ -99,10 +122,6 @@ shadow = 0.55
 #   glass_highlight  0..1    reflet du bord haut
 #   glass_grain      0..1    grain anti-banding
 #   anim_ms          0..600  animation d'ouverture des fenêtres (0 = aucune)
-# style = "flat"
-# glass_blur = 22
-# glass_opacity = 0.55
-# anim_ms = 150
 
 # Dock du profil macOS-like (v0.6 étape 2, `yaor-dock`) : barre
 # flottante centrée en bas, sans zone exclusive (les fenêtres gardent

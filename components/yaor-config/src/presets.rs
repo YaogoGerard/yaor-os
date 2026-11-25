@@ -8,21 +8,21 @@ use crate::{edit, ThemeConfig};
 
 /// Noms des présets, dans l'ordre d'affichage des cartes de Réglages.
 pub const NAMES: &[&str] = &[
-    "flat",
-    "glass-ambre",
+    "glass-braise",
     "glass-glacier",
     "glass-amethyste",
     "glass-emeraude",
+    "flat",
 ];
 
 /// Libellé affichable d'un préset.
 pub fn label(name: &str) -> &'static str {
     match name {
-        "flat" => "Classique (plat)",
-        "glass-ambre" => "Verre ambre",
-        "glass-glacier" => "Verre glacier",
-        "glass-amethyste" => "Verre améthyste",
-        "glass-emeraude" => "Verre émeraude",
+        "flat" => "Classique",
+        "glass-braise" => "Braise",
+        "glass-glacier" => "Glacier",
+        "glass-amethyste" => "Améthyste",
+        "glass-emeraude" => "Émeraude",
         _ => "Personnalisé",
     }
 }
@@ -52,6 +52,9 @@ fn glass(
         separator: separator.to_string(),
         glass_tint: tint.to_string(),
         glass_border: border.to_string(),
+        ok: "#34D399".to_string(),
+        warn: "#FBBF24".to_string(),
+        danger: "#F87171".to_string(),
         corner_radius: 14,
         shadow: 0.70,
         glass_blur: 24,
@@ -63,25 +66,48 @@ fn glass(
     }
 }
 
+/// Identité v0.7 « Braise » : graphite nuit + accent tiré du logo.
+pub fn glass_braise() -> ThemeConfig {
+    glass(
+        "glass-braise", "#FF7A1A", "#C85A0B", "#0B0D12", "#181C25", "#F4F1EC",
+        "#98A0B3", "#232834", "#0C1017", "#FFEBD638",
+    )
+}
+
+/// Palette v0.6 « ambre sur noir », verre coupé : le rendu historique.
+pub fn flat() -> ThemeConfig {
+    ThemeConfig {
+        name: "flat".to_string(),
+        style: "flat".to_string(),
+        accent: "#E8862E".to_string(),
+        accent_dark: "#B96A1F".to_string(),
+        panel_bg: "#101014".to_string(),
+        button_bg: "#26262E".to_string(),
+        text_fg: "#F2E8DC".to_string(),
+        text_gray: "#8A8A92".to_string(),
+        separator: "#2A2A33".to_string(),
+        corner_radius: 10,
+        shadow: 0.55,
+        ..glass_braise()
+    }
+}
+
 /// Résout un préset par son nom (insensible à la casse).
 pub fn preset(name: &str) -> Option<ThemeConfig> {
     match name.trim().to_ascii_lowercase().as_str() {
-        "flat" => Some(ThemeConfig::default()),
-        "glass-ambre" => Some(glass(
-            "glass-ambre", "#E8862E", "#B96A1F", "#101014", "#26262E",
-            "#F2E8DC", "#8A8A92", "#2A2A33", "#17120E", "#FFE6C833",
-        )),
+        "flat" => Some(flat()),
+        "glass-braise" => Some(glass_braise()),
         "glass-glacier" => Some(glass(
-            "glass-glacier", "#5AB8FF", "#2F7FBF", "#0B1018", "#1B2533",
-            "#E6F1FA", "#8797A8", "#223044", "#0A1420", "#CFE8FF38",
+            "glass-glacier", "#5AB8FF", "#2F7FBF", "#0A0F18", "#1A2433",
+            "#E8F2FB", "#8797A8", "#1F2D42", "#09131F", "#D6EBFF3A",
         )),
         "glass-amethyste" => Some(glass(
-            "glass-amethyste", "#B48CFF", "#7F58C9", "#120E1A", "#261E36",
-            "#EEE6FA", "#9890A8", "#2E2540", "#130E1E", "#E4D4FF38",
+            "glass-amethyste", "#B48CFF", "#7F58C9", "#110D19", "#241D34",
+            "#F0E8FB", "#9890A8", "#2C2440", "#120E1D", "#E8DAFF3A",
         )),
         "glass-emeraude" => Some(glass(
-            "glass-emeraude", "#3DDC97", "#1F9C6A", "#0A1411", "#16261F",
-            "#E3F5EC", "#85A094", "#1F332A", "#091612", "#C8FFE638",
+            "glass-emeraude", "#3DDC97", "#1F9C6A", "#09130F", "#15251E",
+            "#E6F6EE", "#85A094", "#1D3128", "#08150F", "#CCFFE83A",
         )),
         _ => None,
     }
@@ -105,6 +131,9 @@ pub fn keys(t: &ThemeConfig) -> Vec<(&'static str, String)> {
         ("text_fg", edit::q(&t.text_fg)),
         ("text_gray", edit::q(&t.text_gray)),
         ("separator", edit::q(&t.separator)),
+        ("ok", edit::q(&t.ok)),
+        ("warn", edit::q(&t.warn)),
+        ("danger", edit::q(&t.danger)),
         ("corner_radius", t.corner_radius.to_string()),
         ("shadow", f(t.shadow)),
         ("glass_blur", t.glass_blur.to_string()),
@@ -140,7 +169,7 @@ pub fn clamp_theme(t: &mut ThemeConfig) {
 /// Clés réglables à l'unité (ordre d'affichage de `theme get`).
 pub const TUNABLE: &[&str] = &[
     "style", "accent", "accent_dark", "panel_bg", "button_bg", "text_fg", "text_gray",
-    "separator", "corner_radius", "shadow", "glass_blur", "glass_opacity",
+    "separator", "ok", "warn", "danger", "corner_radius", "shadow", "glass_blur", "glass_opacity",
     "glass_saturation", "glass_tint", "glass_border", "glass_highlight", "glass_grain",
     "anim_ms",
 ];
@@ -182,6 +211,9 @@ pub fn set_key(t: &mut ThemeConfig, k: &str, v: &str) -> Result<(), String> {
         "text_fg" => t.text_fg = color(v)?,
         "text_gray" => t.text_gray = color(v)?,
         "separator" => t.separator = color(v)?,
+        "ok" => t.ok = color(v)?,
+        "warn" => t.warn = color(v)?,
+        "danger" => t.danger = color(v)?,
         "glass_tint" => t.glass_tint = if v.is_empty() { String::new() } else { color(v)? },
         "glass_border" => t.glass_border = color(v)?,
         "corner_radius" => t.corner_radius = uint(v)?,
@@ -241,11 +273,14 @@ mod tests {
     }
 
     #[test]
-    fn flat_est_exactement_le_defaut_v06() {
+    fn flat_est_la_palette_v06_et_le_defaut_est_braise() {
         let t = preset("flat").unwrap();
-        assert_eq!(t, ThemeConfig::default());
         assert!(!t.is_glass());
-        assert_eq!(t.accent, "#E8862E");
+        assert_eq!((t.accent.as_str(), t.panel_bg.as_str()), ("#E8862E", "#101014"));
+        assert_eq!(t.corner_radius, 10);
+        let d = ThemeConfig::default();
+        assert_eq!(d, preset("glass-braise").unwrap());
+        assert!(d.is_glass());
     }
 
     #[test]
@@ -271,6 +306,15 @@ mod tests {
     }
 
     #[test]
+    fn le_default_toml_livre_est_exactement_le_preset_braise() {
+        // Régression évitée : un default.toml qui fixerait une autre palette
+        // écraserait l'identité par défaut sur l'ISO.
+        let txt = include_str!("../default.toml");
+        let cfg = DesktopConfig::parse_str(txt).expect("default.toml");
+        assert_eq!(cfg.theme, preset("glass-braise").unwrap());
+    }
+
+    #[test]
     fn clamp_borne_les_curseurs() {
         let mut t = ThemeConfig { glass_blur: 999, glass_opacity: 5.0, corner_radius: 99, ..Default::default() };
         clamp_theme(&mut t);
@@ -280,13 +324,13 @@ mod tests {
 
     #[test]
     fn tune_valide_borne_et_n_ecrit_que_le_necessaire() {
-        let base = apply_to_text("# garde\n", "glass-ambre").unwrap();
+        let base = apply_to_text("# garde\n", "glass-braise").unwrap();
         let o = tune_text(&base, &[("glass_blur", "999"), ("accent", "#112233")]).unwrap();
         let cfg = DesktopConfig::parse_str(&o).unwrap();
         assert_eq!(cfg.theme.glass_blur, 48, "borné");
         assert_eq!(cfg.theme.accent, "#112233");
         assert_eq!(cfg.theme.name, "custom");
-        assert_eq!(cfg.theme.glass_opacity, preset("glass-ambre").unwrap().glass_opacity, "intact");
+        assert_eq!(cfg.theme.glass_opacity, preset("glass-braise").unwrap().glass_opacity, "intact");
         assert!(o.contains("# garde"));
     }
 
@@ -314,9 +358,11 @@ mod tests {
     }
 
     #[test]
-    fn partiel_v06_reste_valable_et_plat() {
+    fn partiel_v06_reste_valable_et_prend_le_verre_braise() {
         let cfg = DesktopConfig::parse_str("[theme]\naccent = \"#00AAFF\"\n").unwrap();
-        assert!(!cfg.theme.is_glass());
+        assert!(cfg.theme.is_glass(), "clé style absente : défaut v0.7");
+        assert_eq!(cfg.theme.accent, "#00AAFF");
+        assert_eq!(cfg.theme.panel_bg, "#0B0D12");
         assert_eq!(cfg.theme.anim_ms, 150);
     }
 }
