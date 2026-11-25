@@ -781,7 +781,7 @@ mod tests {
         assert_eq!(lighten(0xFF00_0000, 1.0), 0xFFFF_FFFF);
         assert_eq!(lighten(0xFF00_0000, 0.0), 0xFF00_0000);
         // #26262E éclairci de 28 % : composantes relevées, alpha intact.
-        let c = lighten(0xFF26_262E, 0.28);
+        let c = lighten(0xFF18_1C25, 0.28);
         assert_eq!(c & 0xFF00_0000, 0xFF00_0000);
         assert!(c & 0xFF > 0x2E, "composante bleue relevée");
     }

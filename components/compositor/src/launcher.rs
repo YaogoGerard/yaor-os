@@ -31,6 +31,11 @@ use yaor_config::Profile;
 pub struct Launcher {
     panel: Option<Child>,
     dock: Option<Child>,
+    /// Démon de notifications (v0.7) : voulu des trois profils.
+    notifyd: Option<Child>,
+    /// Outils lancés par raccourci (lanceur, centre, sélecteur) : suivis
+    /// seulement pour être récoltés (pas de zombies).
+    tools: Vec<Child>,
 }
 
 /// Autostart actif ? Défaut ON (l'image réelle lance le shell du
@@ -73,7 +78,11 @@ impl Launcher {
     /// élu ; les surfaces layer-shell masquées reviennnent de la
     /// même façon qu'au SIGHUP direct des harnais.
     pub fn sighup_children(&mut self) {
-        for (name, child) in [("panel", self.panel.as_mut()), ("dock", self.dock.as_mut())] {
+        for (name, child) in [
+            ("panel", self.panel.as_mut()),
+            ("dock", self.dock.as_mut()),
+            ("notifyd", self.notifyd.as_mut()),
+        ] {
             if let Some(child) = child {
                 // SIGHUP = rechargement, pas terminaison.
                 let r = unsafe { libc::kill(child.id() as libc::c_int, libc::SIGHUP) };
@@ -97,6 +106,16 @@ impl Launcher {
             match self.panel.is_some() {
                 true => tracing::info!("launcher : panel lancé (profil {label})"),
                 false => tracing::warn!("launcher : lancement du panel impossible"),
+            }
+        }
+
+        // Démon de notifications : voulu des trois profils (cartes de verre
+        // en haut à droite, historique pour le centre de contrôle).
+        if self.notifyd.is_none() {
+            self.notifyd = spawn_client("yaor-notifyd", socket_name);
+            match self.notifyd.is_some() {
+                true => tracing::info!("launcher : notifyd lancé (profil {label})"),
+                false => tracing::warn!("launcher : lancement de notifyd impossible"),
             }
         }
 
@@ -139,6 +158,38 @@ impl Launcher {
             tracing::info!("launcher : dock arrêté (démontage)");
         }
         self.dock = None;
+        if let Some(child) = self.notifyd.as_mut() {
+            terminate_child(child);
+            tracing::info!("launcher : notifyd arrêté (démontage)");
+        }
+        self.notifyd = None;
+        for child in self.tools.iter_mut() {
+            terminate_child(child);
+        }
+        self.tools.clear();
+    }
+
+    /// Lance un outil de bureau (v0.7) à la demande d'un raccourci. Les
+    /// outils se protègent seuls contre le double lancement (instance
+    /// unique) ; ici on récolte seulement les processus terminés.
+    pub fn spawn_tool(&mut self, socket_name: &Option<OsString>, program: &str, args: &[&str]) {
+        self.tools.retain_mut(|c| matches!(c.try_wait(), Ok(None)));
+        let Some(socket_name) = socket_name else {
+            return;
+        };
+        let runtime_dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".to_string());
+        match Command::new(format!("/usr/bin/{program}"))
+            .args(args)
+            .env("WAYLAND_DISPLAY", socket_name)
+            .env("XDG_RUNTIME_DIR", runtime_dir)
+            .spawn()
+        {
+            Ok(child) => {
+                tracing::info!("launcher : outil lancé : {program} {}", args.join(" "));
+                self.tools.push(child);
+            }
+            Err(err) => tracing::warn!("launcher : lancement de {program} impossible : {err}"),
+        }
     }
 }
 
