@@ -47,6 +47,11 @@ Ce dossier consigne les **décisions structurantes** du projet : pourquoi un cho
 | [ADR-021](ADR-021-openssl-et-curl-dans-le-socle-v0-2.md) | OpenSSL et curl dans le socle v0.2 (mode installé) | Accepté |
 | [ADR-022](ADR-022-version-de-produit-et-d-image.md) | Version de produit et version d'image | Accepté |
 | [ADR-023](ADR-023-limine-embarque-dans-le-media-live.md) | Limine embarqué dans le média live | Accepté |
+| [ADR-024](ADR-024-base-graphique-v0-3.md) | Base graphique v0.3 : mesa, libinput, Wayland, PipeWire | Accepté |
+| [ADR-025](ADR-025-securite-session-graphique.md) | Durcissement de la session graphique | Accepté |
+| [ADR-026](ADR-026-rendu-gpu-gnome.md) | Rendu GPU du bureau « à la GNOME » | Proposé |
+| [ADR-027](ADR-027-theme-verre.md) | Thème « Verre » : jetons `[theme]` + matériau CPU partagé | Proposé (v0.7) |
+| [ADR-028](ADR-028-identite-braise.md) | Identité « Braise » et composants de bureau v0.7 | Proposé (v0.7) |
 
 ## Principe de décision
 
