@@ -50,7 +50,7 @@ use wayland_protocols_wlr::foreign_toplevel::v1::client::{
     zwlr_foreign_toplevel_manager_v1::{Event as ManagerEvent, ZwlrForeignToplevelManagerV1},
 };
 use yaor_ui::{
-    dim, draw_text_scaled, fill_circle, fill_rrect, fill_rrect_premul, glyph, Theme,
+    fill_circle, fill_rrect, fill_rrect_premul, Theme,
 };
 
 const PROG: &str = "yaor-dock";
@@ -103,8 +103,6 @@ impl Geometry {
     const MARGIN_BOTTOM: u32 = 10;
     /// Rayon des coins de la barre (px).
     const BAR_RADIUS: i32 = 20;
-    /// Rayon des coins d'une tuile (px).
-    const TILE_RADIUS: i32 = 13;
 
     fn from_config(cfg: &yaor_config::DockConfig) -> Geometry {
         let height = cfg.height.clamp(Self::MIN_H, Self::MAX_H);
@@ -152,27 +150,6 @@ impl Geometry {
         })
     }
 
-    /// Échelle du glyphe dans une tuile (police 5x7) : 1 à 3.
-    fn glyph_scale(&self) -> i32 {
-        (((self.icon as i32) - 14) / 7).clamp(1, 3)
-    }
-}
-
-/// Initiale affichée dans une tuile de fenêtre : premier caractère
-/// alphanumérique de l'app_id, sinon du titre, sinon « . » (la police
-/// bitmap n'a pas de glyphe vide).
-fn initial(app_id: &str, title: &str) -> char {
-    let pick = |s: &str| {
-        s.chars()
-            .find(|c| c.is_ascii_alphanumeric())
-            .map(|c| c.to_ascii_uppercase())
-    };
-    let ch = pick(app_id).or_else(|| pick(title)).unwrap_or('.');
-    if glyph(ch).is_some() {
-        ch
-    } else {
-        '.'
-    }
 }
 
 /// Dock visible pour un profil donné : il n'appartient qu'au profil
@@ -222,6 +199,106 @@ struct Dock {
     pool_capacity: usize,
     pointer: Option<wl_pointer::WlPointer>,
     exit: bool,
+}
+
+/// Vue minimale d'une fenêtre pour le dock (sans handle Wayland : le rendu
+/// est testable et rendu en image hors session).
+struct DockItem {
+    app_id: String,
+    activated: bool,
+    minimized: bool,
+}
+
+/// Rendu du dock (identité v0.7) : barre de verre, logo YAOR comme lanceur,
+/// une tuile d'application dessinée par fenêtre (icône + dégradé), pastille
+/// d'état dessous, survol = la tuile se soulève. Pur : aucune dépendance
+/// Wayland.
+#[allow(clippy::too_many_arguments)]
+fn paint_dock(
+    canvas: &mut [u8],
+    w: i32,
+    h: i32,
+    geom: &Geometry,
+    theme: &Theme,
+    items: &[DockItem],
+    hovered: Option<usize>,
+    emblem: Option<(&[u8], i32)>,
+    kit: Option<&yaor_ui::GlassKit>,
+    origin: (i32, i32),
+) {
+    canvas.fill(0);
+    match kit {
+        Some(k) => k.paint(
+            canvas,
+            w,
+            h,
+            yaor_ui::Rect { x: 0, y: 0, w, h },
+            Geometry::BAR_RADIUS.max(k.radius + 6),
+            origin,
+            true,
+        ),
+        None => fill_rrect_premul(canvas, w, h, 0, 0, w, h, Geometry::BAR_RADIUS, theme.panel_bg),
+    }
+
+    let tile = geom.icon as i32;
+    let ty = geom.tile_y();
+    for i in 0..Geometry::tiles(items.len()) {
+        let tx = geom.tile_x(i);
+        let lift = if hovered == Some(i) { -4 } else { 0 };
+        if i == 0 {
+            // Lanceur : le VRAI logo (plus de disque ni de lettre « Y »).
+            match emblem {
+                Some((px, side)) => {
+                    yaor_ui::blit(canvas, w, h, tx + (tile - side) / 2, ty + (tile - side) / 2 + lift, px, side, side);
+                }
+                None => yaor_ui::draw_tile(
+                    canvas,
+                    w,
+                    h,
+                    tx,
+                    ty + lift,
+                    tile,
+                    yaor_ui::app_style("yaor-launcher"),
+                    0xFFFFFFFF,
+                ),
+            }
+            continue;
+        }
+        let Some(item) = items.get(i - 1) else {
+            continue;
+        };
+
+        // Séparateur vertical entre le lanceur et les fenêtres.
+        if i == 1 {
+            let sx = tx - geom.gap as i32 / 2;
+            let sh = tile / 2;
+            let sy = ty + (tile - sh) / 2;
+            for yy in sy..sy + sh {
+                yaor_ui::put(canvas, w, h, sx, yy, theme.separator);
+            }
+        }
+
+        // Tuile d'application dessinée ; une fenêtre minimisée est fondue.
+        let mut style = yaor_ui::app_style(&item.app_id);
+        let mut glyph = 0xFFFFFFFF;
+        if item.minimized && !item.activated {
+            style.top = yaor_ui::icons::mix(style.top, theme.panel_bg, 0.55);
+            style.bottom = yaor_ui::icons::mix(style.bottom, theme.panel_bg, 0.55);
+            glyph = yaor_ui::icons::mix(0xFFFFFFFF, theme.panel_bg, 0.4);
+        }
+        yaor_ui::draw_tile(canvas, w, h, tx, ty + lift, tile, style, glyph);
+
+        // Pastille d'état : pilule accent = focus, point gris = ouverte,
+        // rien si minimisée.
+        if !item.minimized {
+            let cx = tx + tile / 2;
+            if item.activated {
+                fill_rrect(canvas, w, h, cx - 6, h - 7, 12, 4, 2, theme.accent);
+            } else {
+                fill_circle(canvas, w, h, cx, h - 5, 2, theme.rest_border());
+            }
+        }
+    }
 }
 
 /// Une fenêtre du dock : handle foreign-toplevel + état affiché.
@@ -281,205 +358,31 @@ impl Dock {
         }
         {
             // Fond transparent : wl_shm ne garantit pas un buffer vierge
-            // (slots réutilisés) — on efface avant de peindre la barre.
-            canvas.fill(0);
-            match GLASS.kit() {
-                Some(k) => {
-                    // Verre : la barre est centrée en bas — origine écran
-                    // du pixel (0,0) = ((L - w) / 2, H - h - marge).
-                    let (sw, sh) = GLASS.screen();
-                    let origin = ((sw - w) / 2, sh - h - self.geom.margin_bottom as i32);
-                    k.paint(
-                        &mut canvas,
-                        w,
-                        h,
-                        yaor_ui::Rect { x: 0, y: 0, w, h },
-                        Geometry::BAR_RADIUS.max(k.radius + 6),
-                        origin,
-                        true,
-                    );
-                }
-                None => fill_rrect_premul(
-                    &mut canvas,
-                    w,
-                    h,
-                    0,
-                    0,
-                    w,
-                    h,
-                    Geometry::BAR_RADIUS,
-                    self.theme.panel_bg,
-                ),
-            }
-
-            let tile = self.geom.icon as i32;
-            let ty = self.geom.tile_y();
-            for i in 0..Geometry::tiles(self.entries.len()) {
-                let tx = self.geom.tile_x(i);
-                let active = i > 0
-                    && self
-                        .entries
-                        .get(i - 1)
-                        .map(|e| e.activated)
-                        .unwrap_or(false);
-                let hovered = self.hovered == Some(i);
-                let border = if active {
-                    self.theme.accent
-                } else if hovered {
-                    dim(self.theme.accent, 0.7)
-                } else {
-                    self.theme.rest_border()
-                };
-                // Tuile : liseré puis fond intérieur (même construction que
-                // les pilules de la taskbar du profil classique).
-                fill_rrect(
-                    &mut canvas,
-                    w,
-                    h,
-                    tx,
-                    ty,
-                    tile,
-                    tile,
-                    Geometry::TILE_RADIUS,
-                    border,
-                );
-                fill_rrect(
-                    &mut canvas,
-                    w,
-                    h,
-                    tx + 2,
-                    ty + 2,
-                    tile - 4,
-                    tile - 4,
-                    Geometry::TILE_RADIUS - 2,
-                    if hovered {
-                        self.theme.accent_dark
-                    } else {
-                        self.theme.button_bg
-                    },
-                );
-
-                if i == 0 {
-                    // Lanceur : emblème du produit (sinon disque ambre).
-                    match self.emblem.as_ref() {
-                        Some(px) => {
-                            let side = self.emblem_px as i32;
-                            yaor_ui::blit(
-                                &mut canvas,
-                                w,
-                                h,
-                                tx + (tile - side) / 2,
-                                ty + (tile - side) / 2,
-                                px,
-                                side,
-                                side,
-                            );
-                        }
-                        None => {
-                            let cx = tx + tile / 2;
-                            let cy = ty + tile / 2;
-                            fill_circle(&mut canvas, w, h, cx, cy, tile / 4, self.theme.accent);
-                            let sc = self.geom.glyph_scale();
-                            draw_text_scaled(
-                                &mut canvas,
-                                w,
-                                h,
-                                "Y",
-                                cx - 5 * sc / 2,
-                                cy - 7 * sc / 2,
-                                self.theme.panel_bg,
-                                sc,
-                            );
-                        }
-                    }
-                    continue;
-                }
-
-                let Some(entry) = self.entries.get(i - 1) else {
-                    continue;
-                };
-
-                // Séparateur vertical (design macOS-like) : entre la
-                // zone lanceur et les fenêtres — une ligne grise 1 px,
-                // centrée dans l'espace entre les deux tuiles.
-                if i == 1 {
-                    let sx = tx - self.geom.gap as i32 / 2;
-                    let sh = tile / 2;
-                    let sy = ty + (tile - sh) / 2;
-                    for yy in sy..sy + sh {
-                        yaor_ui::put(&mut canvas, w, h, sx, yy, self.theme.separator);
-                    }
-                }
-
-                // Tuile fenêtre : PLEINE, couleur d'état (design
-                // macOS-like) — focus = ambre, ouverte = ocre
-                // (accent_dark), minimisée = gris bouton. Le glyphe
-                // passe en sombre sur la pilule.
-                let fill = if active {
-                    self.theme.accent
-                } else if entry.minimized {
-                    self.theme.button_bg
-                } else {
-                    self.theme.accent_dark
-                };
-                if hovered {
-                    // survol : liseré ambre discret autour de la pilule
-                    fill_rrect(
-                        &mut canvas,
-                        w,
-                        h,
-                        tx - 2,
-                        ty - 2,
-                        tile + 4,
-                        tile + 4,
-                        Geometry::TILE_RADIUS + 2,
-                        dim(self.theme.accent, 0.55),
-                    );
-                }
-                fill_rrect(
-                    &mut canvas,
-                    w,
-                    h,
-                    tx,
-                    ty,
-                    tile,
-                    tile,
-                    Geometry::TILE_RADIUS,
-                    fill,
-                );
-
-                // Glyphe : initiale de l'app_id (police réelle), sombre
-                // sur la pilule colorée.
-                let ch = initial(&entry.app_id, &entry.title);
-                let tsize = (tile / 3).clamp(12, 24) as u32;
-                let tw = yaor_ui::text::text_width(&ch.to_string(), tsize, yaor_ui::text::Weight::Bold);
-                let th = yaor_ui::text::text_height(tsize);
-                yaor_ui::text::draw_text(
-                    &mut canvas,
-                    w,
-                    h,
-                    &ch.to_string(),
-                    tx + (tile - tw) / 2,
-                    ty + (tile - th) / 2 + 1,
-                    tsize,
-                    yaor_ui::text::Weight::Bold,
-                    if entry.minimized && !active {
-                        self.theme.text_gray
-                    } else {
-                        self.theme.panel_bg
-                    },
-                );
-                // Point d'état : ambre = focus, gris = ouverte, absent si
-                // minimisée (la tuile est alors plus sombre).
-                if !entry.minimized {
-                    let color = if active {
-                        self.theme.accent
-                    } else {
-                        self.theme.rest_border()
-                    };
-                    fill_circle(&mut canvas, w, h, tx + tile / 2, h - 6, 2, color);
-                }
-            }
+            // (slots réutilisés) — paint_dock efface avant de peindre.
+            let (sw, sh) = GLASS.screen();
+            let items: Vec<DockItem> = self
+                .entries
+                .iter()
+                .map(|e| DockItem {
+                    app_id: e.app_id.clone(),
+                    activated: e.activated,
+                    minimized: e.minimized,
+                })
+                .collect();
+            let kit = GLASS.kit();
+            paint_dock(
+                &mut canvas,
+                w,
+                h,
+                &self.geom,
+                &self.theme,
+                &items,
+                self.hovered,
+                self.emblem.as_deref().map(|px| (px, self.emblem_px as i32)),
+                kit.as_deref(),
+                // La barre est centrée en bas : origine écran du pixel (0,0).
+                ((sw - w) / 2, sh - h - self.geom.margin_bottom as i32),
+            );
         }
         self.layer
             .wl_surface()
@@ -1058,7 +961,7 @@ fn main() -> std::process::ExitCode {
 
     let (cfg, src) = yaor_config::DesktopConfig::load();
     let geom = Geometry::from_config(&cfg.dock);
-    let emblem_px = geom.icon - 16;
+    let emblem_px = geom.icon - 4;
     let (theme, emblem) = load_assets(&cfg, src.as_deref(), emblem_px);
     eprintln!(
         "{PROG}: [{:.3}] géométrie : {}x{} tuile {} pas {} marge {}",
@@ -1187,6 +1090,62 @@ fn main() -> std::process::ExitCode {
 
 #[cfg(test)]
 mod tests {
+
+    /// Rend le dock (VRAI code de dessin) sur le fond d'écran :
+    /// `YAOR_PREVIEW_DIR=/tmp/x cargo test -p yaor-dock apercu`.
+    #[test]
+    fn apercu_dock_en_verre() {
+        let assets = concat!(env!("CARGO_MANIFEST_DIR"), "/../yaor-assets/assets");
+        let (sw, sh) = (1280i32, 720i32);
+        let wall_path = format!("{assets}/fond_ecran.png");
+        let cfg = yaor_config::presets::glass_braise();
+        let geom = Geometry::from_config(&yaor_config::DockConfig::default());
+        let theme = Theme::from_config(&cfg);
+        let kit = yaor_ui::GlassKit::build(
+            &cfg,
+            (sw, sh),
+            yaor_assets::wallpaper_argb(&wall_path, true, sw as u32, sh as u32),
+        )
+        .expect("verre");
+        let emblem_px = geom.icon as i32 - 4;
+        let logo = yaor_assets::load_image(std::path::Path::new(&format!("{assets}/logo.png")))
+            .map(|img| yaor_assets::resize(&img, emblem_px as u32, emblem_px as u32).to_argb8888());
+        let items = vec![
+            DockItem { app_id: "yaor-files".into(), activated: true, minimized: false },
+            DockItem { app_id: "yaor-term".into(), activated: false, minimized: false },
+            DockItem { app_id: "yaor-settings".into(), activated: false, minimized: false },
+            DockItem { app_id: "firefox".into(), activated: false, minimized: false },
+            DockItem { app_id: "vlc".into(), activated: false, minimized: true },
+        ];
+        let (w, h) = (geom.width(items.len()) as i32, geom.height as i32);
+        let mut bar = vec![0u8; (w * h * 4) as usize];
+        paint_dock(
+            &mut bar,
+            w,
+            h,
+            &geom,
+            &theme,
+            &items,
+            Some(2),
+            logo.as_deref().map(|p| (p, emblem_px)),
+            Some(&kit),
+            ((sw - w) / 2, sh - h - geom.margin_bottom as i32),
+        );
+        assert_eq!(bar[3], 0, "coin transparent");
+        assert_eq!(bar[((h / 2 * w + w / 2) * 4 + 3) as usize], 255, "barre opaque au centre");
+
+        if let Ok(dir) = std::env::var("YAOR_PREVIEW_DIR") {
+            let mut desk = yaor_assets::wallpaper_argb(&wall_path, true, sw as u32, sh as u32)
+                .unwrap_or_else(|| vec![24u8; (sw * sh * 4) as usize]);
+            yaor_ui::blit(&mut desk, sw, sh, (sw - w) / 2, sh - h - geom.margin_bottom as i32, &bar, w, h);
+            let mut out = format!("P6\n{sw} {sh}\n255\n").into_bytes();
+            for p in desk.chunks_exact(4) {
+                out.extend_from_slice(&[p[2], p[1], p[0]]);
+            }
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(format!("{dir}/dock.ppm"), out).unwrap();
+        }
+    }
     use super::*;
 
     #[test]
@@ -1246,15 +1205,4 @@ mod tests {
         assert_eq!(g.hit(1, g.tile_x(2) as f64), None);
     }
 
-    #[test]
-    fn initiale_prend_l_app_id_puis_le_titre() {
-        assert_eq!(initial("waytest", "Terminal"), 'W');
-        assert_eq!(initial("", "Terminal"), 'T');
-        assert_eq!(initial("xwtest", ""), 'X');
-        // Rien d'exploitable : point (la police n'a pas de glyphe vide).
-        assert_eq!(initial("", ""), '.');
-        assert_eq!(initial("---", ""), '.');
-        // Caractère absent de la police : point plutôt qu'un trou.
-        assert_eq!(initial("é", ""), '.');
-    }
 }

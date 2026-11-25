@@ -4,8 +4,8 @@
 // hors session. `main.rs` ne fait que relier pointeur, wl_shm et fichier.
 
 use yaor_config::{presets, ThemeConfig};
-use yaor_ui::text::{self, Weight};
-use yaor_ui::{dim, fill_circle, fill_rrect, Theme};
+use yaor_ui::text::Weight;
+use yaor_ui::{dim, CpuPainter, Painter, Rect, Theme};
 
 /// Taille préférée de la fenêtre (px logiques).
 pub const PREF_W: i32 = 680;
@@ -238,104 +238,110 @@ impl Model {
         presets::NAMES.iter().position(|n| *n == self.theme.name)
     }
 
-    /// Dessin complet dans un canvas Argb8888 `w`×`h`.
+    /// Dessin complet dans un canvas Argb8888 `w`×`h` (rastériseur CPU).
     pub fn draw(&self, canvas: &mut [u8], w: i32, h: i32) {
+        self.paint(&mut CpuPainter::new(canvas, w, h));
+    }
+
+    /// Émet les ordres de dessin vers un `Painter` (CPU aujourd'hui, GPU
+    /// demain : ce widget ne connaît pas le moteur de rendu).
+    pub fn paint(&self, p: &mut dyn Painter) {
+        let (w, h) = p.size();
         let th = Theme::from_config(&self.theme);
         let l = layout(w);
-        yaor_ui::fill_rect(canvas, w, h, 0, 0, w, h, th.panel_bg);
+        let rc = |x: i32, y: i32, rw: i32, rh: i32| Rect { x, y, w: rw, h: rh };
+        p.fill_rect(rc(0, 0, w, h), th.panel_bg);
 
         // En-tête
-        text::draw_text(canvas, w, h, "Apparence", M, 24, 22, Weight::Bold, th.text_fg);
-        text::draw_text(
-            canvas, w, h, "Thème du bureau — appliqué immédiatement", M, 54, 12,
-            Weight::Regular, th.text_gray,
-        );
+        p.text("Apparence", M, 24, 22, Weight::Bold, th.text_fg);
+        p.text("Thème du bureau — appliqué immédiatement", M, 54, 12, Weight::Regular, th.text_gray);
         // Plat | Verre
         let glass = self.is_glass();
-        for (r, label, on) in [(l.seg_flat, "Plat", !glass), (l.seg_glass, "Verre", glass)] {
+        for (r, lab, on) in [(l.seg_flat, "Plat", !glass), (l.seg_glass, "Verre", glass)] {
             let (x, y, rw, rh) = r;
             let bg = if on { th.accent } else { th.button_bg };
-            fill_rrect(canvas, w, h, x, y, rw, rh, rh / 2, bg);
-            let tw = text::text_width(label, 12, Weight::Bold);
+            p.fill_rrect(rc(x, y, rw, rh), rh / 2, bg);
+            let tw = p.text_width(lab, 12, Weight::Bold);
             let fg = if on { th.panel_bg } else { th.text_gray };
-            text::draw_text(canvas, w, h, label, x + (rw - tw) / 2, y + 7, 12, Weight::Bold, fg);
+            p.text(lab, x + (rw - tw) / 2, y + 7, 12, Weight::Bold, fg);
         }
 
         // Présets
-        label(canvas, w, h, &th, "PRÉRÉGLAGES", M, 96);
+        label(p, &th, "PRÉRÉGLAGES", M, 96);
         let active = self.active_preset();
         for (i, (x, y, cw, ch)) in l.cards.iter().copied().enumerate() {
             let name = presets::NAMES[i];
-            let p = presets::preset(name).unwrap();
-            let pa = yaor_config::parse_color(&p.accent).unwrap_or(th.accent);
-            let pbg = yaor_config::parse_color(&p.panel_bg).unwrap_or(th.panel_bg);
+            let pr = presets::preset(name).unwrap();
+            let pa = yaor_config::parse_color(&pr.accent).unwrap_or(th.accent);
+            let pbg = yaor_config::parse_color(&pr.panel_bg).unwrap_or(th.panel_bg);
             if active == Some(i) {
-                fill_rrect(canvas, w, h, x, y, cw, ch, 14, th.accent);
-                fill_rrect(canvas, w, h, x + 2, y + 2, cw - 4, ch - 4, 12, th.panel_bg);
+                p.fill_rrect(rc(x, y, cw, ch), 14, th.accent);
+                p.fill_rrect(rc(x + 2, y + 2, cw - 4, ch - 4), 12, th.panel_bg);
             } else {
-                fill_rrect(canvas, w, h, x, y, cw, ch, 14, th.separator);
-                fill_rrect(canvas, w, h, x + 1, y + 1, cw - 2, ch - 2, 13, th.panel_bg);
+                p.fill_rrect(rc(x, y, cw, ch), 14, th.separator);
+                p.fill_rrect(rc(x + 1, y + 1, cw - 2, ch - 2), 13, th.panel_bg);
             }
             // vignette : mini fenêtre de verre + pastille d'accent
             let (vx, vy, vw, vh) = (x + 10, y + 10, cw - 20, 44);
-            fill_rrect(canvas, w, h, vx, vy, vw, vh, 10, dim(pa, 0.45));
-            let chip = if p.is_glass() { lighten(pbg, 0.16) } else { pbg };
-            fill_rrect(canvas, w, h, vx + 6, vy + 6, vw - 12, vh - 12, 7, chip);
-            fill_circle(canvas, w, h, vx + 16, vy + vh / 2, 4, pa);
+            p.fill_rrect(rc(vx, vy, vw, vh), 10, dim(pa, 0.45));
+            let chip = if pr.is_glass() { lighten(pbg, 0.16) } else { pbg };
+            p.fill_rrect(rc(vx + 6, vy + 6, vw - 12, vh - 12), 7, chip);
+            p.fill_circle(vx + 16, vy + vh / 2, 4, pa);
             let lab = presets::label(name);
-            let lw = text::text_width(lab, 11, Weight::Regular);
-            text::draw_text(
-                canvas, w, h, lab, x + (cw - lw).max(0) / 2, y + ch - 28, 11, Weight::Regular,
-                th.text_fg,
-            );
+            let lw = p.text_width(lab, 11, Weight::Regular);
+            p.text(lab, x + (cw - lw).max(0) / 2, y + ch - 28, 11, Weight::Regular, th.text_fg);
             if active == Some(i) {
                 let t = "Actif";
-                let tw = text::text_width(t, 10, Weight::Bold);
-                text::draw_text(canvas, w, h, t, x + (cw - tw) / 2, y + ch - 14, 10, Weight::Bold, th.accent);
+                let tw = p.text_width(t, 10, Weight::Bold);
+                p.text(t, x + (cw - tw) / 2, y + ch - 14, 10, Weight::Bold, th.accent);
             }
         }
 
         // Accent
-        label(canvas, w, h, &th, "COULEUR D'ACCENT", M, 236);
+        label(p, &th, "COULEUR D'ACCENT", M, 236);
         let cur = yaor_config::parse_color(&self.theme.accent).unwrap_or(th.accent);
         for (i, (cx, cy)) in l.swatches.iter().copied().enumerate() {
             let c = yaor_config::parse_color(SWATCHES[i]).unwrap();
             if c == cur {
-                fill_circle(canvas, w, h, cx, cy, 16, th.text_fg);
-                fill_circle(canvas, w, h, cx, cy, 14, th.panel_bg);
+                p.fill_circle(cx, cy, 16, th.text_fg);
+                p.fill_circle(cx, cy, 14, th.panel_bg);
             }
-            fill_circle(canvas, w, h, cx, cy, 11, c);
+            p.fill_circle(cx, cy, 11, c);
         }
 
         // Matière
-        label(canvas, w, h, &th, "MATIÈRE", M, 312);
+        label(p, &th, "MATIÈRE", M, 312);
         for (i, s) in SLIDERS.iter().enumerate() {
             let y = l.rows_y + i as i32 * ROW_H;
             let off = s.glass_only() && !glass;
             let fg = if off { dim(th.text_gray, 0.7) } else { th.text_fg };
-            text::draw_text(canvas, w, h, s.label(), M, y + 4, 12, Weight::Regular, fg);
+            p.text(s.label(), M, y + 4, 12, Weight::Regular, fg);
             let (x0, x1) = l.track;
-            fill_rrect(canvas, w, h, x0, y + 8, x1 - x0, 6, 3, th.button_bg);
+            p.fill_rrect(rc(x0, y + 8, x1 - x0, 6), 3, th.button_bg);
             let kx = x0 + (self.fraction(*s) * (x1 - x0) as f64).round() as i32;
             let col = if off { th.text_gray } else { th.accent };
-            fill_rrect(canvas, w, h, x0, y + 8, (kx - x0).max(0), 6, 3, col);
-            fill_circle(canvas, w, h, kx, y + 11, 9, if off { dim(th.text_gray, 0.8) } else { th.text_fg });
-            fill_circle(canvas, w, h, kx, y + 11, 5, col);
+            p.fill_rrect(rc(x0, y + 8, (kx - x0).max(0), 6), 3, col);
+            p.fill_circle(kx, y + 11, 9, if off { dim(th.text_gray, 0.8) } else { th.text_fg });
+            p.fill_circle(kx, y + 11, 5, col);
             let val = self.display(*s);
-            let vw = text::text_width(&val, 12, Weight::Regular);
-            text::draw_text(canvas, w, h, &val, w - M - vw, y + 4, 12, Weight::Regular, fg);
+            let vw = p.text_width(&val, 12, Weight::Regular);
+            p.text(&val, w - M - vw, y + 4, 12, Weight::Regular, fg);
         }
         if !glass {
-            text::draw_text(
-                canvas, w, h, "Flou, opacité et saturation s'appliquent au style Verre.", M,
-                l.rows_y + 6 * ROW_H, 11, Weight::Regular, th.text_gray,
+            p.text(
+                "Flou, opacité et saturation s'appliquent au style Verre.",
+                M,
+                l.rows_y + 6 * ROW_H,
+                11,
+                Weight::Regular,
+                th.text_gray,
             );
         }
     }
 }
 
-fn label(canvas: &mut [u8], w: i32, h: i32, th: &Theme, s: &str, x: i32, y: i32) {
-    text::draw_text(canvas, w, h, s, x, y, 10, Weight::Bold, th.text_gray);
+fn label(p: &mut dyn Painter, th: &Theme, s: &str, x: i32, y: i32) {
+    p.text(s, x, y, 10, Weight::Bold, th.text_gray);
 }
 
 fn lighten(c: u32, a: f64) -> u32 {
@@ -356,7 +362,7 @@ mod tests {
 
     #[test]
     fn hit_cartes_swatches_curseurs_et_style() {
-        let m = model("glass-ambre");
+        let m = model("glass-braise");
         let l = layout(PREF_W);
         for (i, c) in l.cards.iter().enumerate() {
             assert_eq!(m.hit(PREF_W, c.0 + c.2 / 2, c.1 + c.3 / 2), Hit::Preset(i));
@@ -428,9 +434,68 @@ mod tests {
     #[test]
     fn preset_actif_et_personnalise() {
         let mut m = model("glass-amethyste");
-        assert_eq!(m.active_preset(), Some(3));
+        assert_eq!(m.active_preset(), presets::NAMES.iter().position(|n| *n == "glass-amethyste"));
         m.theme.name = "custom".into();
         assert_eq!(m.active_preset(), None);
+    }
+
+    fn fnv(buf: &[u8]) -> u64 {
+        let mut h = 0xcbf29ce484222325u64;
+        for b in buf {
+            h = (h ^ *b as u64).wrapping_mul(0x100000001b3);
+        }
+        h
+    }
+
+    #[test]
+    fn rendu_identique_avant_et_apres_la_couture_painter() {
+        // Empreintes capturées AVANT la migration vers `Painter` (rendu
+        // direct dans le tampon) : la couture ne doit changer aucun pixel.
+        for (n, attendu) in [
+            ("glass-braise", 0x2ef9b11912856573u64),
+            ("flat", 0x033c0e0272ea83d8),
+            ("glass-glacier", 0x4e250756948331df),
+        ] {
+            let m = model(n);
+            let mut cv = vec![0u8; (PREF_W * PREF_H * 4) as usize];
+            m.draw(&mut cv, PREF_W, PREF_H);
+            assert_eq!(fnv(&cv), attendu, "{n} : le rendu a changé");
+        }
+    }
+
+    /// `YAOR_PREVIEW_DIR=/tmp/x cargo test -p yaor-settings apercu`
+    #[test]
+    fn apercu_reglages() {
+        if let Ok(dir) = std::env::var("YAOR_PREVIEW_DIR") {
+            std::fs::create_dir_all(&dir).unwrap();
+            for n in ["glass-braise", "glass-glacier"] {
+                let m = model(n);
+                let mut cv = vec![0u8; (PREF_W * PREF_H * 4) as usize];
+                m.draw(&mut cv, PREF_W, PREF_H);
+                let mut out = format!("P6\n{PREF_W} {PREF_H}\n255\n").into_bytes();
+                for p in cv.chunks_exact(4) {
+                    out.extend_from_slice(&[p[2], p[1], p[0]]);
+                }
+                std::fs::write(format!("{dir}/settings-{n}.ppm"), out).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn le_widget_emet_les_bons_ordres_sans_rien_rasteriser() {
+        let m = model("glass-braise");
+        let mut rec = yaor_ui::Recorder::new(PREF_W, PREF_H);
+        m.paint(&mut rec);
+        let t = rec.texts();
+        assert!(t.contains(&"Apparence") && t.contains(&"Braise") && t.contains(&"Actif"));
+        assert!(t.contains(&"Flou") && t.contains(&"24 px"));
+        assert!(rec.cmds.len() > 40, "{} ordres", rec.cmds.len());
+        // et le rejeu sur le CPU donne le même rendu que le dessin direct
+        let mut direct = vec![0u8; (PREF_W * PREF_H * 4) as usize];
+        m.draw(&mut direct, PREF_W, PREF_H);
+        let mut replayed = vec![0u8; direct.len()];
+        rec.replay(&mut CpuPainter::new(&mut replayed, PREF_W, PREF_H));
+        assert_eq!(direct, replayed);
     }
 
     #[test]

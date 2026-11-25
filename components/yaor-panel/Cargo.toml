@@ -53,3 +53,11 @@ path = "../yaor-config"
 # panel et le dock, un seul fournisseur (extraction depuis ce crate).
 [dependencies.yaor-ui]
 path = "../yaor-ui"
+
+# v0.7 : tray à icônes dessinées (batterie, réseau, volume) et pastille de
+# notifications non lues ; un clic ouvre le centre de contrôle.
+[dependencies.yaor-sys]
+path = "../yaor-sys"
+
+[dependencies.yaor-notify]
+path = "../yaor-notify"
