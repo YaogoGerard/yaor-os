@@ -1,0 +1,39 @@
+# yaor-switcher — sélecteur de fenêtres du bureau YAOR (v0.7) :
+#   yaor-switcher --alttab     bande horizontale (Alt+Tab, validation au
+#                              relâchement d'Alt)
+#   yaor-switcher --overview   grille de toutes les fenêtres (Super+Tab)
+# Liste et activation via wlr-foreign-toplevel (comme le dock et la
+# taskbar). Pas de miniatures réelles (il faudrait un protocole de capture
+# d'écran) : chaque fenêtre est représentée par sa tuile d'application et
+# son titre. Modèle et rendu purs (`ui.rs`, testés) ; `main.rs` = Wayland.
+[package]
+name = "yaor-switcher"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies.smithay-client-toolkit]
+version = "0.19.2"
+
+[dependencies.wayland-client]
+version = "0.31"
+
+[dependencies.wayland-protocols-wlr]
+version = "0.3.12"
+features = ["client"]
+
+[dependencies.libc]
+version = "0.2"
+
+[dependencies.yaor-config]
+path = "../yaor-config"
+
+[dependencies.yaor-ui]
+path = "../yaor-ui"
+
+[dependencies.yaor-assets]
+path = "../yaor-assets"
+
+[dependencies.yaor-sys]
+path = "../yaor-sys"

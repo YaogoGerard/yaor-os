@@ -1739,6 +1739,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "yaor-center"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "smithay-client-toolkit",
+ "wayland-client",
+ "yaor-assets",
+ "yaor-config",
+ "yaor-notify",
+ "yaor-sys",
+ "yaor-ui",
+]
+
+[[package]]
 name = "yaor-common"
 version = "0.2.0"
 
@@ -1804,10 +1818,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "yaor-gpu"
+version = "0.2.0"
+dependencies = [
+ "smithay",
+ "yaor-config",
+ "yaor-ui",
+]
+
+[[package]]
 name = "yaor-install"
 version = "0.2.0"
 dependencies = [
  "yaor-common",
+]
+
+[[package]]
+name = "yaor-launcher"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "smithay-client-toolkit",
+ "wayland-client",
+ "yaor-assets",
+ "yaor-config",
+ "yaor-sys",
+ "yaor-ui",
+]
+
+[[package]]
+name = "yaor-notify"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "smithay-client-toolkit",
+ "wayland-client",
+ "yaor-assets",
+ "yaor-config",
+ "yaor-sys",
+ "yaor-ui",
 ]
 
 [[package]]
@@ -1819,7 +1868,9 @@ dependencies = [
  "wayland-protocols-wlr",
  "yaor-assets",
  "yaor-config",
+ "yaor-notify",
  "yaor-protocol",
+ "yaor-sys",
  "yaor-ui",
 ]
 
@@ -1850,6 +1901,24 @@ version = "0.2.0"
 dependencies = [
  "yaor-common",
 ]
+
+[[package]]
+name = "yaor-switcher"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "smithay-client-toolkit",
+ "wayland-client",
+ "wayland-protocols-wlr",
+ "yaor-assets",
+ "yaor-config",
+ "yaor-sys",
+ "yaor-ui",
+]
+
+[[package]]
+name = "yaor-sys"
+version = "0.2.0"
 
 [[package]]
 name = "yaor-term"
