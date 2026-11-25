@@ -1,4 +1,4 @@
-// Thème « ambre sur noir » partagé par les clients du bureau (étape 2) —
+// Thème « Braise » (v0.7 ; v0.6 : « ambre sur noir ») partagé par les clients du bureau (étape 2) —
 // extrait de `yaor-panel`, désormais lu par le panel **et** le dock.
 //
 // Couleurs Argb8888 (0xAARRGGBB, converties en octets B,G,R,A au rendu)
@@ -17,19 +17,26 @@ pub struct Theme {
     pub text_fg: u32,
     pub text_gray: u32,
     pub separator: u32,
+    /// Couleurs sémantiques (v0.7) : succès, alerte, danger.
+    pub ok: u32,
+    pub warn: u32,
+    pub danger: u32,
 }
 
 impl Theme {
     /// Palette canonique (docs/05-ui-ux/branding/) : repli de chaque
     /// couleur et valeurs d'usine de `default.toml`.
     pub const CANONIQUE: Theme = Theme {
-        panel_bg: 0xFF_10_10_14,
-        accent: 0xFF_E8_86_2E,
-        accent_dark: 0xFF_B9_6A_1F,
-        button_bg: 0xFF_26_26_2E,
-        text_fg: 0xFF_F2_E8_DC,
-        text_gray: 0xFF_8A_8A_92,
-        separator: 0xFF_2A_2A_33,
+        panel_bg: 0xFF_0B_0D_12,
+        accent: 0xFF_FF_7A_1A,
+        accent_dark: 0xFF_C8_5A_0B,
+        button_bg: 0xFF_18_1C_25,
+        text_fg: 0xFF_F4_F1_EC,
+        text_gray: 0xFF_98_A0_B3,
+        separator: 0xFF_23_28_34,
+        ok: 0xFF_34_D3_99,
+        warn: 0xFF_FB_BF_24,
+        danger: 0xFF_F8_71_71,
     };
 
     /// Résout `[theme]` : chaque couleur valide est reprise, chaque
@@ -45,6 +52,9 @@ impl Theme {
             text_fg: c(&t.text_fg, d.text_fg),
             text_gray: c(&t.text_gray, d.text_gray),
             separator: c(&t.separator, d.separator),
+            ok: c(&t.ok, d.ok),
+            warn: c(&t.warn, d.warn),
+            danger: c(&t.danger, d.danger),
         }
     }
 

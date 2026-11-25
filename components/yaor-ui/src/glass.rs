@@ -110,6 +110,20 @@ pub fn blur_in_place(px: &mut [u8], w: usize, h: usize, r: usize) {
 // Fond flouté
 // ---------------------------------------------------------------------------
 
+/// Saturation sur les pixels B,G,R,A d'un tampon (luma Rec.601).
+fn apply_saturation(low: &mut [u8], saturation: f32) {
+    if (saturation - 1.0).abs() <= 0.01 {
+        return;
+    }
+    for p in low.chunks_exact_mut(4) {
+        let (b, g, rr) = (p[0] as f32, p[1] as f32, p[2] as f32);
+        let l = 0.114 * b + 0.587 * g + 0.299 * rr;
+        p[0] = (l + (b - l) * saturation).clamp(0.0, 255.0) as u8;
+        p[1] = (l + (g - l) * saturation).clamp(0.0, 255.0) as u8;
+        p[2] = (l + (rr - l) * saturation).clamp(0.0, 255.0) as u8;
+    }
+}
+
 /// Fond d'écran flouté une fois, stocké à basse résolution.
 #[derive(Debug, Clone)]
 pub struct Backdrop {
@@ -161,17 +175,20 @@ impl Backdrop {
         }
         let r = ((blur as usize) / scale).max(if blur > 0 { 1 } else { 0 });
         blur_in_place(&mut low, lw, lh, r);
-        // saturation
-        if (saturation - 1.0).abs() > 0.01 {
-            for p in low.chunks_exact_mut(4) {
-                let (b, g, rr) = (p[0] as f32, p[1] as f32, p[2] as f32);
-                let l = 0.114 * b + 0.587 * g + 0.299 * rr;
-                p[0] = (l + (b - l) * saturation).clamp(0.0, 255.0) as u8;
-                p[1] = (l + (g - l) * saturation).clamp(0.0, 255.0) as u8;
-                p[2] = (l + (rr - l) * saturation).clamp(0.0, 255.0) as u8;
-            }
-        }
+        apply_saturation(&mut low, saturation);
         Backdrop { w, h, scale, lw, lh, low }
+    }
+
+    /// Fond déjà flouté à pleine résolution (Argb8888 `w`×`h`), par exemple
+    /// la sortie de `blur::dual_kawase` : pas de nouveau flou, seulement la
+    /// saturation. Sert de ENTRÉE COMMUNE aux tests de parité CPU/GPU
+    /// (même fond, même échantillonnage bilinéaire 1:1).
+    pub fn from_blurred(px: &[u8], w: i32, h: i32, saturation: f32) -> Backdrop {
+        let (w, h) = (w.max(1), h.max(1));
+        let mut low = px.to_vec();
+        low.resize((w * h * 4) as usize, 0);
+        apply_saturation(&mut low, saturation);
+        Backdrop { w, h, scale: 1, lw: w as usize, lh: h as usize, low }
     }
 
     /// Couleur (B,G,R en flottants 0..255) au pixel plein écran (x, y),
@@ -578,7 +595,7 @@ mod tests {
         let p = GlassParams::from_config(&g).unwrap();
         assert_eq!(p.blur, 24);
         assert_eq!(p.tint >> 24, (0.52f64 * 255.0).round() as u32);
-        assert_eq!(p.tint & 0x00FF_FFFF, 0x0A1420);
+        assert_eq!(p.tint & 0x00FF_FFFF, 0x09131F);
     }
 
     #[test]
@@ -586,7 +603,7 @@ mod tests {
         let (w, h) = (120, 60);
         let wall = flat_px(w as usize, h as usize, [200, 200, 200]); // fond clair
         let bd = Backdrop::new(&wall, w, h, 12, 1.0);
-        let p = GlassParams::from_config(&presets::preset("glass-ambre").unwrap()).unwrap();
+        let p = GlassParams::from_config(&presets::preset("glass-braise").unwrap()).unwrap();
         let mut cv = flat_px(w as usize, h as usize, [1, 2, 3]);
         paint(&mut cv, w, h, Rect { x: 0, y: 0, w, h }, 14, (0, 0), &bd, &p, false);
         // coin extrême : hors forme → fond d'origine conservé
@@ -640,7 +657,7 @@ mod tests {
             }
         }
         let bd = Backdrop::new(&wall, w as i32, h as i32, 0, 1.0);
-        let mut p = GlassParams::from_config(&presets::preset("glass-ambre").unwrap()).unwrap();
+        let mut p = GlassParams::from_config(&presets::preset("glass-braise").unwrap()).unwrap();
         p.grain = 0.0;
         p.highlight = 0.0;
         p.border = 0;
@@ -655,10 +672,10 @@ mod tests {
     #[test]
     fn kit_plat_est_none_et_verre_se_construit_sans_fond() {
         assert!(GlassKit::build(&presets::preset("flat").unwrap(), (64, 36), None).is_none());
-        let k = GlassKit::build(&presets::preset("glass-ambre").unwrap(), (64, 36), None).unwrap();
+        let k = GlassKit::build(&presets::preset("glass-braise").unwrap(), (64, 36), None).unwrap();
         assert_eq!(k.radius, 14);
         // fond fourni trop court : repli procédural, pas de panique
-        let k2 = GlassKit::build(&presets::preset("glass-ambre").unwrap(), (64, 36), Some(vec![0; 10]));
+        let k2 = GlassKit::build(&presets::preset("glass-braise").unwrap(), (64, 36), Some(vec![0; 10]));
         assert!(k2.is_some());
     }
 

@@ -58,8 +58,8 @@ impl GlyphBitmap {
 // Faces TrueType embarquées + parse
 // ---------------------------------------------------------------------------
 
-const SANS_REGULAR: &[u8] = include_bytes!("../assets/NotoSans-Regular.ttf");
-const SANS_BOLD: &[u8] = include_bytes!("../assets/NotoSans-Bold.ttf");
+const SANS_REGULAR: &[u8] = include_bytes!("../assets/Inter-Regular.ttf");
+const SANS_BOLD: &[u8] = include_bytes!("../assets/Inter-SemiBold.ttf");
 
 /// Face parseée (données statiques, parse unique au premier usage).
 struct Faces {
@@ -963,11 +963,13 @@ mod tests {
     fn largeurs_et_poids() {
         assert!(text_width("Fichiers", 12, Weight::Regular) > 30);
         assert!(text_width("é", 12, Weight::Regular) > 0);
-        assert_ne!(
-            text_width("Terminal", 12, Weight::Regular),
-            text_width("Terminal", 12, Weight::Bold),
-            "poids = face différente"
-        );
+        // Poids = face différente : v0.7 (Inter Regular / SemiBold) les
+        // chasses peuvent coïncider à petite taille, la preuve fiable est
+        // l'épaisseur du trait (couverture cumulée du « l » plus forte).
+        let masse = |w: Weight| -> u32 {
+            glyph('l', 24, w).expect("glyphe").cov.iter().map(|&c| c as u32).sum()
+        };
+        assert!(masse(Weight::Bold) > masse(Weight::Regular), "poids = face différente");
         assert_eq!(
             text_width("AB", 12, Weight::Regular) + 3,
             text_width_tracked("AB", 12, Weight::Regular, 3),
