@@ -219,6 +219,7 @@ pub struct ClientOverride {
     pub bar: Option<String>,
     pub notifications: Option<String>,
     pub dock: Option<String>,
+    pub launcher: Option<String>,
 }
 
 /// Section `[clients]` (v0.8) : les programmes qui composent le bureau.
@@ -240,6 +241,8 @@ pub struct ClientsConfig {
     pub notifications: String,
     /// Dock flottant (profil macOS-like uniquement).
     pub dock: String,
+    /// Lanceur d'applications (raccourci Mod+Space).
+    pub launcher: String,
     /// Surcharges par profil : clés « classic », « macos », « tiling ».
     #[serde(flatten)]
     pub by_profile: HashMap<String, ClientOverride>,
@@ -251,6 +254,7 @@ impl Default for ClientsConfig {
             bar: "yaor-panel".to_string(),
             notifications: "yaor-notifyd".to_string(),
             dock: "yaor-dock".to_string(),
+            launcher: "yaor-launcher".to_string(),
             by_profile: HashMap::new(),
         }
     }
@@ -262,6 +266,7 @@ pub struct ResolvedClients {
     pub bar: String,
     pub notifications: String,
     pub dock: String,
+    pub launcher: String,
 }
 
 impl ClientsConfig {
@@ -275,6 +280,7 @@ impl ClientsConfig {
             bar: pick(over.and_then(|o| o.bar.as_ref()), &self.bar),
             notifications: pick(over.and_then(|o| o.notifications.as_ref()), &self.notifications),
             dock: pick(over.and_then(|o| o.dock.as_ref()), &self.dock),
+            launcher: pick(over.and_then(|o| o.launcher.as_ref()), &self.launcher),
         }
     }
 }
@@ -851,5 +857,16 @@ mod tests {
         assert!(r.bar.is_empty(), "une chaîne vide désactive la barre");
         assert_eq!(r.notifications, "yaor-notifyd");
         assert!(r.dock.is_empty());
+    }
+
+    #[test]
+    fn clients_lanceur_defaut_et_surcharge() {
+        // Défaut : le lanceur YAOR ; surcharge fuzzel, ou désactivé.
+        let cfg = DesktopConfig::parse_str("").unwrap();
+        assert_eq!(cfg.clients.for_profile(None).launcher, "yaor-launcher");
+        let cfg = DesktopConfig::parse_str("[clients]\nlauncher = \"fuzzel\"\n").unwrap();
+        assert_eq!(cfg.clients.for_profile(None).launcher, "fuzzel");
+        let cfg = DesktopConfig::parse_str("[clients]\nlauncher = \"\"\n").unwrap();
+        assert!(cfg.clients.for_profile(None).launcher.is_empty());
     }
 }

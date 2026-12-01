@@ -911,8 +911,20 @@ pub fn run_action(state: &mut Yaor, action: Action) {
 
     match action {
         Action::Tool(tool) => {
-            let (prog, args) = tool.command();
             let socket = state.socket_name.clone();
+            // Le lanceur est un rôle de [clients] : un client open source
+            // (fuzzel…) peut le tenir sans recompiler le compositor. Les
+            // autres outils (centre, sélecteur) restent les clients YAOR —
+            // ils consomment les protocoles privés du bureau.
+            if tool == Tool::Launcher {
+                let cfg = crate::config::get();
+                let prog = cfg.clients.for_profile(cfg.profile.name).launcher;
+                if !prog.trim().is_empty() {
+                    state.launcher.spawn_tool(&socket, &prog, &[]);
+                }
+                return;
+            }
+            let (prog, args) = tool.command();
             state.launcher.spawn_tool(&socket, prog, args);
         }
         Action::Quit => {
