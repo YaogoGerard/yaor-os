@@ -79,7 +79,7 @@ flowchart LR
         PANEL["yaor-panel\n(layer-shell Top + Overlay)"]
         DOCK["yaor-dock\n(layer-shell Top, centré)"]
         NOTIF["yaor-notifyd"]
-        TOOLS["yaor-center / yaor-launcher /\nyaor-switcher / yaor-settings"]
+        TOOLS["yaor-center / fuzzel (lanceur) /\nyaor-switcher / yaor-settings"]
         WT["waytest (C, xdg-shell)"]
         XWT["xwtest (C, client X11)"]
     end

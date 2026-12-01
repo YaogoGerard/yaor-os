@@ -1837,21 +1837,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "yaor-launcher"
-version = "0.2.0"
-dependencies = [
- "libc",
- "smithay-client-toolkit",
- "wayland-client",
- "wayland-protocols",
- "yaor-assets",
- "yaor-config",
- "yaor-overlay",
- "yaor-sys",
- "yaor-ui",
-]
-
-[[package]]
 name = "yaor-notify"
 version = "0.2.0"
 dependencies = [

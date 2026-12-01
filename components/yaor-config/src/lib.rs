@@ -254,7 +254,7 @@ impl Default for ClientsConfig {
             bar: "yaor-panel".to_string(),
             notifications: "yaor-notifyd".to_string(),
             dock: "yaor-dock".to_string(),
-            launcher: "yaor-launcher".to_string(),
+            launcher: "fuzzel".to_string(),
             by_profile: HashMap::new(),
         }
     }
@@ -861,11 +861,12 @@ mod tests {
 
     #[test]
     fn clients_lanceur_defaut_et_surcharge() {
-        // Défaut : le lanceur YAOR ; surcharge fuzzel, ou désactivé.
+        // Défaut : fuzzel (client tiers, rôle launcher) ; surcharge possible,
+        // chaîne vide = raccourci désactivé.
         let cfg = DesktopConfig::parse_str("").unwrap();
-        assert_eq!(cfg.clients.for_profile(None).launcher, "yaor-launcher");
-        let cfg = DesktopConfig::parse_str("[clients]\nlauncher = \"fuzzel\"\n").unwrap();
         assert_eq!(cfg.clients.for_profile(None).launcher, "fuzzel");
+        let cfg = DesktopConfig::parse_str("[clients]\nlauncher = \"yaor-launcher\"\n").unwrap();
+        assert_eq!(cfg.clients.for_profile(None).launcher, "yaor-launcher");
         let cfg = DesktopConfig::parse_str("[clients]\nlauncher = \"\"\n").unwrap();
         assert!(cfg.clients.for_profile(None).launcher.is_empty());
     }

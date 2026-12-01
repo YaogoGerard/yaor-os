@@ -255,7 +255,7 @@ pub fn friendly(app_id: &str) -> String {
         "yaor-term" => "Terminal".into(),
         "yaor-settings" => "Réglages".into(),
         "yaor-center" => "Centre de contrôle".into(),
-        "yaor-launcher" => "Lanceur".into(),
+        "fuzzel" => "Lanceur".into(),
         "" => "Application".into(),
         id => {
             let mut c = id.chars();

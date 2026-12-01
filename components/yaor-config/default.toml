@@ -138,9 +138,10 @@ anim_ms = 150
 bar = "yaor-panel"
 notifications = "yaor-notifyd"
 dock = "yaor-dock"
-# Lanceur d'applications (Mod+Space) : fuzzel est le candidat open source
-# compatible avec la pile (cairo/pango/wayland). Laisser vide désactive.
-launcher = "yaor-launcher"
+# Lanceur d'applications (Mod+Space) : fuzzel (codeberg/dnkl, MIT) tient le
+# rôle — Wayland natif, lit les .desktop, rendu cairo/pango. Chaîne vide
+# désactive le raccourci.
+launcher = "fuzzel"
 
 # Dock du profil macOS-like (v0.6 étape 2, `yaor-dock`) : barre
 # flottante centrée en bas, sans zone exclusive (les fenêtres gardent

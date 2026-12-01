@@ -4,7 +4,7 @@
 # build est hors-ligne et reproductible (ADR-016).
 [workspace]
 resolver = "2"
-members = ["yaor-common", "yaor-slot", "yaor-install", "yaor-config", "yaor-assets", "yaor-ui", "yaor-protocol", "yaor-ctl", "compositor", "yaor-panel", "yaor-dock", "yaor-term", "yaor-files", "yaor-settings", "yaor-gpu", "yaor-sys", "yaor-notify", "yaor-center", "yaor-launcher", "yaor-switcher", "yaor-overlay"]
+members = ["yaor-common", "yaor-slot", "yaor-install", "yaor-config", "yaor-assets", "yaor-ui", "yaor-protocol", "yaor-ctl", "compositor", "yaor-panel", "yaor-dock", "yaor-term", "yaor-files", "yaor-settings", "yaor-gpu", "yaor-sys", "yaor-notify", "yaor-center", "yaor-switcher", "yaor-overlay"]
 
 [workspace.package]
 version = "0.2.0"

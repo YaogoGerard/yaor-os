@@ -776,7 +776,9 @@ impl Tool {
     /// Programme et arguments (installés dans /usr/bin).
     pub fn command(self) -> (&'static str, &'static [&'static str]) {
         match self {
-            Tool::Launcher => ("yaor-launcher", &[]),
+            // Le lanceur est un rôle de [clients] : run_action le résout dans
+            // la configuration (fuzzel par défaut). Aucun binaire en dur ici.
+            Tool::Launcher => ("", &[]),
             Tool::Center => ("yaor-center", &[]),
             Tool::Overview => ("yaor-switcher", &["--overview"]),
             Tool::AltTab => ("yaor-switcher", &["--alttab"]),
@@ -1152,7 +1154,7 @@ mod tests {
     fn outils_v07_ont_leur_commande() {
         assert_eq!(Tool::Overview.command(), ("yaor-switcher", &["--overview"][..]));
         assert_eq!(Tool::AltTabPrev.command().1, &["--alttab-prev"]);
-        assert_eq!(Tool::Launcher.command(), ("yaor-launcher", &[][..]));
+        assert_eq!(Tool::Launcher.command(), ("", &[][..]), "lanceur résolu par [clients]");
     }
 
 }

@@ -68,8 +68,8 @@ capacités/visibilités de workspace suivent le profil effectif.
 | Barre et taskbar | [Waybar](https://github.com/Alexays/Waybar) | Le module `wlr/taskbar` consomme le foreign-toplevel déjà exposé ; nombreux modules et personnalisation CSS ; amont activement maintenu | C++/GTK3/gtkmm ; les modules workspace restent spécifiques ou absents pour YAOR ; module `ext-workspace-v1` non confirmé | Candidat de PoC pour taskbar, non sélectionné |
 | Barre Rust générique | [Ashell](https://github.com/MalpenZibo/ashell) | Rust, GPL-3.0 ; backend générique documenté sur `ext-workspace-v1` + foreign-toplevel ; release 0.12.1 du 16/11/2026 | Barre seulement, pas un desktop complet ; WGPU/tiny-skia et services audio/BT/UPower à tester ; protocole staging et empreinte non mesurée | Maintenant techniquement testable grâce au global YAOR ; PoC requis |
 | Notifications + centre | [SwayNotificationCenter](https://github.com/ErikReider/SwayNotificationCenter) | Release 0.12.7 du 30/11/2026 ; historique, DND, panneau ; `wlr-layer-shell` compatible | GTK4 + gtk4-layer-shell + D-Bus utilisateur ; YAOR utilise YN1 privé, il faut un seul fournisseur ou une passerelle | Candidat de PoC ; pas d'intégration avant décision notifications |
-| Notifications seules | [mako](https://github.com/emersion/mako) | Démon léger, implémente Freedesktop Notifications, MIT, release 1.11.0 en mars 2026 | D-Bus utilisateur, Cairo/Pango ; pas de centre de contrôle intégré | Option minimale, non sélectionnée |
-| Lanceur léger | [Fuzzel](https://codeberg.org/dnkl/fuzzel) | Wayland natif, MIT, release 1.15.0 en septembre 2026 ; apps `.desktop`, icônes, dmenu, thèmes | UI ciblée ; pas de calculatrice ou de réglages YAOR intégrés ; dépendances C à inclure dans le build hors ligne | Candidat de PoC, non sélectionné |
+| Notifications seules | [mako](https://github.com/emersion/mako) | Démon léger, implémente Freedesktop Notifications, MIT, release 1.11.0 en mars 2026 | D-Bus utilisateur, Cairo/Pango ; pas de centre de contrôle intégré, donc pas d'historique `yaor_notify` | **Sélectionné** (rôle `notifications`) : compilé dans l'image, sélectionnable par `[clients]` ; `yaor-notifyd` reste le défaut tant que l'historique du centre en dépend |
+| Lanceur léger | [Fuzzel](https://codeberg.org/dnkl/fuzzel) | Wayland natif, MIT, release 1.15.0 en septembre 2026 ; apps `.desktop`, icônes, dmenu, thèmes | UI ciblée ; pas de calculatrice ou de réglages YAOR intégrés ; dépendances C à inclure dans le build hors ligne (fcft, tllist, utf8proc) | **Sélectionné** (rôle `launcher`, défaut) ; `yaor-launcher` retiré |
 | Lanceur riche | [Vicinae](https://github.com/vicinaehq/vicinae) | Command palette, extensions, calcul, fichiers, presse-papiers ; release 0.31 du 30/11/2026 ; option layer-shell Qt activée par défaut | C++/Qt6 + Node/TypeScript ; fonctionnalités fenêtres/espaces et empreinte à valider ; risque de coût supérieur au lanceur minimal | Option riche si Fuzzel ne suffit pas ; non sélectionnée |
 | Lanceur en grille | [nwg-drawer](https://github.com/nwg-piotr/nwg-drawer) | Grille, catégories, épinglage et barre d'alimentation ; MIT | GTK3 + Go ; intégration surtout Sway/Hyprland, adaptation YAOR non démontrée | À évaluer seulement si besoin de grille |
 | Lanceur unifié | [Walker](https://github.com/abenz1267/walker) + [Elephant](https://github.com/abenz1267/elephant) | Rust côté Walker ; apps, calcul, commandes, fichiers, fenêtres et WirePlumber | GTK4/gtk4-layer-shell, daemon Elephant et Protobuf ; README Elephant dit explicitement « development is on hold » | **Ne pas retenir actuellement** tant que le backend reste en pause |
@@ -78,17 +78,19 @@ capacités/visibilités de workspace suivent le profil effectif.
 
 ## Shortlist et premier pilote (à valider)
 
-La recherche du 01/12/2026 ne justifie encore aucun remplacement : YAOR couvre déjà barre,
-dock, notifications, lanceur, sélecteur et réglages, et la cohérence avec les maquettes et
-la signature de profil reste un critère fort. La shortlist ci-dessous classe les candidats
-par risque d'intégration, pas par popularité.
+La recherche du 01/12/2026 a conduit à un premier remplacement effectif : le **lanceur**
+passe à Fuzzel (rôle `launcher` de `[clients]`), `yaor-launcher` est retiré du dépôt.
+Les autres fonctions YAOR (barre, dock, notifications, sélecteur, réglages) restent en place :
+la cohérence avec les maquettes et la signature de profil demeure un critère fort, et les
+candidats restants n'ont pas encore démontré leur équivalence. La shortlist ci-dessous classe
+les candidats par risque d'intégration, pas par popularité.
 
 | Rang | Candidat | Pourquoi | Risque principal |
 |---|---|---|---|
 | 1 | **Ashell** (barre) | Rust, backend Wayland générique documenté sur `ext-workspace-v1` + foreign-toplevel, donc directement testable depuis le pilote v0.8 ; client isolé, retrait trivial | GPL-3.0 ; ne couvre que la barre ; pile GTK4/WGPU à chiffrer ; thème Braise à réécrire |
 | 2 | **Wayle** (shell) | MIT, Rust, barre + notifications + OSD + contrôles dans un seul processus | Duplique des fonctions YAOR déjà livrées ; modules orientés Hyprland/Niri/Mango ; dépendances NM/UPower/BlueZ hors choix YAOR |
-| 3 | **Fuzzel** (lanceur) | Wayland natif, MIT, très léger, remplacement direct du lanceur | Perd calculatrice, recherche d'apps YAOR et intégration au profil ; dépendances C |
-| — | SwayNotificationCenter / mako | Solutions matures de notifications | Doublon avec `yaor-notifyd` : la règle « un besoin, un fournisseur » impose de retirer l'un des deux |
+| 3 | **Fuzzel** (lanceur) | Wayland natif, MIT, très léger, remplacement direct du lanceur — **retenu**, `yaor-launcher` supprimé | Perd calculatrice, recherche d'apps YAOR et intégration au profil ; dépendances C (fcft, tllist, utf8proc) |
+| — | SwayNotificationCenter / mako | Solutions matures de notifications | Doublon avec `yaor-notifyd` : la règle « un besoin, un fournisseur » impose de retirer l'un des deux. mako est retenu comme alternative ; `yaor-notifyd` reste défaut car `yaor-panel` et `yaor-center` lisent l'historique `yaor_notify` qu'il seul alimente |
 | — | Vicinae | Palette riche | Qt6 + Node/TypeScript : coût de build hors-ligne et empreinte élevés pour un besoin déjà couvert |
 | — | Walker + Elephant | Fonctions proches | Elephant est explicitement en pause amont |
 | — | nwg-drawer | Grille d'applications | GTK3 + Go, intégration Sway/Hyprland non démontrée |

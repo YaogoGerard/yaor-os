@@ -410,7 +410,7 @@ pub fn app_style(app_id: &str) -> AppStyle {
         "yaor-term" => known(Icon::Terminal, 0xFF2A3142, 0xFF141821),
         "yaor-settings" => known(Icon::Gear, 0xFF6B7488, 0xFF3A4152),
         "yaor-center" => known(Icon::Sliders, 0xFF5B8DEF, 0xFF2F57C4),
-        "yaor-launcher" => known(Icon::Search, 0xFF8B7CF6, 0xFF5B47D6),
+        "fuzzel" => known(Icon::Search, 0xFF8B7CF6, 0xFF5B47D6),
         _ => {
             let mut h: u32 = 2166136261;
             for b in id.bytes() {

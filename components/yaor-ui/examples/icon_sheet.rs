@@ -25,7 +25,7 @@ fn main() {
     }
     // tuiles d'application + tailles
     let y0 = 3 * cell + 6;
-    for (i, id) in ["yaor-files", "yaor-term", "yaor-settings", "yaor-center", "yaor-launcher", "firefox", "gimp", "vlc"].iter().enumerate() {
+    for (i, id) in ["yaor-files", "yaor-term", "yaor-settings", "yaor-center", "fuzzel", "firefox", "gimp", "vlc"].iter().enumerate() {
         draw_tile(&mut px, w, h, 14 + i as i32 * 74, y0, 64, app_style(id), 0xFFFFFFFF);
     }
     for (i, s) in [14, 16, 20, 24, 32].iter().enumerate() {
