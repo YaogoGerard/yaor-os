@@ -1,0 +1,114 @@
+/* Thème « Braise » — identité YAOR (v0.8).
+ *
+ * Palette canonique (docs/05-ui-ux/branding) : graphite nuit #0B0D12,
+ * accent #FF7A1A (liseré du logo), texte #F4F1EC. Ce fichier est posé par
+ * le build (config/rootfs → /) et retenu par /etc/gtk-4.0/settings.ini :
+ * les clients GTK4 du bureau (barres, notifications, lanceurs open
+ * source) héritent de l'identité YAOR au lieu du thème amont.
+ *
+ * Un GTK4 charge ce CSS PAR-DESSUS son thème intégré : seules les
+ * couleurs et quelques rayons sont redéfinis — pas une refonte complète,
+ * donc peu de risque de rendre un client illisible.
+ */
+
+@define-color accent_color #FF7A1A;
+@define-color accent_bg_color #FF7A1A;
+@define-color accent_fg_color #0B0D12;
+
+@define-color success_color #34D399;
+@define-color success_bg_color #34D399;
+@define-color success_fg_color #0B0D12;
+
+@define-color warning_color #FBBF24;
+@define-color warning_bg_color #FBBF24;
+@define-color warning_fg_color #0B0D12;
+
+@define-color error_color #F87171;
+@define-color error_bg_color #F87171;
+@define-color error_fg_color #0B0D12;
+
+@define-color window_bg_color rgba(11, 13, 18, 0.92);
+@define-color window_fg_color #F4F1EC;
+
+@define-color view_bg_color rgba(24, 28, 37, 0.92);
+@define-color view_fg_color #F4F1EC;
+
+@define-color headerbar_bg_color rgba(11, 13, 18, 0.88);
+@define-color headerbar_fg_color #F4F1EC;
+@define-color headerbar_border_color rgba(255, 235, 214, 0.22);
+@define-color headerbar_backdrop_color rgba(11, 13, 18, 0.80);
+
+@define-color popover_bg_color rgba(24, 28, 37, 0.96);
+@define-color popover_fg_color #F4F1EC;
+
+@define-color dialog_bg_color rgba(24, 28, 37, 0.96);
+@define-color dialog_fg_color #F4F1EC;
+
+@define-color card_bg_color rgba(24, 28, 37, 0.92);
+@define-color card_fg_color #F4F1EC;
+
+@define-color sidebar_bg_color rgba(11, 13, 18, 0.90);
+@define-color sidebar_fg_color #F4F1EC;
+@define-color sidebar_backdrop_color rgba(11, 13, 18, 0.85);
+@define-color sidebar_border_color rgba(35, 40, 52, 1.0);
+
+@define-color shade_color rgba(0, 0, 0, 0.36);
+@define-color scrollbar_outline_color rgba(11, 13, 18, 0.80);
+
+/* Liens et sélection dans l'accent Braise. */
+@define-color link_color #FF7A1A;
+@define-color visited_link_color #C85A0B;
+
+window {
+  background-color: @window_bg_color;
+  color: @window_fg_color;
+}
+
+button {
+  border-radius: 10px;
+}
+
+/* Champ de saisie : fond sombre, liseré discret qui s'allume à l'accent. */
+entry,
+textview text {
+  background-color: rgba(24, 28, 37, 0.92);
+  color: @window_fg_color;
+  caret-color: @accent_color;
+}
+
+entry:focus-within {
+  outline-color: @accent_color;
+}
+
+/* Barre de titre plate, sans ombre portée — le compositor YAOR dessine
+ * déjà ses propres décorations autour des fenêtres. */
+headerbar {
+  background-image: none;
+  box-shadow: none;
+  border-bottom: 1px solid @headerbar_border_color;
+}
+
+headerbar:backdrop {
+  background-image: none;
+}
+
+/* Menus et popovers : surface graphite, séparateurs discrets. */
+popover,
+popover menu {
+  border-radius: 14px;
+}
+
+separator {
+  background-color: rgba(35, 40, 52, 1.0);
+  min-height: 1px;
+}
+
+scrollbar {
+  background-color: transparent;
+}
+
+/* Barre de progression dans l'accent (téléchargements, volumes). */
+progressbar progress {
+  background-color: @accent_color;
+  border-radius: 6px;
+}

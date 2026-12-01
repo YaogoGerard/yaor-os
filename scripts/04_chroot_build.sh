@@ -154,7 +154,8 @@ ALL_PHASES=(
     # (barres, notifications, lanceurs) et les applications tierces. Après
     # wayland/libxkbcommon/pixman ; le backend X11 de GTK reste coupé.
     freetype libpng fontconfig harfbuzz fribidi cairo pango gdk_pixbuf \
-    graphene libepoxy gtk gtk4-layer-shell
+    graphene libepoxy gtk gtk4-layer-shell \
+    fonts
     # Chaîne X pour XWayland (v0.4 étape 4) : le serveur autonome exige
     # pkg-config('x11') — tout l'arbre Xlib/XCB — plus libxcvt, libxkbfile
     # et libxfont2 ; xkbcomp est l'outil runtime XKB. Après xkeyboard-config
@@ -1836,7 +1837,7 @@ phase_gdk_pixbuf() {
     require_archive gdk-pixbuf
     local d; d="$(ci_work gdk-pixbuf)"
     log "configure gdk-pixbuf (meson)"
-    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dintrospection=disabled -Dman=false -Dtests=false -Dpng=enabled -Dtiff=disabled -Djpeg=disabled -Dothers=disabled -Drelocatable=false"
+    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dintrospection=disabled -Dman=false -Dtests=false -Dpng=enabled -Dtiff=disabled -Djpeg=disabled -Dothers=disabled -Dglycin=disabled -Drelocatable=false"
     log "compilation gdk-pixbuf"
     run chroot_run "cd '$d' && ninja -C build7"
     log "installation gdk-pixbuf"
@@ -1887,6 +1888,23 @@ phase_gtk4_layer_shell() {
     run chroot_run "cd '$d' && ninja -C build7"
     log "installation gtk4-layer-shell"
     run chroot_run "cd '$d' && ninja -C build7 install"
+}
+
+# --- Phase : polices (v0.8) --------------------------------------------------
+# Inter (identité YAOR, licence OFL — variantes variables droites et
+# italiques de Google Fonts, projet amont rsms/inter). Sans police, GTK et
+# fontconfig n'ont rien à rendre : toute barre ou notification tierce
+# s'afficherait avec des carrés. Les « archives » manifeste sont ici les
+# fichiers TTF eux-mêmes — posés tels quels, sans extraction.
+phase_fonts() {
+    require_archive inter
+    require_archive inter-italic
+    log "installation de la police Inter (variable + italique)"
+    run chroot_run "install -d /usr/share/fonts/inter"
+    run install -Dm0644 "$(source_archive inter)" "$LFS/usr/share/fonts/inter/InterVariable.ttf"
+    run install -Dm0644 "$(source_archive inter-italic)" "$LFS/usr/share/fonts/inter/InterVariable-Italic.ttf"
+    log "reconstruction du cache fontconfig"
+    run chroot_run "fc-cache -f >/dev/null 2>&1 || true"
 }
 
 # --- Phase : noyau ----------------------------------------------------------
