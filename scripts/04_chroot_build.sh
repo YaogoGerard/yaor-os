@@ -155,7 +155,7 @@ ALL_PHASES=(
     # wayland/libxkbcommon/pixman ; le backend X11 de GTK reste coupé.
     freetype libpng fontconfig harfbuzz fribidi cairo pango gdk_pixbuf \
     graphene libepoxy gtk gtk4-layer-shell \
-    fonts mako
+    fonts mako-notify fuzzel
     # Chaîne X pour XWayland (v0.4 étape 4) : le serveur autonome exige
     # pkg-config('x11') — tout l'arbre Xlib/XCB — plus libxcvt, libxkbfile
     # et libxfont2 ; xkbcomp est l'outil runtime XKB. Après xkeyboard-config
@@ -526,7 +526,7 @@ phase_gcc() {
     local d; d="$(ci_work gcc)"
     local b="$d/build7"
     log "configure gcc (final, C/C++, --with-system-zlib)"
-    run chroot_run "mkdir -p '$b' && cd '$b' && ../configure --prefix=/usr LD=ld --enable-languages=c,c++ --enable-default-pie --enable-default-ssp --enable-host-pie --disable-multilib --disable-bootstrap --disable-fixincludes --with-system-zlib"
+    run chroot_run "rm -rf '$b' && mkdir -p '$b' && cd '$b' && ../configure --prefix=/usr LD=ld --enable-languages=c,c++ --enable-default-pie --enable-default-ssp --enable-host-pie --disable-multilib --disable-bootstrap --disable-fixincludes --with-system-zlib"
     log "compilation gcc (final)"
     run chroot_run "cd '$b' && make"
     log "installation gcc (final)"
@@ -1918,7 +1918,11 @@ phase_fonts() {
 # que la pile (wayland, pango, cairo, gdk-pixbuf, D-Bus) suffit à un
 # composant du bureau pris tel quel sur le marché. Il restera en concurrence
 # loyale avec yaor-notifyd : [clients] décide qui tient le rôle.
-phase_mako() {
+#
+# NB : la phase s'appelle « mako-notify » — « mako » est déjà le moteur de
+# gabarits Python exigé par mesa (phase_mako, plus haut) ; deux phases de même
+# nom s'écraseraient.
+phase_mako_notify() {
     require_archive mako
     local d; d="$(ci_work mako)"
     log "configure mako (meson)"
@@ -1928,6 +1932,33 @@ phase_mako() {
     log "installation mako"
     run chroot_run "cd '$d' && ninja -C build7 install"
     run chroot_run "test -x /usr/bin/mako && /usr/bin/mako --version && echo 'mako opérationnel'"
+}
+
+# --- Phase : client open source — fuzzel (ADR-030) ---------------------------
+# Lanceur du bureau : rôle `launcher` de [clients], défaut depuis le retrait de
+# yaor-launcher. fuzzel 1.15.0 (codeberg/dnkl, MIT) est un client Wayland natif
+# qui lit les .desktop et rend son texte avec fcft.
+# Le wrap amont de fuzzel pointe sur codeberg « master » : pour un build
+# hors-ligne et reproductible (ADR-016), fcft 3.3.1 et tllist 1.1.0 sont
+# épinglés et posés dans subprojects/ avant la configuration. Les archives
+# « .orig » de Debian sont les tarballs amont non modifiés.
+phase_fuzzel() {
+    require_archive fuzzel
+    require_archive fcft
+    require_archive tllist
+    local d; d="$(ci_work fuzzel)"
+    local w="$WORK/$(basename "$d")"
+    log "sous-projets épinglés : fcft 3.3.1, tllist 1.1.0"
+    run rm -rf "$w/subprojects/fcft" "$w/subprojects/tllist"
+    run cp -a "$(src_dir fcft)" "$w/subprojects/fcft"
+    run cp -a "$(src_dir tllist)" "$w/subprojects/tllist"
+    log "configure fuzzel (meson)"
+    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --buildtype=release --wrap-mode=nodownload -Denable-cairo=disabled -Dpng-backend=libpng -Dsvg-backend=nanosvg -Dfcft:docs=disabled -Dfcft:grapheme-shaping=disabled -Dfcft:run-shaping=disabled -Dfcft:examples=false -Dfcft:test-text-shaping=false"
+    log "compilation fuzzel"
+    run chroot_run "cd '$d' && ninja -C build7"
+    log "installation fuzzel"
+    run chroot_run "cd '$d' && ninja -C build7 install"
+    run chroot_run "test -x /usr/bin/fuzzel && /usr/bin/fuzzel --version && echo 'fuzzel opérationnel'"
 }
 
 # --- Phase : noyau ----------------------------------------------------------

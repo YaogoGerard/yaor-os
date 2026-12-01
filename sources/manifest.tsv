@@ -149,3 +149,5 @@ base	inter	4.1	https://github.com/google/fonts/raw/main/ofl/inter/Inter%5Bopsz%2
 base	inter-italic	4.1	https://github.com/google/fonts/raw/main/ofl/inter/Inter-Italic%5Bopsz%2Cwght%5D.ttf	acd98e64795781b2058f07b18475e0ecee2a0fe2b42a49e2f9e37d0d6bf66ce6	inter-variable-italic.ttf
 base	mako	1.11.0	https://github.com/emersion/mako/archive/refs/tags/v1.11.0.tar.gz	72d11d3fca20a3dfbca0107ff875eace479751be0cf2ddd1dd5bafa131ac7282	mako-1.11.0.tar.gz
 base	fuzzel	1.15.0	https://codeberg.org/dnkl/fuzzel/releases/download/1.15.0/fuzzel-1.15.0.tar.gz	11bee600e19ee1638db592e41980445673224716fbedbd0213b25153325f4182	fuzzel-1.15.0.tar.gz
+base	fcft	3.3.1	https://deb.debian.org/debian/pool/main/f/fcft/fcft_3.3.1.orig.tar.gz	02ce3612ef1510c33fbed12ffbfd37c1fcfad51c9d13e78be22cc304bba37bbb	fcft-3.3.1.tar.gz
+base	tllist	1.1.0	https://deb.debian.org/debian/pool/main/t/tllist/tllist_1.1.0.orig.tar.gz	85d33ecfa67b47ddf9586fda37b74d6f09c5b630275efdda6ab9d044e5da0ac2	tllist-1.1.0.tar.gz
