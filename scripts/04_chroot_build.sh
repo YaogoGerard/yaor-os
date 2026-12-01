@@ -155,7 +155,7 @@ ALL_PHASES=(
     # wayland/libxkbcommon/pixman ; le backend X11 de GTK reste coupé.
     freetype libpng fontconfig harfbuzz fribidi cairo pango gdk_pixbuf \
     graphene libepoxy gtk gtk4-layer-shell \
-    fonts
+    fonts mako
     # Chaîne X pour XWayland (v0.4 étape 4) : le serveur autonome exige
     # pkg-config('x11') — tout l'arbre Xlib/XCB — plus libxcvt, libxkbfile
     # et libxfont2 ; xkbcomp est l'outil runtime XKB. Après xkeyboard-config
@@ -1910,6 +1910,24 @@ phase_fonts() {
     run install -Dm0644 "$(source_archive inter-italic)" "$LFS/usr/share/fonts/inter/InterVariable-Italic.ttf"
     log "reconstruction du cache fontconfig"
     run chroot_run "fc-cache -f >/dev/null 2>&1 || true"
+}
+
+# --- Phase : clients open source — mako (ADR-030) ----------------------------
+# Premier client tiers réel dans l'image : démon de notifications Wayland
+# (emersion), rendu cairo/pango, bus de session via libsystemd. Il démontre
+# que la pile (wayland, pango, cairo, gdk-pixbuf, D-Bus) suffit à un
+# composant du bureau pris tel quel sur le marché. Il restera en concurrence
+# loyale avec yaor-notifyd : [clients] décide qui tient le rôle.
+phase_mako() {
+    require_archive mako
+    local d; d="$(ci_work mako)"
+    log "configure mako (meson)"
+    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dsd-bus-provider=libsystemd -Dicons=enabled -Dman-pages=disabled -Dzsh-completions=false -Dbash-completions=false -Dfish-completions=false"
+    log "compilation mako"
+    run chroot_run "cd '$d' && ninja -C build7"
+    log "installation mako"
+    run chroot_run "cd '$d' && ninja -C build7 install"
+    run chroot_run "test -x /usr/bin/mako && /usr/bin/mako --version && echo 'mako opérationnel'"
 }
 
 # --- Phase : noyau ----------------------------------------------------------
