@@ -14,7 +14,21 @@ if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
 fi
 
 if (( $# == 0 )); then
-    die "usage : sudo $0 <marqueur>… (ex. ch7.yaor-components ch9.iso)"
+    die "usage : sudo $0 <marqueur>… (ex. ch7.yaor-components ch9.iso) | --all"
+fi
+
+if [[ "$1" == "--all" ]]; then
+    # Remise à zéro complète : l'arbre cible a été reconstruit ou élagué hors
+    # pipeline (ex. nettoyage disque manuel) — tous les marqueurs deviennent
+    # mensongers, le pipeline doit tout refaire (étapes 02 → 06).
+    local_count=0
+    for f in "$STAMP_DIR"/*; do
+        [[ -f "$f" ]] || continue
+        rm -f "$f"
+        local_count=$((local_count + 1))
+    done
+    log "$local_count marqueurs retirés (remise à zéro complète)"
+    exit 0
 fi
 
 for stamp in "$@"; do

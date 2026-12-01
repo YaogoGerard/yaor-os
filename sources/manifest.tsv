@@ -106,7 +106,7 @@ base	libxkbcommon	1.13.2	https://github.com/xkbcommon/libxkbcommon/archive/refs/
 # xkeyboard-config : données xkb (règles evdev, keycodes, symdef…) prises au
 # chemin par défaut /usr/share/X11/xkb ; sans elles anvil échoue à l'init du
 # clavier (constat QA v0.4 : XKB-338 rules/evdev introuvable).
-base	xkeyboard-config	2.49	https://gitlab.freedesktop.org/xkeyboard-config/xkeyboard-config/-/archive/xkeyboard-config-2.49/xkeyboard-config-2.49.tar.gz	deda99f75a41532db85661cac01793c9b48b5e68a78ecd259fe8b3a7d8fddd61	xkeyboard-config-2.49.tar.gz
+base	xkeyboard-config	2.49	https://gitlab.freedesktop.org/xkeyboard-config/xkeyboard-config/-/archive/xkeyboard-config-2.49/xkeyboard-config-2.49.tar.gz	f029fd3e14088560669eeafdf1b8337cf588d09acb454ce30eecf7e563aa0cad	xkeyboard-config-2.49.tar.gz
 # ---------------------------------------------------------------------------
 # Chaîne X pour XWayland (v0.4 étape 4, ADR-005, TEST-GFX-003) : le serveur
 # Xwayland autonome (branche 24.1) exige pkg-config('x11') à la
