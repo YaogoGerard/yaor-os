@@ -21,7 +21,7 @@ docs/
 ├── ui-ux/            implementation, system, research, components, qa, sensory-signature
 ├── sound-design/     direction, catalog (JSON + Markdown), production
 ├── contributing/     commits, build-notes
-├── adr/              décisions d'architecture (ADR-000 à ADR-029)
+├── adr/              décisions d'architecture (ADR-000 à ADR-030)
 └── recipe-review.md  bilan de conformité et actions restantes
 ```
 

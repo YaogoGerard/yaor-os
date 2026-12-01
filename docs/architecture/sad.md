@@ -128,7 +128,7 @@ reproductibilité, sauvegarde et retour arrière.
 
 ## 9. Décisions d'architecture
 
-Les décisions sont consignées dans `docs/adr/` (ADR-000 à ADR-029). Le registre
+Les décisions sont consignées dans `docs/adr/` (ADR-000 à ADR-030). Le registre
 `ADR-000-registre-des-decisions.md` en donne l'index. Toute nouvelle décision remplace
 l'ancienne ; elle ne la réécrit pas.
 

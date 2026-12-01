@@ -3,7 +3,7 @@
 **Statut :** Accepté
 **Date :** 2026-10-13
 **Décisionnaire(s) :** Équipe YAOR
-**Décisions liées :** ADR-001 à ADR-029
+**Décisions liées :** ADR-001 à ADR-030
 
 ## Contexte
 
@@ -71,6 +71,7 @@ ADR dédié.
 | 50 | Thème « Verre » | **un seul `[theme]` dans `desktop.toml` ; un seul fournisseur de matériau (`yaor_ui::glass`)** — voir ADR-027 |
 | 51 | Identité « Braise » | **palette graphite/braise, Inter, icônes vectorielles, `Painter` CPU étalon** — voir ADR-028 |
 | 52 | Surfaces superposées et mémoire | **bouchon 1×1 + carte, fond ÷8, `malloc_trim` ; coût mémoire proportionnel à la carte** — voir ADR-029 |
+| 53 | Stratégie du desktop | **conserver le compositor YAOR ; réutiliser des clients open source maintenus ; Rust quand mature ; mémoire mesurée** — voir ADR-030 |
 
 ## Conséquences
 
