@@ -121,8 +121,10 @@ pub struct Yaor {
     /// (jalon v0.6 étape 1b.c).
     pub foreign_toplevel: crate::toplevels::ForeignToplevelState,
     /// Protocole privé yaor_workspace_v1 : indicateurs du panel et
-    /// yaor-ctl (espaces de travail du tiling — v0.6 étape 3).
+    /// yaor-ctl (conservé pour compatibilité).
     pub workspace_state: crate::workspaces::WorkspaceState,
+    /// Protocole public ext_workspace_v1 pour clients de bureau génériques.
+    pub ext_workspace_state: crate::ext_workspaces::WorkspaceState,
 
     pub seat: Seat<Self>,
 
@@ -189,6 +191,7 @@ impl Yaor {
         let primary_selection_state = PrimarySelectionState::new::<Yaor>(&dh);
         let foreign_toplevel = crate::toplevels::ForeignToplevelState::new(&dh);
         let workspace_state = crate::workspaces::WorkspaceState::new(&dh);
+        let ext_workspace_state = crate::ext_workspaces::new(&dh);
         let popups = PopupManager::default();
 
         let seat_name = backend_data.session.seat().clone();
@@ -223,6 +226,7 @@ impl Yaor {
             primary_selection_state,
             foreign_toplevel,
             workspace_state,
+            ext_workspace_state,
             seat,
             backend_data: Some(backend_data),
             xwm: None,

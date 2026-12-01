@@ -506,5 +506,9 @@ delegate_data_device!(Yaor);
 // Wl Output & Xdg Output
 //
 
-impl OutputHandler for Yaor {}
+impl OutputHandler for Yaor {
+    fn output_bound(&mut self, _output: Output, wl_output: wl_output::WlOutput) {
+        crate::ext_workspaces::output_bound(self, &wl_output);
+    }
+}
 delegate_output!(Yaor);

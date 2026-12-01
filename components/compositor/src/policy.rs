@@ -430,10 +430,11 @@ pub fn switch_workspace(state: &mut Yaor, idx: usize) {
             .set_focus(state, None::<crate::focus::FocusTarget>, serial);
         crate::element::update_focused_decoration(state, None);
     }
-    // publications : fenêtres mappées changées (taskbar) + espace
-    // courant (indicateurs panel / yaor-ctl).
+    // publications : fenêtres mappées changées (taskbar) + espaces via
+    // l'interface YAOR historique et le protocole public pour les clients OSS.
     crate::toplevels::publish_all(state);
     crate::workspaces::publish_current(state);
+    crate::ext_workspaces::publish_all(state);
 }
 
 /// Envoie la fenêtre focusée à l'espace `idx` puis bascule avec elle

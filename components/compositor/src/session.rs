@@ -654,6 +654,9 @@ pub fn run_udev() {
                 let avant = crate::config::get().profile.name;
                 crate::config::reload();
                 crate::policy::recompute(&mut state);
+                // Les clients Wayland génériques suivent aussi le profil :
+                // seuls les espaces actifs restent visibles hors tiling.
+                crate::ext_workspaces::publish_all(&mut state);
                 // Le SIGHUP du compositor ne traverse pas les enfants :
                 // transmis à la main AUX ENFANTS EXISTANTS, AVANT la
                 // réconciliation (leçon t-yaor-launcher run 3 : un SIGHUP
@@ -1050,7 +1053,10 @@ impl Yaor {
             return;
         }
 
-        device.surfaces.remove(&crtc);
+        // Garde SurfaceData vivant jusqu'après output_leave : son Drop
+        // retire le global wl_output, dont les ressources clients sont
+        // nécessaires pour publier la sortie du groupe ext-workspace.
+        let removed_surface = device.surfaces.remove(&crtc);
 
         let output = self
             .space
@@ -1063,8 +1069,8 @@ impl Yaor {
             })
             .cloned();
 
-        if let Some(output) = output {
-            self.space.unmap_output(&output);
+        if let Some(output) = output.as_ref() {
+            self.space.unmap_output(output);
         }
 
         let render_node = device.render_node.unwrap_or(primary_gpu);
@@ -1074,6 +1080,10 @@ impl Yaor {
             &mut renderer,
             &DrmOutputRenderElements::default(),
         );
+        if let Some(output) = output.as_ref() {
+            crate::ext_workspaces::output_removed(self, output);
+        }
+        drop(removed_surface);
     }
 
     fn device_changed(&mut self, node: DrmNode) {
