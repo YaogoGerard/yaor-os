@@ -15,6 +15,7 @@ mod input;
 mod launcher;
 mod x11;
 mod policy;
+mod protocols;
 mod render;
 mod session;
 mod shell;

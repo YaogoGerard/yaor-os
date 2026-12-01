@@ -1988,6 +1988,16 @@ while [ ! -d "\$runtime_dir" ] && [ "\$i" -lt 40 ]; do
     sleep 0.5
 done
 export XDG_RUNTIME_DIR="\$runtime_dir"
+# Bureau identifiable par les applications (portails, GTK, Flatpak).
+export XDG_CURRENT_DESKTOP=YAOR
+export XDG_SESSION_DESKTOP=yaor
+export XDG_SESSION_TYPE=wayland
+# Bus D-Bus de session : les démons de notifications, les portails et les
+# contrôles de barre en dépendent. dbus-daemon est déjà dans l'image.
+export DBUS_SESSION_BUS_ADDRESS="unix:path=\$runtime_dir/bus"
+if [ ! -S "\$runtime_dir/bus" ]; then
+    dbus-daemon --session --fork --address="\$DBUS_SESSION_BUS_ADDRESS" >/dev/null 2>&1 || true
+fi
 exec /usr/bin/yaor-compositor --tty-udev
 EOS
 chmod 0755 /usr/bin/yaor-session"

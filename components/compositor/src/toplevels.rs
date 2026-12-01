@@ -278,7 +278,7 @@ fn refresh_handle(
 // ---------------------------------------------------------------------------
 
 /// Focus clavier + raise + décoration (Wayland et X11).
-fn activate_now(state: &mut Yaor, window: &WindowElement) {
+pub(crate) fn activate_now(state: &mut Yaor, window: &WindowElement) {
     state.space.raise_element(window, true);
     if let Some(surface) = window.x11_surface() {
         if let Some(xwm) = state.xwm.as_mut() {

@@ -46,6 +46,8 @@ use smithay::{
         socket::ListeningSocketSource,
         xwayland_shell::XWaylandShellState,
         selection::primary_selection::PrimarySelectionState,
+        xdg_activation::XdgActivationState,
+        keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState,
     },
     xwayland::{X11Wm, XWayland, XWaylandEvent},
 };
@@ -125,6 +127,12 @@ pub struct Yaor {
     pub workspace_state: crate::workspaces::WorkspaceState,
     /// Protocole public ext_workspace_v1 pour clients de bureau génériques.
     pub ext_workspace_state: crate::ext_workspaces::WorkspaceState,
+    /// xdg-activation-v1 : demande de focus motivée par une interaction.
+    pub xdg_activation_state: XdgActivationState,
+    /// keyboard-shortcuts-inhibit-v1 : une VM/jeu peut avaler les raccourcis.
+    pub keyboard_shortcuts_inhibit_state: KeyboardShortcutsInhibitState,
+    /// Surfaces qui retiennent l'inhibition de veille (idle-inhibit-v1).
+    pub idle_inhibitors: Vec<WlSurface>,
 
     pub seat: Seat<Self>,
 
@@ -192,6 +200,13 @@ impl Yaor {
         let foreign_toplevel = crate::toplevels::ForeignToplevelState::new(&dh);
         let workspace_state = crate::workspaces::WorkspaceState::new(&dh);
         let ext_workspace_state = crate::ext_workspaces::new(&dh);
+        let xdg_activation_state = XdgActivationState::new::<Yaor>(&dh);
+        let keyboard_shortcuts_inhibit_state = KeyboardShortcutsInhibitState::new::<Yaor>(&dh);
+        // Globals sans état côté compositor : la création suffit.
+        let _ = smithay::wayland::idle_inhibit::IdleInhibitManagerState::new::<Yaor>(&dh);
+        let _ = smithay::wayland::pointer_constraints::PointerConstraintsState::new::<Yaor>(&dh);
+        let _ = smithay::wayland::relative_pointer::RelativePointerManagerState::new::<Yaor>(&dh);
+        let _ = smithay::wayland::xdg_system_bell::XdgSystemBellState::new::<Yaor>(&dh);
         let popups = PopupManager::default();
 
         let seat_name = backend_data.session.seat().clone();
@@ -227,6 +242,9 @@ impl Yaor {
             foreign_toplevel,
             workspace_state,
             ext_workspace_state,
+            xdg_activation_state,
+            keyboard_shortcuts_inhibit_state,
+            idle_inhibitors: Vec::new(),
             seat,
             backend_data: Some(backend_data),
             xwm: None,

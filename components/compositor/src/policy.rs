@@ -1025,6 +1025,33 @@ pub fn run_action(state: &mut Yaor, action: Action) {
 // Utilitaires de focus
 // ---------------------------------------------------------------------------
 
+/// Active une fenêtre par sa surface : restaure si elle est minimisée,
+/// monte l'élément et donne le focus clavier. Chemin commun à la taskbar
+/// (`wlr-foreign-toplevel`) et à `xdg-activation-v1`, pour qu'une
+/// activation venue d'un client ne contourne pas la politique YAOR.
+pub fn activate_surface(
+    state: &mut Yaor,
+    surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
+) {
+    let window = state
+        .space
+        .elements()
+        .find(|window| window.wl_surface().as_deref() == Some(surface))
+        .cloned();
+    let Some(window) = window else {
+        return;
+    };
+    if let Some(index) = state
+        .layout
+        .minimized
+        .iter()
+        .position(|(candidate, _, _)| same_window(candidate, &window))
+    {
+        restore_minimized(state, index);
+    }
+    crate::toplevels::activate_now(state, &window);
+}
+
 /// Fenêtre tuilée à l'index donné : à l'écran (montée d'élément) et au
 /// clavier (set_focus — même chemin que un appui du pointeur).
 fn focus_tiled(state: &mut Yaor, idx: usize) {
