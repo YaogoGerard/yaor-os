@@ -1,6 +1,6 @@
 # Matrice de traçabilité des exigences
 
-> **Version** 0.4 · **Statut** Brouillon · **Date** 01/12/2026
+> **Version** 0.5 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 Chaque exigence remonte à une source et descend vers au moins une vérification.
@@ -72,3 +72,4 @@ Les identifiants d'exigence sont définis dans `requirements/srs.md` ; les tests
 | HRS-HW-006 | Rendu CPU sans accélération | TEST-COMPAT-002 |
 | HRS-HW-007 | Environnement de performance 2 Go/4 vCPU | TEST-PERF-001 |
 | REQ-SW-033 | Pile audio PipeWire/WirePlumber | TEST-AUD-001 |
+| REQ-SW-034 | Contrat public ext-workspace-v1 + profils chauds | TEST-WS-002, TEST-CONFIG-002 |

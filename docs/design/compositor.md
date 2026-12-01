@@ -1,6 +1,6 @@
 # Compositor : YAOR OS
 
-> **Version** 0.3 · **Statut** En relecture · **Date** 30/11/2026
+> **Version** 0.4 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 ## Objet
@@ -347,6 +347,31 @@ sans recompiler le compositor.
 - QA (détail : `evidence-graphics.md`, section « v0.6 étape 1 ») :
   `t-yaor-panel.py` 22/22 mesures + 4/4 sortie ; régressions vertes
   (26/26 + 6/6, 16/16, 23/23 ×2, 11/11, 6/6).
+
+## v0.8 — projection interopérable des espaces (pilote)
+
+`ext_workspace_manager_v1` (protocole staging `ext-workspace-v1`) expose le modèle
+`LayoutState` de YAOR aux clients Wayland génériques. Il complète le protocole privé
+`yaor_workspace_v1` ; il ne le remplace pas pendant la transition.
+
+- Un groupe unique couvre toutes les sorties, car le modèle courant garde un index
+  d'espace global partagé entre sorties.
+- Cinq espaces fixes, identifiants stables `yaor-workspace-1` à `-5`, noms humains `1` à `5`
+  et coordonnées 1D ; création, suppression, assignation et désactivation ne sont pas
+  annoncées comme capacités.
+- En Tiling (`master-stack` effectif), les cinq espaces sont visibles et activables. En
+  Cascade/Flottant (profils Classique et macOS-like), seul l'espace courant est visible et
+  actif ; l'activation n'est pas annoncée.
+- Activation reçue par le protocole passe par la même `policy::switch_workspace` que les
+  raccourcis clavier et le protocole privé ; `commit` applique la dernière activation
+  demandée du client. L'état public est republié après bascule d'espace et rechargement de
+  profil.
+- Le compositor reste propriétaire du profil : une transition SIGHUP masque/révèle les
+  espaces, réconcilie panel/dock et conserve l'index courant sans redémarrage de session.
+
+Test prévu : `TEST-WS-002` et `TEST-CONFIG-002`, avec un client indépendant sous QEMU. Le
+support du protocole est implémenté ; le test visuel/intégration QEMU n'est pas encore
+consigné PASS.
 
 ## Hors périmètre v0.4
 

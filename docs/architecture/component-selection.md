@@ -56,18 +56,23 @@ Existe-t-il une solution ?
 
 **Aucun candidat ci-dessous n'est encore sélectionné.** Vérification documentaire limitée
 aux dépôts et guides officiels consultés le 01/12/2026. La compatibilité avec Smithay/YAOR
-doit être prouvée en QEMU, même quand un projet annonce le protocole WLR : YAOR expose
-`wlr-layer-shell` et `wlr-foreign-toplevel-management`, mais possède aussi son protocole
-privé `yaor_workspace_v1`.
+doit être prouvée en QEMU. YAOR expose `wlr-layer-shell`,
+`wlr-foreign-toplevel-management` et, depuis le pilote v0.8, le protocole staging public
+`ext-workspace-v1`. Le protocole privé `yaor_workspace_v1` reste actif pour compatibilité.
+Le profil YAOR demeure l'autorité : les clients ne redémarrent pas le compositor et les
+capacités/visibilités de workspace suivent le profil effectif.
 
 | Besoin | Candidat | Réutilisable / avantages | Dépendances et écarts à valider | État |
 |---|---|---|---|---|
-| Barre et taskbar | [Waybar](https://github.com/Alexays/Waybar) | Le module `wlr/taskbar` consomme le protocole foreign-toplevel-manager déjà exposé par YAOR ; nombreux modules d'état et personnalisation CSS | GTK3/gtkmm et dépendances nombreuses ; modules workspace connus spécifiques à d'autres compositors ; pas de `yaor_workspace_v1` natif. GTK n'est pas dans `sources/manifest.tsv` | Candidat de PoC ; non sélectionné |
-| Notifications + centre | [SwayNotificationCenter](https://github.com/ErikReider/SwayNotificationCenter) | Conforme à Freedesktop Notifications ; DND, historique, panneau et widgets ; couche GTK4 Layer Shell | GTK4 + gtk4-layer-shell + D-Bus de session ; YAOR utilise YN1 privé et n'initialise pas explicitement un bus utilisateur ; widgets ne couvrent pas encore tous les contrôles YAOR | Candidat de PoC ; bus et périmètre à tester |
-| Notifications seules | [mako](https://github.com/emersion/mako) | Démon léger, implémente Freedesktop Notifications, MIT | D-Bus de session, Cairo/Pango ; pas de centre de contrôle intégré | Option minimale, non sélectionnée |
-| Lanceur léger | [tofi](https://github.com/philj56/tofi) | Lancement d'applications `.desktop`, exécutable et dmenu ; rapide et configurable | UI volontairement simple ; pas de calculatrice ni de contrôle de profil intégré ; Cairo/Pango/Wayland/Harfbuzz requis, absents du manifeste actuel | Candidat simple, à tester |
-| Lanceur en grille | [nwg-drawer](https://github.com/nwg-piotr/nwg-drawer) | Grille, catégories, épinglage, calcul et barre d'alimentation ; MIT | GTK3 + gtk-layer-shell + Go ; intégration compositor décrite surtout pour Sway/Hyprland ; l'amont signale des risques de stabilité | À évaluer, pas retenu |
-| Lanceur unifié | [Walker](https://github.com/abenz1267/walker) + [Elephant](https://github.com/abenz1267/elephant) | Rust côté Walker ; apps, calcul, commandes, fichiers, fenêtres et WirePlumber | GTK4/gtk4-layer-shell, daemon Elephant, Protobuf ; README Elephant consulté indique que son développement est en pause | **Ne pas retenir actuellement** tant que la maintenance d'Elephant est en pause |
+| Shell intégré | [Wayle](https://github.com/wayle-rs/wayle) | Rust, MIT ; barre, notifications, OSD, fond et contrôles intégrés ; GTK4 Layer Shell ; version 0.7.1 publiée le 02/11/2026 | Modules compositor ciblent Hyprland/Niri/Mango ; NetworkManager/UPower/BlueZ/power-profiles sont des dépendances optionnelles de modules, tandis que YAOR choisit networkd+iwd ; RAM et thème Braise non mesurés | PoC intégré à tester, aucune adoption |
+| Barre et taskbar | [Waybar](https://github.com/Alexays/Waybar) | Le module `wlr/taskbar` consomme le foreign-toplevel déjà exposé ; nombreux modules et personnalisation CSS ; amont activement maintenu | C++/GTK3/gtkmm ; les modules workspace restent spécifiques ou absents pour YAOR ; module `ext-workspace-v1` non confirmé | Candidat de PoC pour taskbar, non sélectionné |
+| Barre Rust générique | [Ashell](https://github.com/MalpenZibo/ashell) | Rust, GPL-3.0 ; backend générique documenté sur `ext-workspace-v1` + foreign-toplevel ; release 0.12.1 du 16/11/2026 | Barre seulement, pas un desktop complet ; WGPU/tiny-skia et services audio/BT/UPower à tester ; protocole staging et empreinte non mesurée | Maintenant techniquement testable grâce au global YAOR ; PoC requis |
+| Notifications + centre | [SwayNotificationCenter](https://github.com/ErikReider/SwayNotificationCenter) | Release 0.12.7 du 30/11/2026 ; historique, DND, panneau ; `wlr-layer-shell` compatible | GTK4 + gtk4-layer-shell + D-Bus utilisateur ; YAOR utilise YN1 privé, il faut un seul fournisseur ou une passerelle | Candidat de PoC ; pas d'intégration avant décision notifications |
+| Notifications seules | [mako](https://github.com/emersion/mako) | Démon léger, implémente Freedesktop Notifications, MIT, release 1.11.0 en mars 2026 | D-Bus utilisateur, Cairo/Pango ; pas de centre de contrôle intégré | Option minimale, non sélectionnée |
+| Lanceur léger | [Fuzzel](https://codeberg.org/dnkl/fuzzel) | Wayland natif, MIT, release 1.15.0 en septembre 2026 ; apps `.desktop`, icônes, dmenu, thèmes | UI ciblée ; pas de calculatrice ou de réglages YAOR intégrés ; dépendances C à inclure dans le build hors ligne | Candidat de PoC, non sélectionné |
+| Lanceur riche | [Vicinae](https://github.com/vicinaehq/vicinae) | Command palette, extensions, calcul, fichiers, presse-papiers ; release 0.31 du 30/11/2026 ; option layer-shell Qt activée par défaut | C++/Qt6 + Node/TypeScript ; fonctionnalités fenêtres/espaces et empreinte à valider ; risque de coût supérieur au lanceur minimal | Option riche si Fuzzel ne suffit pas ; non sélectionnée |
+| Lanceur en grille | [nwg-drawer](https://github.com/nwg-piotr/nwg-drawer) | Grille, catégories, épinglage et barre d'alimentation ; MIT | GTK3 + Go ; intégration surtout Sway/Hyprland, adaptation YAOR non démontrée | À évaluer seulement si besoin de grille |
+| Lanceur unifié | [Walker](https://github.com/abenz1267/walker) + [Elephant](https://github.com/abenz1267/elephant) | Rust côté Walker ; apps, calcul, commandes, fichiers, fenêtres et WirePlumber | GTK4/gtk4-layer-shell, daemon Elephant et Protobuf ; README Elephant dit explicitement « development is on hold » | **Ne pas retenir actuellement** tant que le backend reste en pause |
 | Sélecteur / Alt+Tab | Aucun remplaçant retenu | Waybar taskbar peut activer des fenêtres via foreign-toplevel | Aucun client testé ne remplace la politique YAOR (Alt+Tab au relâchement, overview, espaces) | Garder le client actuel jusqu'à preuve d'équivalence |
 | Réglages YAOR | Aucun remplaçant direct établi | `yaor-ctl` donne déjà une voie CLI à la configuration YAOR | Réglages profile/theme et validation TOML sont spécifiques ; ne pas choisir un panneau générique qui écrit un second format | Garder le chemin de configuration unique ; réévaluer après PoC |
 
@@ -84,8 +89,11 @@ privé `yaor_workspace_v1`.
    composant qu'après parité fonctionnelle et critère UX accepté.
 
 Sources amont consultées le 01/12/2026 : Waybar README + `waybar-wlr-taskbar(5)` ;
-SwayNotificationCenter README et `meson.build` ; mako README ; tofi README ; nwg-drawer
-README ; Walker et Elephant README. Ce relevé est un pré-tri, pas une décision d'adoption.
+Ashell README, protocole générique et release 0.12.1 ; Wayle guide/README et release 0.7.1 ;
+SwayNotificationCenter README/release ; mako README/release ; Fuzzel README/release ;
+Vicinae README/CMake/release ; nwg-drawer README ; Walker/Elephant README. Les versions
+et capacités doivent être revalidées au moment d'épingler les sources. Ce relevé est un
+pré-tri, pas une décision d'adoption.
 
 > **Principe de non-duplication :** un besoin correspond à **un seul fournisseur**. Un
 > composant Rust retenu **remplace** son homologue C/GNU, qui n'est pas embarqué

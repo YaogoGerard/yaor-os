@@ -1,6 +1,6 @@
 # Cas de test : YAOR OS
 
-> **Version** 0.4 · **Statut** Brouillon · **Date** 01/12/2026
+> **Version** 0.5 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 Chaque cas est détaillé (préconditions, étapes, résultat attendu) avant exécution. Le
@@ -24,6 +24,7 @@ résumé ci-dessous donne la couverture ; la matrice complète est dans
 | TEST-AUD-001 | ADR-024, REQ-SW-033 |
 | TEST-DESK-001 | REQ-SW-006 |
 | TEST-DESK-002 | REQ-SW-007 |
+| TEST-WS-002 | REQ-SW-034 |
 | TEST-PLUGIN-001 | REQ-SW-011 |
 | TEST-A11Y-001 | REQ-SW-012 |
 | TEST-A11Y-002 | REQ-SW-013 |
@@ -42,7 +43,7 @@ résumé ci-dessous donne la couverture ; la matrice complète est dans
 | TEST-SEC-001 | REQ-SW-022 |
 | TEST-SEC-002 | REQ-NF-005, REQ-NF-006 |
 | TEST-CONFIG-001 | REQ-SW-015 |
-| TEST-CONFIG-002 | REQ-NF-009 (SIGHUP) |
+| TEST-CONFIG-002 | REQ-NF-009, REQ-SW-007, REQ-SW-034 (profil à chaud) |
 | TEST-BUILD-001 | REQ-SW-016, HRS-HW-001 |
 | TEST-BUILD-002 | REQ-NF-011 (build hors ligne) |
 | TEST-BOOT-001 | REQ-SW-017, HRS-HW-004, HRS-HW-005 |
@@ -205,7 +206,27 @@ Mod+Tab (tête 0 tout orange / tête 1 tout vert).
 ### TEST-DESK-002 — Profils
 **Vérifie :** REQ-SW-007
 
-Sélectionner chaque profil et vérifier les politiques d'interface correspondantes.
+Sélectionner Classique, macOS-like et Tiling ; vérifier la disposition, les surfaces
+visibles et les raccourcis propres à chaque profil.
+
+### TEST-WS-002 — Interopérabilité des espaces et changement de profil
+**Vérifie :** REQ-SW-034
+
+1. Dans une session Tiling, lier un client de test `ext_workspace_manager_v1`.
+2. Vérifier un groupe partagé par les sorties, cinq espaces nommés `1` à `5`, un seul état
+   `active`, et la capacité `activate` annoncée.
+3. Activer un autre espace par le protocole puis envoyer `commit` ; vérifier que le compositor,
+   `yaor-ctl`/panel et le client Wayland rapportent le même espace.
+4. Sans fermer la session, passer à Classique puis à macOS-like : le compositor garde le même
+   PID, l'espace courant reste identifiable, les espaces secondaires sont marqués `hidden`
+   et la capacité `activate` est retirée.
+5. Revenir à Tiling : les cinq espaces réapparaissent, l'espace courant est inchangé et
+   l'activation redevient disponible.
+6. Envoyer une activation quand le profil est flottant ; elle ne doit pas changer la politique
+   ni faire planter le compositor.
+
+Résultat attendu : les clients compatibles voient le même état YAOR sans prendre en charge
+les profils eux-mêmes ; la bascule reste à chaud et sans perte d'état.
 
 ### TEST-PLUGIN-001 — Plugin
 **Vérifie :** REQ-SW-011 (cible v1.0)
@@ -584,13 +605,20 @@ Résultat attendu : aucune connexion sortante non sollicitée ; données locales
 supprimables.
 
 ### TEST-CONFIG-002 — Application à chaud
-**Vérifie :** REQ-NF-009
+**Vérifie :** REQ-NF-009, REQ-SW-007, REQ-SW-034
 
-1. Changer de profil (`yaor-ctl profile set macos`) puis de thème.
-2. Vérifier l'application immédiate (SIGHUP) sans redémarrage.
-3. Vérifier qu'un fichier invalide est refusé et que l'ancien est restauré.
+1. Noter le PID du compositor, le profil, l'espace courant, les fenêtres ouvertes et les
+   clients de surfaces actifs.
+2. Parcourir les transitions Classic → macOS-like → Tiling → Classic sans fermer la session.
+3. Vérifier à chaque étape la disposition effective, la présence du dock/panel, et l'état
+   `ext-workspace-v1` attendu ; aucun client ou protocole ne choisit lui-même le profil.
+4. Vérifier que le PID du compositor, les fenêtres et l'espace courant restent cohérents.
+5. Modifier le thème puis confirmer que la relecture à chaud ne perturbe pas le profil.
+6. Fournir un fichier de configuration invalide et vérifier le comportement documenté de
+   repli ; aucun état partiellement appliqué ni session perdue.
 
-Résultat attendu : application à chaud, aucune session perdue.
+Résultat attendu : le changement de profil reste la signature YAOR — application à chaud,
+compositor unique, état conservé et clients réconciliés.
 
 ### TEST-BUILD-002 — Build hors ligne
 **Vérifie :** REQ-NF-011

@@ -1,6 +1,6 @@
 # SRS : spécification des exigences logicielles
 
-> **Version** 0.5 · **Statut** Brouillon · **Date** 01/12/2026
+> **Version** 0.6 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Décisions liées** ADR-000 à ADR-030
 
@@ -48,6 +48,7 @@ Méthodes de vérification : **T** test, **D** démonstration, **I** inspection,
 | REQ-SW-031 | Les raccourcis du bureau (lanceur, centre, vue d'ensemble, Alt+Tab) DOIVENT être définis dans la configuration `[keys]` et exécutés par le compositor. | ADR-028 | v0.7 | T |
 | REQ-SW-032 | Le rendu du bureau DOIT rester fonctionnel sans accélération GPU (rendu logiciel) et NE DOIT PAS échouer silencieusement lorsque le GPU est indisponible. | RG-012, ADR-024 | v0.4 | T |
 | REQ-SW-033 | L'image système DOIT fournir PipeWire et WirePlumber comme pile audio, sans remplacer cette fonction par un service audio YAOR concurrent. | ADR-024, RG-001 | v0.3 | T, I |
+| REQ-SW-034 | Le compositor DOIT exposer `ext-workspace-v1` comme vue interopérable de ses espaces YAOR. La visibilité et la capacité d'activation DOIVENT suivre le profil effectif ; une bascule de profil NE DOIT PAS redémarrer la session ni perdre l'espace courant. | ADR-030 | v0.8 | T, D |
 
 ## 2. Exigences de qualité
 
@@ -85,6 +86,7 @@ vérification.
 
 ## 5. Historique
 
+- v0.6 (01/12/2026) : ajout de REQ-SW-034 pour le contrat interopérable des espaces et le profil à chaud.
 - v0.5 (01/12/2026) : ajout de REQ-SW-033 pour la pile PipeWire/WirePlumber.
 - v0.4 (01/12/2026) : REQ-SW-011 replanifiée à v1.0 ; correction des sources ADR des
   exigences v0.7 après contrôle du registre.
