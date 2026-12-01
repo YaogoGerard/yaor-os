@@ -1,6 +1,6 @@
 # PRD : YAOR OS
 
-> **Version** 0.3 · **Statut** Brouillon · **Date** 01/12/2026
+> **Version** 0.4 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner (référent technique, référent protection des données)
 
 ## 1. Vision
@@ -96,12 +96,11 @@ inventées.
 La feuille de route détaillée et les critères de sortie de chaque jalon sont dans
 `product/roadmap.md` et `product/milestones.md`.
 
-- v0.1 : système de construction et boot Linux minimal.
-- v0.2 : userland fonctionnel et composants sélectionnés.
-- v0.3 : base graphique.
-- v0.4 : compositor YAOR.
-- v0.5 : Desktop Core configurable.
-- v0.6 : profils Caméléon.
-- v0.7 : identité Braise, matière verre, outils superposés.
-- v0.8 : accessibilité.
-- v1.0 : système intégré et documenté.
+- v0.1–v0.5 : fondation, système, base graphique, compositor et Desktop Core.
+- v0.6 : profils Caméléon et bascule à chaud ; implémentés, clôture formelle à revalider.
+- v0.7 : prototype Braise/verre et shell ; fonctionnalités présentes mais validation
+  d'intégration et expérience incomplètes.
+- v0.8 : desktop complet et cohérent via composants open source compatibles, avec critères
+  d'accessibilité vérifiables.
+- v0.9 : polissage UX, budget mémoire mesuré, compatibilité et tests matériels ciblés.
+- v1.0 : système intégré, revu, stabilisé et documenté.

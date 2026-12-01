@@ -1,6 +1,6 @@
 # Jalons : YAOR OS
 
-> **Version** 0.2 · **Statut** En relecture · **Date** 29/11/2026
+> **Version** 0.3 · **Statut** En relecture · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Décisions liées** ADR-000 (#21), ADR-003, ADR-011, ADR-015, ADR-022
 
@@ -15,22 +15,24 @@ Les jalons sont numérotés `v0.x` (alignés sur la roadmap indicative du PRD §
 jalon correspond à une ou plusieurs phases de [`roadmap.md`](roadmap.md).
 
 Un critère de sortie est **vérifiable** s'il peut être constaté par un test, une commande
-ou un artefact (image, journal). Les critères d'un jalon lointain ne sont détaillés qu'à
-l'approche de ce jalon : seuls `v0.1` et `v0.2` (atteints) sont figés ici.
+ou un artefact (image, journal). Les preuves des jalons v0.1 à v0.5 sont historiques et
+ne remplacent pas une validation de l'image actuelle. Les jalons v0.6 et v0.7 doivent être
+revalidés ; les critères v0.8 et suivants restent à préciser avec ADR-030.
 
 ## Vue d'ensemble
 
 | Jalon | Objet | Phase roadmap | État |
 |---|---|---|---|
-| v0.1 | Système de construction + boot Linux minimal | Phase 0 — Foundation | Atteint |
-| v0.2 | Userland fonctionnel et composants sélectionnés | Phase 1 — System | Atteint |
-| v0.3 | Base graphique | Phase 2 — Graphics | Atteint |
-| v0.4 | Compositor YAOR | Phase 2 — Graphics | Atteint |
-| v0.5 | Desktop Core configurable | Phase 3 — YAOR Desktop | Atteint |
-| v0.6 | Profils Caméléon | Phase 4 — Caméléon | En cours |
-| v0.7 | Système de plugins | Phase 5 — Extensibilité | À venir |
-| v0.8 | Accessibilité | Phase 6 — Accessibility | À venir |
-| v1.0 | Système intégré et documenté | Phase 7 — Stabilisation | À venir |
+| v0.1 | Système de construction + boot Linux minimal | Phase 0 — Fondation | Atteint (preuves historiques) |
+| v0.2 | Userland fonctionnel et composants sélectionnés | Phase 1 — Système | Atteint (preuves historiques) |
+| v0.3 | Base graphique | Phase 2 — Graphique | Atteint (preuves historiques) |
+| v0.4 | Compositor YAOR | Phase 2 — Graphique | Atteint (preuves historiques) |
+| v0.5 | Desktop Core configurable | Phase 3 — YAOR Desktop | Implémenté ; preuves historiques |
+| v0.6 | Profils Caméléon | Phase 4 — Caméléon | Fonctionnalités implémentées ; gate de release à revalider |
+| v0.7 | Identité Braise/verre et shell expérimental | Phase 5 — Desktop intégré | Partiel ; gate de livraison non passée |
+| v0.8 | Desktop complet OSS-first + accessibilité | Phases 5–6 | Planifié ; critères à détailler |
+| v0.9 | Polissage, mémoire et compatibilité | Phase 7 — Qualité | Planifié ; mesures à établir |
+| v1.0 | Système intégré, stabilisé et documenté | Phase 7 — Release | À venir |
 
 ## v0.1 — Système de construction + boot Linux minimal (atteint)
 
@@ -315,7 +317,7 @@ sont établis par v0.3 et réutilisés tels quels.
   QA du compositor ; TEST-GFX-002 (session de référence) ne change pas —
   anvil reste le repli de validation dans le live (ADR-005).
 
-## v0.5 — Desktop Core (ouvert)
+## v0.5 — Desktop Core (implémenté ; preuves historiques)
 
 **Périmètre (roadmap Phase 3 — YAOR Desktop) :** le bureau lui-même devient
 vivable — **tiling maître+pile** dans le compositor, **moteur de
@@ -446,13 +448,15 @@ SIGHUP, multi-écrans 2 sorties, traçabilité REQ-SW-006/015) :
 jalon **v0.5 — Desktop Core** atteint. Enchaînement : v0.6 profils
 Caméléon.
 
-## v0.6 → v1.0
+## Suite des jalons v0.7 → v1.0
 
-Les périmètres sont fixés par [`roadmap.md`](roadmap.md) ; les critères de sortie sont à
-détailler à l'ouverture de chaque jalon (profils Caméléon, plugins,
-accessibilité, stabilisation).
+L'état de v0.6/v0.7 est une photographie documentaire ; la validation visuelle de l'image
+courante reste à faire. ADR-030 réoriente la suite vers un desktop complet construit par
+réutilisation. Les critères précis de v0.8/v0.9 seront fixés après la matrice des fonctions,
+la sélection des candidats et la mesure mémoire de référence. Les nouveaux critères ci-dessous
+sont des portes de planification, pas des résultats déjà obtenus.
 
-## v0.6 — Caméléon (ouvert)
+## v0.6 — Caméléon (implémenté ; clôture à revalider)
 
 **Périmètre (roadmap Phase 4 — Caméléon)** : les trois profils
 d'interface — **classique** (panneau principal type barre des tâches +
@@ -490,9 +494,9 @@ Desktop Core, coordonnant WM et UI Engine, pilote les trois.
 
 Traçabilité : REQ-SW-007 → TEST-DESK-002, REQ-SW-008 → TEST-UI-001,
 REQ-SW-009 → TEST-UI-002, REQ-SW-010 → TEST-UI-003 (parties requises
-déjà dans la matrice). Maquettes des profils et identité visuelle
-(logo) produites en étape 1, dans `maquettes/ui-ux/ et docs/ui-ux/` (`mockups/`,
-`branding/`) — les critères TEST-UI-001/002/003 s'y réfèrent.
+déjà dans la matrice). Maquettes des profils livrées dans `maquettes/ui-ux/screens/` ; identité et assets de marque
+sont dans `docs/brand/` et `maquettes/brand/exports/`. Les critères TEST-UI-001/002/003
+s'y réfèrent.
 
 ### Étape 1 — socle layer-shell + profil classique (28 octobre 2026)
 
@@ -558,9 +562,8 @@ noir (panneau `#101014`, bouton `#E8862E`, bordure `#B96A1F`, texte
 (`components/yaor-panel/src/logo.rs` — généré depuis l'emblème
 `maquettes/brand/exports/yaor-os-amber-emblem.png`, fond transparent ;
 pas de décodeur PNG, convention « un besoin = un fournisseur »).
-Emblème, palette documentée et maquettes SVG des trois profils
-(classique / macOS-like / tiling) dans `maquettes/ui-ux/ et docs/ui-ux/` (`branding/`,
-`mockups/`). QA : `t-yaor-panel` **23/23 + 4/4** (nouveau contrôle
+Emblème et déclinaisons dans `maquettes/brand/exports/` ; maquettes des profils dans
+`maquettes/ui-ux/screens/`. QA : `t-yaor-panel` **23/23 + 4/4** (nouveau contrôle
 « logo ambre rendu » : 100 px mesurés) ; régressions vertes (tiling
 26/26 + 6/6, comp 16/16, comp-wm 23/23 ×2, comp-xwl 11/11,
 sess 6/6). Leçon harnais documentée dans `evidence-graphics.md` :
@@ -874,3 +877,71 @@ fenêtres » (`7c4edd7`), étape 4 « XWayland » (`4ee641b`), étape 5
 `yaor-live-x86_64-0.2.0.iso` (0.2.0, ADR-022), empreinte SHA-256 publiée à
 côté. Enchaînement : v0.5 Desktop Core (tiling, moteur de configuration,
 multi-écrans).
+
+## v0.7 — Identité et shell expérimental (implémenté en partie, gate non passée)
+
+**État :** Braise/verre, profils, panneaux, dock et clients YAOR existent dans le code. Le
+rapport de test marque encore la validation UI comme partielle ; l'ISO de test courante vient
+d'être reconstruite pour QEMU et l'essai souris est en cours. Cela n'autorise pas à déclarer
+v0.7 atteinte ni à considérer les maquettes comme satisfaites.
+
+**À fermer avant d'utiliser v0.7 comme base de migration :**
+
+- [ ] Confirmer dans QEMU l'affichage du bureau, les entrées souris/clavier et les trois
+  profils sur une image issue du commit courant.
+- [ ] Comparer les captures aux maquettes et enregistrer les écarts acceptés/refusés.
+- [ ] Exécuter `qa/qa-components.sh` et compléter TEST-UI-006/007 ; mettre à jour le rapport.
+- [ ] Documenter les limites (fichiers, terminal, notifications standard, réseau/audio,
+  réglages) sans prétendre que le shell est complet.
+
+## v0.8 — Desktop complet OSS-first et accessibilité (planifié)
+
+**Périmètre :** conserver `yaor-compositor`, achever un desktop quotidien cohérent en
+réutilisant des clients open source maintenus, puis réaliser les exigences d'accessibilité.
+Le détail des candidats est dans `architecture/component-selection.md` ; aucune adoption
+n'est encore décidée.
+
+**Critères de sortie proposés — à préciser après les pilotes :**
+
+- [ ] Matrice maquettes → parcours → composants → tests approuvée ; tous les flux
+  prioritaires sont pris en charge sans écran ou bouton factice.
+- [ ] Les candidats sélectionnés ont une version et des empreintes épinglées, une licence
+  vérifiée, une compilation hors ligne, et un test d'intégration avec les protocoles du
+  compositor YAOR.
+- [ ] Un seul fournisseur par fonction ; les clients YAOR remplacés ne sont retirés qu'après
+  parité fonctionnelle et réussite des tests de non-régression.
+- [ ] Parcours complets : ouvrir une application, gérer fenêtres et espaces, retrouver les
+  notifications, changer de profil/thème, régler les fonctions réellement disponibles,
+  sortir proprement ou éteindre.
+- [ ] Chacun des trois profils est cohérent visuellement ; captures aux tailles de référence
+  revues et approuvées par le porteur du projet ; aucun placeholder dans le parcours principal.
+- [ ] `REQ-SW-012/013` et `REQ-NF-004` sont implémentées/testées ou explicitement replanifiées
+  par mise à jour approuvée du SRS ; tests clavier et contrastes réalisés.
+- [ ] Baseline RAM/PSS et démarrage mesurée avant/après, sous le même profil et matériel
+  virtuel ; seuil d'acceptation approuvé. REQ-NF-002 (6 Mo PSS) doit être validée par une
+  mesure ou révisée explicitement avant de servir de critère de sortie.
+- [ ] `cargo check`, tests, build release, tests QEMU, compatibilité applicative et rapport
+  de test PASS ou écarts signés ; aucune déclaration de release sans preuve.
+
+**Barre « wow » :** la qualité visuelle se vérifie sur les trois profils, les parcours
+principaux sont compréhensibles sans explication orale, les composants partagent la marque
+Braise sans incohérence, et le comportement dégradé (GPU, volume, batterie, réseau absents)
+reste lisible et honnête. Le porteur décide de l'acceptation finale après revue visuelle.
+
+## v0.9 — Polissage et validation de release (planifié)
+
+- [ ] Corriger les défauts visuels et ergonomiques issus des essais d'utilisabilité.
+- [ ] Stabiliser les performances et la consommation mesurées ; aucun gain annoncé sans
+  comparaison reproductible.
+- [ ] Tester sur au moins une configuration matérielle réelle représentative, en plus de
+  QEMU ; consigner les modèles et les limites.
+- [ ] Réaliser un essai de restauration de `/var` et des données utilisateur.
+- [ ] Relecture indépendante du produit, de la sécurité, des licences et de la documentation.
+
+## v1.0 — Bureau intégré et documenté (cible)
+
+Déclarer v1.0 uniquement lorsque les critères de sortie de `testing/test-strategy.md` sont
+passés, les exigences obligatoires disposent de résultats actuels, la licence du dépôt et
+les droits des assets sont clarifiés, et le porteur du projet accepte le desktop final.
+L'API de plugins (REQ-SW-011) reste un besoin v1.0 à détailler ; elle ne bloque pas v0.8 tant
+qu'aucun système de plugins n'est annoncé comme livré.

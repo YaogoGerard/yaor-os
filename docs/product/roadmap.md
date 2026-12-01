@@ -1,60 +1,106 @@
 # Feuille de route : YAOR OS
 
-> **Version** 0.2 · **Statut** Brouillon · **Date** 29/11/2026
-> **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Version** 0.3 · **Statut** Brouillon · **Date** 01/12/2026
+> **Responsable** porteur du projet · **Relecteurs** référent technique et référent UX à désigner
+> **Décision d'architecture** ADR-030
 
-Les jalons numérotés et leurs critères de sortie sont définis dans
-[`milestones.md`](milestones.md).
+## 1. Direction
 
-## Phase 0 — Foundation
-- Build system.
-- Linux kernel.
-- Root filesystem.
-- Boot et environnement minimal.
+YAOR conserve son compositor. Le desktop doit devenir complet et cohérent en réutilisant
+prioritairement des composants open source maintenus, plutôt qu'en multipliant les
+applications maison. « Wow » désigne ici une expérience visuellement cohérente, fluide,
+complète et fiable — pas une quantité d'effets graphiques. La conception finale doit être
+validée dans une session réelle par le porteur du projet.
 
-## Phase 1 — System
-- Sélection des composants.
-- Userland.
-- Services système.
-- Réseau.
-- Stockage.
-- Packaging.
+Rust est privilégié quand une solution Rust satisfait les critères de maturité et de
+maintenance d'ADR-002 ; ce n'est pas une condition absolue. La mémoire reste une exigence :
+mesurer d'abord, fixer un budget ensuite, sans inventer de cible.
 
-## Phase 2 — Graphics
-- Graphics stack.
-- Input.
-- Audio.
-- Wayland.
-- Base compositor Rust.
+## 2. État de départ constaté
 
-## Phase 3 — YAOR Desktop
-- Desktop Core.
-- Configuration.
-- Gestion des fenêtres.
-- UI engine.
+- **v0.1–v0.5** : fondation, système, base graphique, compositor et Desktop Core documentés
+  comme atteints dans `milestones.md`.
+- **v0.6** : profils et bascule à chaud implémentés ; clôture formelle à revalider sur
+  l'image courante.
+- **v0.7** : identité Braise/verre et plusieurs clients YAOR existent, mais le rapport de
+  test est partiel et le bureau ne satisfait pas encore la cible de complétude. Ils sont un
+  prototype, pas une preuve de release.
+- **Direction acceptée** : conserver `yaor-compositor`, inventorier les lacunes du desktop,
+  évaluer des applications existantes compatibles, migrer une fonction à la fois.
 
-## Phase 4 — Caméléon
-- Profil classique.
-- Profil macOS-like.
-- Profil tiling.
-- Changement de profil.
+La version d'image `0.2.0` n'est pas le jalon de produit ; suivre les jalons v0.x ci-dessous.
 
-## Phase 5 — Extensibilité
-- Plugin API.
-- Panels.
-- Dock.
-- Launcher.
-- Widgets.
+## 3. Phases et jalons
 
-## Phase 6 — Accessibility
-- Accessibility Engine.
-- Extraction des informations accessibles.
-- Traduction.
-- Mooré TTS.
+| Phase | Jalons | Résultat attendu |
+|---|---|---|
+| 0 — Fondation | v0.1 | Build depuis les sources, noyau et boot minimal |
+| 1 — Système | v0.2 | Userland, réseau, stockage, installation et mises à jour |
+| 2 — Graphique | v0.3–v0.4 | Pile graphique, sessions et compositor YAOR |
+| 3 — Desktop Core | v0.5 | Fenêtrage, configuration déclarative, multi-écrans |
+| 4 — Caméléon | v0.6 | Profils classiques, macOS-like et tiling ; bascule à chaud |
+| 5 — Desktop intégré | v0.7–v0.8 | Identité/prototype v0.7, puis fonctions complètes avec OSS-first en v0.8 |
+| 6 — Accessibilité | v0.8–v0.9 | AT-SPI, navigation clavier, Mooré lorsque les composants sont disponibles |
+| 7 — Qualité et release | v0.9–v1.0 | Performance mesurée, compatibilité, restauration, documentation et release |
 
-## Phase 7 — Stabilisation
-- Tests.
-- Compatibilité.
-- Documentation.
-- Packaging.
-- Release.
+Les critères détaillés et l'état des preuves sont dans `product/milestones.md`.
+
+## 4. Prochaines étapes de développement
+
+### Étape A — Fermer les critères de départ
+
+1. Revalider sous QEMU l'ISO construite depuis le commit courant et confirmer les trois
+   profils ; fermer ou consigner chaque écart dans `testing/test-report.md`.
+2. Établir la matrice **maquettes → fonctions attendues → fonctions actuelles → preuves**.
+   Les maquettes sont des références à valider, pas une preuve de comportement.
+3. Faire un relevé de référence (RSS/PSS par processus, total au repos, démarrage) dans une
+   configuration QEMU identifiée. REQ-NF-002 fixe actuellement 6 Mo PSS mais reste non
+   mesurée ; confirmer ou réviser cette exigence par le SRS avant d'en faire la cible finale.
+
+### Étape B — Choisir les briques open source
+
+1. Pour chaque besoin générique, évaluer un projet existant selon adéquation, protocole
+   Wayland, maintenance active, licence, dépendances, footprint, configuration et tests.
+2. Vérifier les points spécifiques à YAOR : `wlr-layer-shell`, gestion des toplevels,
+   espaces privés `yaor_workspace_v1`, lancement des applications, D-Bus utilisateur,
+   audio et thème.
+3. Construire chaque candidat depuis ses sources épinglées ; aucune dépendance réseau au
+   build final. La shortlist et les preuves vont dans `architecture/component-selection.md`.
+4. Ne retirer aucun client YAOR avant un pilote concluant et une parité des fonctions
+   nécessaires.
+
+### Étape C — Construire l'expérience complète
+
+Après décision des composants : intégrer panneau/taskbar, lanceur, notifications, contrôles,
+réglages et applications de base sans double fournisseur. Harmoniser le thème Braise où les
+API le permettent ; garder les fonctions YAOR spécifiques derrière les protocoles/configs
+existant plutôt que forker un projet sans nécessité.
+
+### Étape D — Polir et valider
+
+- Tester parcours de démarrage, lancement/recherche d'apps, fenêtres, espaces, profils,
+  notifications, réseau/audio/power et récupération d'erreurs.
+- Vérifier les états clavier, focus, contraste, mouvement réduit, accessibilité et
+  périphériques absents.
+- Capturer chaque profil et comparer aux références ; faire une revue visuelle humaine.
+- Mesurer mémoire et temps de démarrage avant/après, sur le même environnement ; aucun gain
+  n'est annoncé sans protocole.
+- Le porteur du projet accepte le rendu final avant déclaration « wow » ou release.
+
+## 5. Hors périmètre de la prochaine étape
+
+- Remplacer le compositor YAOR (décision ADR-030 : conservé).
+- Réimplémenter immédiatement des composants génériques faute d'étude comparative.
+- Fixer un budget mémoire arbitraire avant d'avoir une baseline reproductible.
+- Déclarer une conformité juridique, d'accessibilité ou de compatibilité matérielle sans
+  revue ou essais correspondants.
+
+## 6. Dépendances et risques
+
+| Risque | Mesure |
+|---|---|
+| Client générique incompatible avec les extensions exposées par Smithay/YAOR | Vérifier les protocoles au niveau source et réaliser un pilote avant adoption |
+| Stack graphique externe augmente RAM/temps de démarrage | Mesurer PSS/RSS et cold-start ; comparer au budget établi après baseline |
+| Thèmes/animations ne s'accordent pas à Braise | Évaluer les API de thème et faire une revue visuelle, ne pas maintenir un fork caché |
+| Dépendance Rust « moderne » mais immature/inactive | Appliquer les critères ADR-002 ; sélectionner une solution mature même si non Rust |
+| Migration rompt les raccourcis/configs existants | Garder adaptateur de compatibilité ou marquer explicitement une rupture |

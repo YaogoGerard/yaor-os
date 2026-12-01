@@ -38,9 +38,10 @@ existante adéquate n'est disponible et que l'écart est justifié par un ADR.
 ce n'est pas une décision d'utiliser GNOME Shell ou de reproduire son interface.
 
 La préférence Rust ne prime pas sur la maturité, la maintenance active, la sécurité,
-l'accessibilité ou l'adéquation fonctionnelle ; appliquer les critères d'ADR-002. Le budget
-mémoire reste `À DÉFINIR` après mesure d'une configuration de référence reproductible ; aucun
-seuil n'est fixé par cet ADR.
+l'accessibilité ou l'adéquation fonctionnelle ; appliquer les critères d'ADR-002. REQ-NF-002
+fixe actuellement une cible de 6 Mo PSS, mais elle n'est pas mesurée ni validée. Mesurer une
+baseline reproductible puis conserver ou réviser formellement cette exigence via le SRS ; cet
+ADR n'introduit aucun nouveau seuil mémoire.
 
 ## Conséquences
 
