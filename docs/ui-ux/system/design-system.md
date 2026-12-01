@@ -1,0 +1,127 @@
+# Design system : YAOR OS
+
+> **Version** 0.3 · **Statut** Brouillon · **Date** 30/11/2026
+> **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+
+Le design system définit les primitives visuelles communes à tous les profils : couleurs,
+typographie, espacements, élévation, icônes, composants et états. Les profils modifient la
+**composition** de ces primitives, jamais leur définition. Un thème ne touche pas à la
+logique du Desktop Core (REQ-SW-015).
+
+La référence d'identité est `brand/brand-guidelines.md` ; les valeurs exécutables sont
+dans `ui-ux/system/design-tokens.json` et dans le bloc `[theme]` de
+`components/yaor-config/default.toml`.
+
+## 1. Principes
+
+1. **Une seule source de couleur** : les composants lisent `[theme]` ; aucune valeur
+   d'accent propre à un outil.
+2. **La matière sert la lisibilité** : le verre ne doit jamais réduire le contraste du
+   texte (REQ-NF-003).
+3. **Le CPU est l'étalon** : le rendu de référence est `CpuPainter` ; un `GlPainter`
+   s'y branche sans changer les widgets.
+4. **Pas de repli silencieux** : une valeur invalide retombe sur la couleur canonique,
+   une fonction indisponible est masquée ou signalée.
+
+## 2. Couleurs
+
+Palette « Braise » (ADR-028), valeurs par défaut du préset `glass-braise`.
+
+| Rôle | Jeton | Valeur | Usage |
+|---|---|---|---|
+| Fond principal | `color.panel_bg` | `#0B0D12` | Barres, panneaux, fonds opaques |
+| Surface élevée | `color.button_bg` | `#181C25` | Boutons, champs, cartes |
+| Accent | `color.accent` | `#FF7A1A` | Focus, action primaire, jauges |
+| Accent sombre | `color.accent_dark` | `#C85A0B` | Bordures, survol |
+| Texte principal | `color.text_fg` | `#F4F1EC` | Titres, libellés |
+| Texte secondaire | `color.text_gray` | `#98A0B3` | Métadonnées, aides |
+| Séparateur | `color.separator` | `#232834` | Traits, bordures neutres |
+| Succès | `color.ok` | `#34D399` | État sain |
+| Alerte | `color.warn` | `#FBBF24` | Avertissement |
+| Danger | `color.danger` | `#F87171` | Erreur, action destructive |
+| Teinte du verre | `color.glass_tint` | `#0C1017` | Voile sur le fond flouté |
+| Liseré du verre | `color.glass_border` | `#FFEBD638` | Bord spéculaire (alpha 0x38) |
+
+Contraste : le couple texte/fond par défaut doit atteindre 4,5:1 pour le texte courant et
+3:1 pour les éléments graphiques nécessaires (REQ-NF-003). Toute variante de préset est
+vérifiée avec la même règle.
+
+## 3. Typographie
+
+| Rôle | Famille | Graisse | Usage |
+|---|---|---|---|
+| Interface | Inter | Regular 400 | Libellés, corps, menus |
+| Interface forte | Inter | SemiBold 600 | Titres, boutons, focus |
+| Chiffres | Inter (chiffres tabulaires) | 400/600 | Horloge, jauges, pourcentages |
+| Terminal | monospace | 400 | `yaor-term` |
+
+Inter est incorporée (OFL, `components/yaor-ui/assets/Inter-LICENSE.txt`), sans
+dépendance externe. Les tailles et interlignes sont dans `design-tokens.json`.
+
+## 4. Espacements et géométrie
+
+| Élément | Valeur | Source |
+|---|---|---|
+| Barre / panel (zone exclusive) | 24 px (36 px pour la taskbar v0.7) | `desktop.toml`, QA |
+| Dock macOS-like | hauteur 72 px, tuile 56 px, marge 10 px, 10 px du bas | `[dock]` |
+| Cascade / naissance flottante | 24 px par fenêtre | `desktop-core` |
+| Rayon des coins | 14 px (borné 2..24) | `[theme] corner_radius` |
+| Boutons de fenêtre | ~28 px | `compositor` |
+| Grille de base | 4 px | `design-tokens.json` |
+
+## 5. Élévation et matière
+
+| Niveau | Rendu |
+|---|---|
+| 0 — fond | Fond d'écran, dégradé procédural si `wallpaper.path` est vide |
+| 1 — surface | Carte opaque `button_bg`, ombre `shadow` |
+| 2 — barre / dock | Verre : fond flouté, teinte, liseré, reflet haut |
+| 3 — outil superposé | Carte au-dessus d'un bouchon 1×1 étiré (ADR-029) |
+
+Le verre est défini par `style = "glass"` et les champs `glass_*` ; `style = "flat"`
+restaure le rendu opaque v0.6.
+
+## 6. Composants
+
+| Composant | Description | Référence |
+|---|---|---|
+| Fenêtre | Décorations serveur : titre, réduire, agrandir, fermer ; bordure accent au focus | `design/compositor.md` |
+| Barre supérieure | Emblème, menus, zone d'état | `ui-ux/system/desktop-modes.md` |
+| Taskbar | Boutons de fenêtres, état, horloge | idem |
+| Dock | Tuiles d'applications, point d'état, sans zone exclusive | idem |
+| Volet menu | Recherche, épinglées, utilisateur, alimentation | idem |
+| Carte de notification | Titre, corps, application, action de fermeture | `design/components.md` |
+| Centre de contrôle | Réseau, volume, luminosité, batterie, silence, verre, historique | idem |
+| Lanceur | Applications, calcul, `> commande` | idem |
+| Sélecteur | Alt+Tab et vue d'ensemble | idem |
+| Réglages | Thème, bureau | idem |
+
+## 7. Icônes
+
+31 icônes vectorielles dessinées en code (`yaor-ui::icons`), couverture anti-aliasée par
+distance, nettes de 14 à 64 px, aux couleurs du thème. Tuiles d'application « squircle »
+à dégradé et reflet. Le logo réel sert d'emblème partout ; le bitmap 24×24 incorporé ne
+sert plus que de repli.
+
+## 8. États interactifs
+
+| État | Présentation |
+|---|---|
+| Focus fenêtre | Bordure accent + titre actif |
+| Fenêtre lancée | Point accent sous la tuile / bouton enfoncé |
+| Survol | Surface éclaircie (~10 %) ; tuile de dock : liseré accent |
+| Actif (profil) | Badge « Actif » accent |
+| Désactivé | Texte secondaire, aucune action |
+| Erreur | Couleur danger, message explicite (jamais un silence) |
+
+## 9. Mouvement
+
+`anim_ms` (0..600, défaut 150) règle l'animation d'ouverture des fenêtres. `0` désactive
+toute animation (QA et accessibilité). Aucune animation ne doit bloquer une action ni
+retarder une fermeture. Détail : `ui-ux/components/motion.md`.
+
+## 10. Vérification
+
+- `TEST-UI-001` à `TEST-UI-007`, `TEST-A11Y-003` (contraste).
+- `qa/qa-glass.sh` vérifie les présets, les bornes et le retour `flat`.
+- `ui-ux/qa/audit-checklist.md` pour la revue manuelle d'un écran.

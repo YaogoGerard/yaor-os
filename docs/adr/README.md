@@ -52,6 +52,7 @@ Ce dossier consigne les **décisions structurantes** du projet : pourquoi un cho
 | [ADR-026](ADR-026-rendu-gpu-gnome.md) | Rendu GPU du bureau « à la GNOME » | Proposé |
 | [ADR-027](ADR-027-theme-verre.md) | Thème « Verre » : jetons `[theme]` + matériau CPU partagé | Proposé (v0.7) |
 | [ADR-028](ADR-028-identite-braise.md) | Identité « Braise » et composants de bureau v0.7 | Proposé (v0.7) |
+| [ADR-029](ADR-029-surfaces-superposees-et-memoire.md) | Surfaces superposées légères et mémoire | Proposé (v0.7) |
 
 ## Principe de décision
 

@@ -1,9 +1,16 @@
 # ADR-028 — Identité « Braise » et composants de bureau v0.7
 
-**Statut** : proposé (v0.7). **Remplace** la contrainte « conformité aux PNG du
-design » du brief v0.7 (décision du porteur du projet : les trois profils de
-base étaient jugés trop pauvres). Les PNG ne sont plus la référence visuelle ;
-le préset `flat` garde la **palette** v0.6, pas ses dispositions.
+**Statut :** Proposé
+**Date :** 2026-11-25
+**Décisionnaire(s) :** Porteur du projet, équipe YAOR
+**Décisions liées :** ADR-025, ADR-027
+**Remplace :** la contrainte « conformité aux PNG du design » du brief v0.7
+
+## Contexte
+
+Les trois profils de base du brief v0.7 étaient jugés trop pauvres par le porteur du
+projet. Les PNG ne sont plus la référence visuelle ; le préset `flat` garde la
+**palette** v0.6, pas ses dispositions.
 
 ## Décisions
 1. **Palette « Braise »** tirée du logo : graphite nuit `#0B0D12`, accent

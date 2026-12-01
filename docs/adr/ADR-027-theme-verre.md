@@ -1,8 +1,15 @@
 # ADR-027 — Thème « Verre » : jetons `[theme]` + matériau CPU partagé
 
-**Statut** : proposé (v0.7) — **Contexte** : le brief v0.7 demande un bureau
-« liquid glass » configurable par script ET par une app visuelle, sans casser
-la conformité aux PNG du design (Classique / macOS-like / Tiling).
+**Statut :** Proposé
+**Date :** 2026-11-25
+**Décisionnaire(s) :** Équipe YAOR
+**Décisions liées :** ADR-025, ADR-026, ADR-028
+
+## Contexte
+
+Le brief v0.7 demande un bureau « liquid glass » configurable par script et par une
+application visuelle, sans casser la conformité aux PNG du design (Classique,
+macOS-like, Tiling).
 
 ## Décision
 1. **Un seul format de thème** : la section `[theme]` de `desktop.toml`

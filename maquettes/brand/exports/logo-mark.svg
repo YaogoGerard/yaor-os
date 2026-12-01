@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Emblème YAOR OS">
+  <defs>
+    <linearGradient id="braise" gradientUnits="userSpaceOnUse" x1="60" y1="90" x2="452" y2="446">
+      <stop offset="0" stop-color="#FFD08A"/>
+      <stop offset="0.4" stop-color="#FF7A1A"/>
+      <stop offset="1" stop-color="#C85A0B"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#braise)">
+    <path fill-rule="evenodd" d="M198 430V190q0-30 10-50l38-42q10-10 20 0l38 42q10 20 10 50v240zM236 430V316q0-24 20-24t20 24v114z"/>
+    <path fill-rule="evenodd" d="M126 430V300q0-28 12-48l20-26q8-10 16 0l20 26q12 20 12 48v130zM150 430v-58q0-18 14-18t14 18v58z"/>
+    <path fill-rule="evenodd" d="M306 430V300q0-28 12-48l20-26q8-10 16 0l20 26q12 20 12 48v130zM334 430v-58q0-18 14-18t14 18v58z"/>
+    <path d="M72 430v-86q0-24 10-40l14-20q6-8 12 0l14 20q10 16 10 40v86z"/>
+    <path d="M380 430v-86q0-24 10-40l14-20q6-8 12 0l14 20q10 16 10 40v86z"/>
+    <path d="M12 430q244-30 488 0v16q-244-30-488 0z"/>
+  </g>
+</svg>

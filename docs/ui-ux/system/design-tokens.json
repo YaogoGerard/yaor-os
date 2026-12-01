@@ -1,0 +1,73 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "name": "YAOR OS — Braise",
+  "version": "0.7.0",
+  "status": "brouillon",
+  "source": "components/yaor-config/default.toml",
+  "color": {
+    "panel_bg": "#0B0D12",
+    "button_bg": "#181C25",
+    "accent": "#FF7A1A",
+    "accent_dark": "#C85A0B",
+    "text_fg": "#F4F1EC",
+    "text_gray": "#98A0B3",
+    "separator": "#232834",
+    "ok": "#34D399",
+    "warn": "#FBBF24",
+    "danger": "#F87171",
+    "glass_tint": "#0C1017",
+    "glass_border": "#FFEBD638"
+  },
+  "glass": {
+    "blur": 24,
+    "opacity": 0.52,
+    "saturation": 1.4,
+    "highlight": 0.55,
+    "grain": 0.03
+  },
+  "radius": {
+    "default": 14,
+    "min": 2,
+    "max": 24
+  },
+  "shadow": {
+    "default": 0.7,
+    "min": 0.0,
+    "max": 1.0
+  },
+  "motion": {
+    "duration_ms": 150,
+    "min_ms": 0,
+    "max_ms": 600
+  },
+  "spacing": {
+    "base": 4,
+    "panel_exclusive": 24,
+    "taskbar_height": 36,
+    "cascade_offset": 24
+  },
+  "dock": {
+    "height": 72,
+    "icon": 56,
+    "gap": 10,
+    "bottom_margin": 10,
+    "exclusive_zone": 0
+  },
+  "typography": {
+    "family": "Inter",
+    "fallback": "sans-serif",
+    "weights": {
+      "regular": 400,
+      "semibold": 600
+    },
+    "features": ["tnum"],
+    "scale_status": "À DÉFINIR"
+  },
+  "presets": [
+    "flat",
+    "glass-braise",
+    "glass-glacier",
+    "glass-amethyste",
+    "glass-emeraude"
+  ]
+}

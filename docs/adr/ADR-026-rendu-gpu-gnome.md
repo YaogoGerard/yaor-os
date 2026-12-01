@@ -1,6 +1,9 @@
 # ADR-026 — Rendu GPU du bureau « à la GNOME »
 
-Statut : proposé — date : 11 nov. 2026
+**Statut :** Proposé
+**Date :** 2026-11-11
+**Décisionnaire(s) :** Équipe YAOR
+**Décisions liées :** ADR-024, ADR-027
 
 ## Contexte
 v0.7 rend les widgets et effets en CPU (`yaor-ui`, rastériseur logiciel) ;

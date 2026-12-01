@@ -3,7 +3,7 @@
 **Statut :** Accepté
 **Date :** 2026-10-13
 **Décisionnaire(s) :** Équipe YAOR
-**Décisions liées :** ADR-001 à ADR-024
+**Décisions liées :** ADR-001 à ADR-029
 
 ## Contexte
 
@@ -67,6 +67,10 @@ ADR dédié.
 | 46 | Limine dans le média | **Limine copié depuis l'hôte dans l'image live (outil de build, ADR-010/011)** — voir ADR-023 |
 | 47 | Base graphique v0.3 | **mesa + libdrm, libwayland, libinput + libevdev, pipewire + wireplumber ; validation par le compositor d'exemple Smithay** — voir ADR-024 |
 | 48 | Durcissement session graphique | **session non privilégiée (logind) en cible v0.7 ; root confiné au banc QA live** — voir ADR-025 |
+| 49 | Rendu GPU « à la GNOME » | **flou et effets en shaders GL, puis renderer GL ; repli CPU permanent** — voir ADR-026 |
+| 50 | Thème « Verre » | **un seul `[theme]` dans `desktop.toml` ; un seul fournisseur de matériau (`yaor_ui::glass`)** — voir ADR-027 |
+| 51 | Identité « Braise » | **palette graphite/braise, Inter, icônes vectorielles, `Painter` CPU étalon** — voir ADR-028 |
+| 52 | Surfaces superposées et mémoire | **bouchon 1×1 + carte, fond ÷8, `malloc_trim` ; coût mémoire proportionnel à la carte** — voir ADR-029 |
 
 ## Conséquences
 
@@ -74,6 +78,6 @@ ADR dédié.
   traçables et datées.
 - **Négatives / risques :** le périmètre v1 est très large ; les décisions 6, 7 et 25
   devront être réévaluées au fil des jalons.
-- **Suivi :** la décision 21 est matérialisée dans [`milestones.md`](../01-product/milestones.md) ;
+- **Suivi :** la décision 21 est matérialisée dans [`milestones.md`](../product/milestones.md) ;
   les décisions 8, 9, 13 et 23 restent à matérialiser dans les documents concernés lors
   des jalons suivants.

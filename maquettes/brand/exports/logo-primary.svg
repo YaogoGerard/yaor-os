@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="YAOR OS">
+  <defs>
+    <linearGradient id="braise" gradientUnits="userSpaceOnUse" x1="60" y1="90" x2="452" y2="446">
+      <stop offset="0" stop-color="#FFD08A"/>
+      <stop offset="0.4" stop-color="#FF7A1A"/>
+      <stop offset="1" stop-color="#C85A0B"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(202,48) scale(1.210938)">
+  <g fill="url(#braise)">
+  <path fill-rule="evenodd" d="M198 430V190q0-30 10-50l38-42q10-10 20 0l38 42q10 20 10 50v240zM236 430V316q0-24 20-24t20 24v114z"/>
+  <path fill-rule="evenodd" d="M126 430V300q0-28 12-48l20-26q8-10 16 0l20 26q12 20 12 48v130zM150 430v-58q0-18 14-18t14 18v58z"/>
+  <path fill-rule="evenodd" d="M306 430V300q0-28 12-48l20-26q8-10 16 0l20 26q12 20 12 48v130zM334 430v-58q0-18 14-18t14 18v58z"/>
+  <path d="M72 430v-86q0-24 10-40l14-20q6-8 12 0l14 20q10 16 10 40v86z"/>
+  <path d="M380 430v-86q0-24 10-40l14-20q6-8 12 0l14 20q10 16 10 40v86z"/>
+  <path d="M12 430q244-30 488 0v16q-244-30-488 0z"/>
+  </g>
+  </g>
+  <g fill="none" stroke="#F4F1EC" stroke-width="30">
+    <path d="M112 700l90 86"/><path d="M292 700l-90 86"/><path d="M202 786v54"/>
+    <path d="M408 700l-84 140"/><path d="M408 700l84 140"/><path d="M362 790h92"/>
+    <rect x="536" y="700" width="160" height="140" rx="60"/>
+    <path d="M742 700v140"/><path d="M742 700h86q84 0 84 55t-84 55h-86"/><path d="M862 810l50 30"/>
+  </g>
+  <path d="M408 800l-23 38h46z" fill="#FF7A1A"/>
+  <g fill="none" stroke="#FF7A1A" stroke-width="13">
+    <rect x="448" y="898" width="74" height="70" rx="28"/>
+    <path d="M596 912c0-10-12-14-24-14s-24 8-24 20 16 16 24 16 26 4 26 18-14 16-26 16c-14 0-24-6-24-14"/>
+  </g>
+  <g stroke="#FF7A1A" stroke-width="9" opacity="0.9">
+    <path d="M250 933h160"/><path d="M614 933h160"/>
+  </g>
+</svg>

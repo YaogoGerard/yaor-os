@@ -1,0 +1,94 @@
+# Modes de bureau : YAOR OS
+
+> **Version** 0.3 · **Statut** En relecture · **Date** 30/11/2026
+> **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+
+
+Le bureau YAOR offre trois profils d'organisation des fenêtres
+(REQ-SW-008/009/010). Les trois modes utilisent le même **Desktop
+Core** : mêmes primitives du design system, même gestion des
+surfaces Wayland/X11, même format de configuration déclarative
+(REQ-SW-015) — seul le choix de layout et les éléments de shell
+changent.
+
+Rendus cibles : `maquettes/ui-ux/screens/` (hors `docs/`).
+
+## Classic / Windows-like — REQ-SW-008, TEST-UI-001
+
+Rendu : `maquettes/ui-ux/screens/profil-classique.png`.
+
+- **Taskbar en bas** (emblem, fenêtres ouvertes, zone d'état) ;
+- **Menu d'applications** (recherche + épinglées) ;
+- **Fenêtres flottantes** : placement libre centré, empilement,
+  raise au clic, move/resize interactifs, minimiser/restaurer ;
+- **Décorations serveur** : barre de titre + réduire/agrandir/fermer
+  (le compositor dessine, conforme au modèle Windows-like).
+
+Implémentation 1b.c : la taskbar basse est une seconde surface
+layer-shell (`Top`, ancrée bas, zone exclusive 24 px) du panel. La
+liste des fenêtres et les actions (activation, restauration) passent
+par le protocole standard **`wlr-foreign-toplevel-management` v1** :
+le compositor publie les toplevels mappées (titre, app_id, état
+activated/minimized — uniquement sur changement), le panel rend un
+bouton 120×16 par fenêtre et envoie `activate` / `unset_minimized`
+au clic. Le menu Démarrer complet (recherche + épinglées) reste hors
+périmètre du jalon v0.6.
+
+État d'implémentation (jalon v0.6) :
+
+| Étape | Contenu | État |
+|---|---|---|
+| 1 | Socle layer-shell (barre haute, volet menu, habillage ambre) | Livrée (TEST-UI-001 vert) |
+| 1b.a | Fenêtres flottantes + minimiser/restaurer (`Mod+m`) | **Livrée** (`t-yaor-float` 25/25 ×2) |
+| 1b.b | Décorations serveur (barre de titre, boutons) | **Livrée** (`t-yaor-float` 36/36 — SSD focus ambre / repos gris) |
+| 1b.c | Taskbar basse (liste de fenêtres, restauration au clic) | **Livrée** (`t-yaor-taskbar` 17/17 — protocole standard `wlr-foreign-toplevel-management` v1) |
+| — | **Lancement des surfaces par le profil** (`launcher.rs` : panel à l'ouverture, dock en macOS-like, SIGHUP transmis aux enfants puis réconciliation) | **Livrée** (`t-yaor-launcher` 24/24 + 6/6) |
+
+## macOS-like — REQ-SW-009, TEST-UI-002
+
+Rendu : `maquettes/ui-ux/screens/profil-macos.png`.
+
+- **Barre de menus supérieure** : menus de l'application active +
+  zone d'état ;
+- **Dock** centré en bas : lanceurs, fenêtres lancées (point d'état) ;
+- **Fenêtres flottantes** aux « feux tricolores » ambre ;
+- **Dialog « Profils de bureau »** : cartes Classique / macOS-like /
+  Tiling avec badge **Actif**, `Annuler` / `Appliquer`.
+
+État : **livré** — barre de menus, dock centré et dialog « Profils de bureau » (étape 2 et 3), rendu v0.7 « Braise ». Preuve : `t-yaor-profil`, `t-yaor-launcher` (`testing/evidence-graphics.md`).
+
+## Tiling — REQ-SW-010, TEST-UI-003
+
+Rendu : `maquettes/ui-ux/screens/profil-tiling.png`.
+
+- **Fenêtres organisées automatiquement** : maître + pile (layout
+  `master-stack`, ratio et gaps configurables) ;
+- **Barre supérieure** : espaces de travail (1-5), titre de la
+  fenêtre focusée, indicateur de layout, état système ;
+- **Navigation clavier** : focus, ratio, close/quit (raccourcis
+  `keys.*` de la configuration) ;
+- **Espaces de travail** (`yaor-ctl workspace N`).
+
+État : layout maître+pile **livré** (v0.5, `t-yaor-tiling` 26/26 +
+6/6) ; **espaces de travail livrés** (v0.6 : 1-5 en barre, cliquables,
+`yaor-ctl workspace N`, `t-yaor-espaces` 36/36 + 5/5) ; changement de
+profil à chaud **livré et prouvé** (v0.6 : `t-yaor-profil` 24/24 + 3,
+fusion des espaces prouvée par `t-yaor-espaces`).
+
+## Changement de profil
+
+Les trois modes partagent le Desktop Core : changer de profil
+applique une autre configuration de layout et de shell **sans
+changer la logique** (voir [`../research/user-flows.md`](../research/user-flows.md)).
+Un profil ne modifie jamais la présentation d'un autre ni le cœur.
+
+**Qui lance les surfaces ?** Le compositor (`launcher.rs`, v0.6) :
+le panel est lancé à l'ouverture de session (voulu des trois
+profils), le dock au passage en macOS-like et terminé en sortant —
+enfants du compositor. Au SIGHUP le signal est transmis aux enfants
+existants d'abord (chaque client relit `desktop.toml` et se
+masque/se remasque), puis le launcher réconcilie (dock lancé ou
+terminé). Porte QA : `YAOR_SHELL_AUTOSTART=0` coupe le lancement
+automatique (défaut ON à l'image). Preuve : `t-yaor-launcher`
+24/24 + 6/6 — les trois profils dans une même session (rendus
+`~/yaor-qa/renders/demo-{classique,macos,tiling}.png`).
