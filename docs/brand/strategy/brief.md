@@ -1,6 +1,6 @@
 # Brief d'identité : YAOR OS
 
-> **Version** 0.2 · **Statut** Brouillon · **Date** 30/11/2026
+> **Version** 0.3 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** porteur du projet · **Relecteurs** à désigner
 
 ## 1. Objet
@@ -31,7 +31,7 @@ doit dire : *sobre, précis, chaleureux* — pas *gaming*, pas *entreprise grise
   24×24 pour la barre et 56×56 pour le dock.
 - **Palette** : graphite `#0B0D12`, accent `#FF7A1A`, texte `#F4F1EC` (ADR-028).
 - **Typographie** : Inter (OFL), Regular et SemiBold, chiffres tabulaires.
-- **Matière** : verre teinté, liseré spéculaire, grain discret (ADR-025, ADR-027).
+- **Matière** : verre teinté, liseré spéculaire, grain discret (ADR-027).
 - **Voix** : français direct, à la deuxième personne, sans jargon.
 
 ## 5. Ce que l'identité n'est pas

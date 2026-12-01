@@ -1,6 +1,6 @@
 # Design system : YAOR OS
 
-> **Version** 0.3 · **Statut** Brouillon · **Date** 30/11/2026
+> **Version** 0.4 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 Le design system définit les primitives visuelles communes à tous les profils : couleurs,
@@ -8,7 +8,7 @@ typographie, espacements, élévation, icônes, composants et états. Les profil
 **composition** de ces primitives, jamais leur définition. Un thème ne touche pas à la
 logique du Desktop Core (REQ-SW-015).
 
-La référence d'identité est `brand/brand-guidelines.md` ; les valeurs exécutables sont
+La référence d'identité est `brand/guidelines/brand-guidelines.md` ; les valeurs exécutables sont
 dans `ui-ux/system/design-tokens.json` et dans le bloc `[theme]` de
 `components/yaor-config/default.toml`.
 

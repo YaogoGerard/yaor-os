@@ -1,6 +1,6 @@
 # SRS : spécification des exigences logicielles
 
-> **Version** 0.3 · **Statut** Brouillon · **Date** 29/11/2026
+> **Version** 0.5 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Décisions liées** ADR-000 à ADR-029
 
@@ -25,7 +25,7 @@ Méthodes de vérification : **T** test, **D** démonstration, **I** inspection,
 | REQ-SW-008 | YAOR DOIT pouvoir fournir un profil classique, de type Windows-like. | PRD F5 | v0.6 | T, D |
 | REQ-SW-009 | YAOR DOIT pouvoir fournir un profil macOS-like avec barre supérieure et dock. | PRD F5 | v0.6 | T, D |
 | REQ-SW-010 | YAOR DOIT pouvoir fournir un profil de gestion des fenêtres en mosaïque (tiling). | PRD F5 | v0.6 | T, D |
-| REQ-SW-011 | Le bureau DEVRAIT fournir une API permettant d'étendre ses fonctionnalités. | PRD F9 | v0.7 | D |
+| REQ-SW-011 | Le système DEVRAIT fournir une interface d'extension versionnée, avec rejet explicite d'une extension incompatible. | PRD § 1, objectif à long terme | v1.0 | I, T |
 | REQ-SW-012 | YAOR DOIT fournir une architecture d'accessibilité indépendante des profils de bureau. | ADR-006 | v0.8 | T |
 | REQ-SW-013 | Le système DEVRAIT permettre une sortie vocale en Mooré lorsque les composants nécessaires sont disponibles. | PRD F9 | v0.8 | D |
 | REQ-SW-014 | Les composants externes DEVRAIENT pouvoir être remplacés sans modification majeure des autres couches. | RG-005 | v0.1 | I |
@@ -41,12 +41,13 @@ Méthodes de vérification : **T** test, **D** démonstration, **I** inspection,
 | REQ-SW-024 | Le système DOIT fournir un réseau filaire opérationnel (DHCP et résolution de noms) et DOIT prendre en charge le Wi-Fi lorsque le matériel et le microprogramme sont disponibles, sans second démon réseau. | RG-010, ADR-013 | v0.2 | T |
 | REQ-SW-025 | Le système DOIT assurer le montage automatique des volumes amovibles et prendre en charge ext4, btrfs, vfat, exFAT et NTFS en lecture/écriture. Le chiffrement LUKS est hors périmètre de v0.2. | ADR-015 | v0.2 | T |
 | REQ-SW-026 | Le système DOIT s'installer sur disque suivant un schéma GPT (ESP, deux slots racine A/B, partition de données) et préserver les données de `/var` à travers les mises à jour et retours arrière. | RG-009, ADR-003, ADR-015 | v0.2 | T |
-| REQ-SW-027 | Le bureau DOIT proposer une matière « verre » configurable (flou, opacité, teinte, rayon) appliquée au panel, au dock, au menu, aux barres de titre et aux outils superposés. | ADR-025 | v0.7 | T, D |
-| REQ-SW-028 | Le bureau DOIT proposer l'identité « Braise » (palette, typographie Inter, icônes vectorielles) comme thème par défaut, et le préset `flat` DOIT rester disponible. | ADR-026 | v0.7 | T, D |
-| REQ-SW-029 | Le système DOIT fournir des notifications locales (démon + CLI) sans dépendre de D-Bus, avec historique persistant et mode « ne pas déranger ». | ADR-026 | v0.7 | T |
-| REQ-SW-030 | Le bureau DOIT fournir un centre de contrôle, un lanceur de recherche (applications, calcul, `> commande`) et un sélecteur Alt+Tab / vue d'ensemble. | ADR-026 | v0.7 | T, D |
-| REQ-SW-031 | Les raccourcis du bureau (lanceur, centre, vue d'ensemble, Alt+Tab) DOIVENT être définis dans la configuration `[keys]` et exécutés par le compositor. | ADR-026 | v0.7 | T |
+| REQ-SW-027 | Le bureau DOIT proposer une matière « verre » configurable (flou, opacité, teinte, rayon) appliquée au panel, au dock, au menu, aux barres de titre et aux outils superposés. | ADR-027 | v0.7 | T, D |
+| REQ-SW-028 | Le bureau DOIT proposer l'identité « Braise » (palette, typographie Inter, icônes vectorielles) comme thème par défaut, et le préset `flat` DOIT rester disponible. | ADR-028 | v0.7 | T, D |
+| REQ-SW-029 | Le système DOIT fournir des notifications locales (démon + CLI) sans dépendre de D-Bus, avec historique persistant et mode « ne pas déranger ». | ADR-028 | v0.7 | T |
+| REQ-SW-030 | Le bureau DOIT fournir un centre de contrôle, un lanceur de recherche (applications, calcul, `> commande`) et un sélecteur Alt+Tab / vue d'ensemble. | ADR-028 | v0.7 | T, D |
+| REQ-SW-031 | Les raccourcis du bureau (lanceur, centre, vue d'ensemble, Alt+Tab) DOIVENT être définis dans la configuration `[keys]` et exécutés par le compositor. | ADR-028 | v0.7 | T |
 | REQ-SW-032 | Le rendu du bureau DOIT rester fonctionnel sans accélération GPU (rendu logiciel) et NE DOIT PAS échouer silencieusement lorsque le GPU est indisponible. | RG-012, ADR-024 | v0.4 | T |
+| REQ-SW-033 | L'image système DOIT fournir PipeWire et WirePlumber comme pile audio, sans remplacer cette fonction par un service audio YAOR concurrent. | ADR-024, RG-001 | v0.3 | T, I |
 
 ## 2. Exigences de qualité
 
@@ -84,6 +85,9 @@ vérification.
 
 ## 5. Historique
 
+- v0.5 (01/12/2026) : ajout de REQ-SW-033 pour la pile PipeWire/WirePlumber.
+- v0.4 (01/12/2026) : REQ-SW-011 replanifiée à v1.0 ; correction des sources ADR des
+  exigences v0.7 après contrôle du registre.
 - v0.3 (29/11/2026) : ajout de REQ-SW-027 à REQ-SW-032 (v0.7) et des exigences de
   qualité REQ-NF-001 à REQ-NF-013 ; passage au format du guide de documentation.
 - v0.2 (13/10/2026) : REQ-SW-019 à REQ-SW-026 (système, réseau, stockage, installation).

@@ -10,7 +10,7 @@ d'application, vrai logo partout (ADR-028). **Matière** — verre configurable
 macOS-like/tiling, barres de titre en verre, animation d'ouverture.
 **Nouveaux composants** — notifications, centre de contrôle, lanceur de
 recherche, Alt+Tab / vue d'ensemble, app Réglages. **Préparation GL** —
-`yaor-gpu` + banc de parité (GL-PREPARATION.md). Aperçus : `previews/`.
+`yaor-gpu` + banc de parité ([`gl-preparation-v07.md`](gl-preparation-v07.md)). Aperçus : `previews/`.
 
 ## 2. Statut de vérification (mesuré, pas supposé)
 | Contrôle | Résultat |

@@ -1,13 +1,14 @@
 # Catalogue des sons système : YAOR OS
 
-> **Version** 0.2 · **Statut** Brouillon · **Date** 01/12/2026
+> **Version** 0.4 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 ## 1. Set livré (v0.7, post-livraison)
 
 Cinq sons créés pour YAOR par synthèse additive (aucun échantillon tiers). Les fichiers
 sont dans `maquettes/sound-design/audio/`, hors `docs/`. Ils ne sont **pas encore
-intégrés** : aucun moteur de sons système n'est livré.
+intégrés** : aucun moteur de sons système n'est livré. Le générateur reproductible est
+`scripts/generate_sound_assets.py` (bibliothèque standard Python).
 
 | ID | Événement | Fichier | Durée | Crête | Équivalent visuel |
 |---|---|---|---|---|---|
@@ -25,7 +26,7 @@ Les données machine sont dans `catalog/sound-catalog.json` (mêmes champs).
 - Attaque 5 à 20 ms, décroissance exponentielle, aucun clip.
 - Timbre chaud et feutré (fondamentale + harmoniques 2 à 4 amorties), jamais strident.
 - Fréquences entre 82 Hz et 659 Hz ; aucun son aigu isolé.
-- Crête à −3,1 dBFS : marge sous la cible de crête vraie (−1 dBTP).
+- Pic d'échantillon à −3,1 dBFS ; true peak non mesuré, donc aucune conformité dBTP n'est affirmée.
 - La sonie intégrée (LUFS) n'est fiable que pour les sons ≥ 500 ms ; elle n'est donc pas
   retenue comme critère pour les sons courts.
 
@@ -40,7 +41,8 @@ Les données machine sont dans `catalog/sound-catalog.json` (mêmes champs).
 
 - Un son est doublé d'un signal visuel ; aucun son ne porte seul une information.
 - Pas de boucle, pas de répétition automatique.
-- La coupure utilisateur reste `À DÉFINIR` : elle dépend du moteur d'intégration
+- La coupure utilisateur reste `À DÉFINIR` avant l'intégration : responsable : mainteneur ;
+  échéance : avant v0.9 ; elle dépend du moteur d'intégration
   (`production/native-integration.md`).
 - Tout nouveau son ajoute une fiche ici et une entrée dans le JSON.
 

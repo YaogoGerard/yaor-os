@@ -1,6 +1,6 @@
 # Implémentation de l'interface : YAOR OS
 
-> **Version** 0.1 · **Statut** Brouillon · **Date** 30/11/2026
+> **Version** 0.2 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 Ce document relie la conception d'interface au code. Il ne remplace ni
@@ -17,7 +17,7 @@ desktop.toml ([theme])
 ```
 
 `CpuPainter` est l'étalon et le repli permanent. Un `GlPainter` pourra s'y brancher sans
-réécrire les widgets (GL-PREPARATION). Aucun composant ne dessine en dehors du `Painter`.
+réécrire les widgets ([`préparation GL`](../testing/gl-preparation-v07.md)). Aucun composant ne dessine en dehors du `Painter`.
 
 ## 2. Sources de vérité
 

@@ -1,12 +1,13 @@
 # Passation v0.7 « Verre » : YAOR OS
 
-> **Version** 0.1 · **Statut** En relecture · **Date** 30/11/2026
+> **Version** 0.2 · **Statut** En relecture · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 Intégration de la livraison du collaborateur (`yaor-v07-verre/`, cf. son
 `LISEZMOI.md` et `docs/PASSATION-v07-verre.md`) dans le dépôt, build ISO,
-validation QEMU complète. ADR-025 (dans la livraison) fait foi pour les
-choix de conception ; le vrai flou des fenêtres est v0.8.
+validation QEMU complète. L'ADR-025 du paquet collaborateur correspond au thème Verre
+et a été renuméroté ADR-027 dans ce dépôt (ADR-025 est ici la sécurité de session) ; le
+vrai flou des fenêtres est v0.8.
 
 ## Intégration
 - Fusion zip : `components/` écrasé par la livraison (delta 15 fichiers +
@@ -52,4 +53,4 @@ choix de conception ; le vrai flou des fenêtres est v0.8.
 - Pas dans la livraison (brief v0.7 restant) : drag incliné, loupe du
   dock, fermeture animée, transitions VT, éditeur/moniteur.
 - La peau ne se voit qu'après `yaor-ctl theme set glass-*` : l'usine
-  est `flat` (rendu v0.6 exact) + profil classic, conformément à ADR-025.
+  est `flat` (rendu v0.6 exact) + profil classic, conformément à l'ADR-027 du paquet collaborateur (renuméroté dans ce dépôt).

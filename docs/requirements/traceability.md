@@ -1,6 +1,6 @@
 # Matrice de traçabilité des exigences
 
-> **Version** 0.2 · **Statut** Brouillon · **Date** 29/11/2026
+> **Version** 0.4 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 Chaque exigence remonte à une source et descend vers au moins une vérification.
@@ -24,7 +24,7 @@ Les identifiants d'exigence sont définis dans `requirements/srs.md` ; les tests
 | REQ-SW-008 | UI/UX | TEST-UI-001 |
 | REQ-SW-009 | UI/UX | TEST-UI-002 |
 | REQ-SW-010 | UI/UX | TEST-UI-003 |
-| REQ-SW-011 | Plugin system | TEST-PLUGIN-001 |
+| REQ-SW-011 | Système de plugins (conception uniquement, cible v1.0) | TEST-PLUGIN-001 |
 | REQ-SW-012 | Accessibility architecture | TEST-A11Y-001 |
 | REQ-SW-013 | Accessibility architecture | TEST-A11Y-002 |
 | REQ-SW-014 | Component selection | TEST-ARCH-004 |
@@ -45,7 +45,7 @@ Les identifiants d'exigence sont définis dans `requirements/srs.md` ; les tests
 | REQ-SW-020 | Installer & updates (ADR-015) | TEST-UPD-001 |
 | REQ-SW-022 | Security (ADR-007) | TEST-SEC-001 |
 | REQ-SW-026 | Installer & updates (ADR-015) | TEST-INST-002 |
-| REQ-SW-027 | UI/UX — verre (ADR-025, ADR-027) | TEST-UI-005 |
+| REQ-SW-027 | UI/UX — verre (ADR-027) | TEST-UI-005 |
 | REQ-SW-028 | Brand — Braise (ADR-028) | TEST-UI-005 |
 | REQ-SW-029 | Design — notifications (ADR-028) | TEST-UI-006 |
 | REQ-SW-030 | Design — outils superposés (ADR-029) | TEST-UI-007 |
@@ -64,3 +64,11 @@ Les identifiants d'exigence sont définis dans `requirements/srs.md` ; les tests
 | REQ-NF-011 | Build notes — hors ligne | TEST-BUILD-002 |
 | REQ-NF-012 | Design — parité CPU↔GPU | TEST-GFX-005 |
 | REQ-NF-013 | Deployment — QEMU BIOS/UEFI | TEST-BOOT-001 |
+| HRS-HW-001 | Cible x86_64 | TEST-BUILD-001 |
+| HRS-HW-002 | GPU compatible Mesa | TEST-HW-002 |
+| HRS-HW-003 | Pile d'entrée libinput | TEST-GFX-003 |
+| HRS-HW-004 | Environnement QEMU | TEST-BOOT-001 |
+| HRS-HW-005 | Boot x86_64 BIOS/UEFI | TEST-BOOT-001 |
+| HRS-HW-006 | Rendu CPU sans accélération | TEST-COMPAT-002 |
+| HRS-HW-007 | Environnement de performance 2 Go/4 vCPU | TEST-PERF-001 |
+| REQ-SW-033 | Pile audio PipeWire/WirePlumber | TEST-AUD-001 |

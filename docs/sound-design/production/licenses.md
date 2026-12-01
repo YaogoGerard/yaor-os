@@ -1,13 +1,13 @@
 # Licences des sons : YAOR OS
 
-> **Version** 0.1 · **Statut** Brouillon · **Date** 01/12/2026
+> **Version** 0.2 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 ## 1. Sons livrés
 
 | Fichier | Origine | Droits |
 |---|---|---|
-| `demarrage-session-01.wav` | synthèse additive, script du projet | Créé pour YAOR OS ; aucune banque ni échantillon tiers |
+| `demarrage-session-01.wav` | synthèse additive ; `scripts/generate_sound_assets.py` | Généré pour YAOR OS ; aucune banque ni échantillon tiers |
 | `notification-normale-01.wav` | idem | idem |
 | `notification-critique-01.wav` | idem | idem |
 | `erreur-action-01.wav` | idem | idem |
@@ -22,7 +22,7 @@ distribution publique (voir la licence du dépôt).
 
 | Outil | Usage | Licence |
 |---|---|---|
-| Python 3 (bibliothèque standard `wave`, `math`) | génération | PSF License |
+| Python 3 (bibliothèque standard `wave`, `math`, `struct`) | génération via `scripts/generate_sound_assets.py` | PSF License |
 | `ffmpeg` / `ffprobe` | mesure (format, crête) | LGPL/GPL selon build, non livré |
 
 Aucun outil de génération n'est embarqué dans l'image : les WAV sont des livrables, pas

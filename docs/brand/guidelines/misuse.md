@@ -1,6 +1,6 @@
 # Usages interdits de la marque : YAOR OS
 
-> **Version** 0.1 · **Statut** Brouillon · **Date** 30/11/2026
+> **Version** 0.2 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** porteur du projet · **Relecteurs** à désigner
 
 ## 1. Emblème
@@ -39,7 +39,7 @@
 | « Erreur inconnue » sans cause ni action | L'utilisateur ne peut pas agir |
 | Jargon interne non expliqué | Exclut l'utilisateur |
 | Point d'exclamation, majuscules criardes | Ton hors identité |
-| Promettre une fonction non livrée (flou des fenêtres, son, etc.) | Crée une attente fausse |
+| Promettre une fonction non livrée (flou des fenêtres, lecture runtime des sons, etc.) | Crée une attente fausse |
 
 ## 5. Signalement
 

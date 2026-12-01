@@ -1,6 +1,6 @@
 # Composants logiciels : YAOR OS
 
-> **Version** 0.2 · **Statut** Brouillon · **Date** 29/11/2026
+> **Version** 0.3 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 Ce document est l'**index** des composants internes (crates et binaires de
@@ -56,7 +56,7 @@ Ce document est l'**index** des composants internes (crates et binaires de
 
 | Composant | Crate | Statut |
 |---|---|---|
-| `yaor-gpu` | bibliothèque | Shaders et passes prêtes, banc de parité ; **non branché** dans le bureau (décision v0.8, GL-PREPARATION) |
+| `yaor-gpu` | bibliothèque | Shaders et passes prêtes, banc de parité ; **non branché** dans le bureau (décision v0.8, [`préparation GL`](../testing/gl-preparation-v07.md)) |
 
 ## 5. Interactions principales
 

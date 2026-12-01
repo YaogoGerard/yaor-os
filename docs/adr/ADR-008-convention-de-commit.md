@@ -42,4 +42,4 @@ Refs: <...>
   vers les ADR/REQ/TEST.
 - **Négatives / risques :** sans hook, le respect repose sur la discipline ; à outiller
   plus tard si nécessaire.
-- **Suivi :** la convention complète vit dans `docs/07-contributing/commits.md`.
+- **Suivi :** la convention complète vit dans `docs/contributing/commits.md`.

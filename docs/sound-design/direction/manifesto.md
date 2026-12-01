@@ -1,6 +1,6 @@
 # Manifeste sonore : YAOR OS
 
-> **Version** 0.1 · **Statut** Brouillon · **Date** 30/11/2026
+> **Version** 0.2 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** porteur du projet · **Relecteurs** à désigner
 
 ## 1. État

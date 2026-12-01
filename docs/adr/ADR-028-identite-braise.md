@@ -27,7 +27,7 @@ projet. Les PNG ne sont plus la référence visuelle ; le préset `flat` garde l
 4. **Une couture de rendu** (`yaor-ui::paint::Painter`) : tous les nouveaux
    composants dessinent via ce trait. Le CPU (`CpuPainter`) est l'étalon et le
    repli ; un `GlPainter` pourra s'y brancher sans réécrire les widgets
-   (voir GL-PREPARATION.md).
+   (voir [`préparation GL`](../testing/gl-preparation-v07.md)).
 5. **Quatre composants, un modèle commun** : chacun = modèle + rendu purs
    (testés, rendus en image) + un binaire qui ne fait que relier Wayland.
    - `yaor-notify` : protocole maison YN1 sur socket Unix (pas de D-Bus : un

@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="YAOR OS">
+  <title>YAOR OS — identité Braise</title>
   <defs>
     <linearGradient id="braise" gradientUnits="userSpaceOnUse" x1="60" y1="90" x2="452" y2="446">
       <stop offset="0" stop-color="#FFD08A"/>

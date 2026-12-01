@@ -1,6 +1,6 @@
 # Déploiement et exploitation : YAOR OS
 
-> **Version** 0.2 · **Statut** Brouillon · **Date** 29/11/2026
+> **Version** 0.3 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 Ce document décrit les environnements, le pipeline et l'exploitation. Les détails de
@@ -107,5 +107,5 @@ première publication publique.
 |---|---|
 | Build et publication | Mainteneur du dépôt |
 | QA et décision de livraison | Mainteneur, avec relecture |
-| Clés de signature | `À DÉFINIR` |
+| Clés de signature | Mainteneur + porteur du projet ; politique et détenteurs à définir avant première publication |
 | Protection des données | Référent désigné (`security/security-privacy.md`) |

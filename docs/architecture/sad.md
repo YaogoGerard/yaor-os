@@ -1,6 +1,6 @@
 # SAD : document d'architecture logicielle
 
-> **Version** 0.2 · **Statut** Brouillon · **Date** 29/11/2026
+> **Version** 0.3 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 Ce document suit les 12 sections d'arc42. Une section sans objet l'indique en une phrase.
@@ -44,7 +44,7 @@ fournit un environnement de bureau complet ; il ne fournit pas de suite applicat
    C/GNU (RG-001, ADR-017).
 3. **Un seul Desktop Core** : profils et thèmes sont des configurations relues à chaud.
 4. **Une couture de rendu** (`Painter`) : le CPU est la référence et le repli ; le GPU
-   s'y branchera sans réécrire les widgets (ADR-026, GL-PREPARATION).
+   s'y branchera sans réécrire les widgets (ADR-026, [`préparation GL`](../testing/gl-preparation-v07.md)).
 5. **Surfaces au plus juste** : jamais de tampon plein écran pour une carte de quelques
    centaines de pixels (ADR-029).
 
@@ -82,7 +82,7 @@ Matériel
 | Rendu | Mesa + libdrm, CPU de référence | ADR-024 |
 | Audio | PipeWire + wireplumber | ADR-024 |
 | Entrée | libinput + libevdev | ADR-024 |
-| Bureau | composants Rust YAOR | ADR-026 |
+| Bureau | composants Rust YAOR | ADR-028 |
 
 Détail et justification : `architecture/component-selection.md`.
 
@@ -111,7 +111,7 @@ reproductibilité, sauvegarde et retour arrière.
 ## 8. Concepts transverses
 
 - **Configuration** : `desktop.toml` est la source de vérité ; un seul chemin d'écriture
-  (`yaor_config::edit`) ; relecture au SIGHUP (ADR-025).
+  (`yaor_config::edit`) ; relecture au SIGHUP (ADR-027).
 - **Erreurs** : un composant indisponible est masqué ou signalé, jamais remplacé
   silencieusement (RG-012, principe 6).
 - **Journaux** : systemd journal ; le compositor journalise le renderer retenu
@@ -143,7 +143,7 @@ responsable.
 | Risque / dette | Effet | Réponse |
 |---|---|---|
 | `yaor-term` reste un tampon de lignes (pas d'émulateur VT) | `vim`/`htop` inutilisables | Chantier suivant (PASSATION v0.7 § 6) |
-| Flou du verre limité au fond d'écran | Pas de flou des fenêtres derrière une barre | GL dynamique prévu v0.8 (GL-PREPARATION) |
+| Flou du verre limité au fond d'écran | Pas de flou des fenêtres derrière une barre | GL dynamique prévu v0.8 ([`préparation GL`](../testing/gl-preparation-v07.md)) |
 | Sondes pixel historiques obsolètes | QA visuelle à ré-étalonner | `qa/qa-glass.sh`, `qa/qa-components.sh` |
 | Build LFS long et fragile | Cycle de livraison lent | Vendor + scripts ; rootfs reconstruit à partir de l'EROFS |
 | Dépendance à Smithay 0.7 vendoré | Montée de version coûteuse | ADR-005, ADR-018 |

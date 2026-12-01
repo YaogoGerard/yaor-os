@@ -1,6 +1,6 @@
 # PRD : YAOR OS
 
-> **Version** 0.2 · **Statut** Brouillon · **Date** 29/11/2026
+> **Version** 0.3 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner (référent technique, référent protection des données)
 
 ## 1. Vision
@@ -87,7 +87,7 @@ inventées.
 |---|---|---|
 | Composant externe abandonné | Build cassé, sécurité | Critères de maturité (ADR-002), vendoring (ADR-018) |
 | Divergence entre profils | Maintenance multipliée | Un seul Desktop Core, profils = configurations |
-| Absence de GPU sur la cible | Bureau inutilisable | Rendu CPU de référence et repli (ADR-024, GL-PREPARATION) |
+| Absence de GPU sur la cible | Bureau inutilisable | Rendu CPU de référence et repli (ADR-024, [`préparation GL`](../testing/gl-preparation-v07.md)) |
 | Dépendance à une version d'outil | Build non reproductible | Versions épinglées, vendor, ADR-019 |
 | Fuite de données personnelles | Risque juridique | Aucune donnée collectée par défaut ; voir `security/security-privacy.md` |
 

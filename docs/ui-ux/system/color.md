@@ -1,6 +1,6 @@
 # Couleurs : YAOR OS
 
-> **Version** 0.2 · **Statut** Brouillon · **Date** 30/11/2026
+> **Version** 0.3 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 La palette « Braise » est définie par ADR-028 et implémentée dans le bloc `[theme]` de
@@ -35,8 +35,9 @@ exécutables sont dans `ui-ux/system/design-tokens.json`.
 | Rayon de flou | 24 px | `glass_blur` |
 
 Le verre est calculé sur le fond d'écran flouté une fois, puis teinté et découpé à la
-position de chaque surface (ADR-025). Il ne floute pas les fenêtres situées derrière une
-barre : cette capacité est prévue pour v0.8 (GL-PREPARATION).
+position de chaque surface (ADR-027). Les ratios des couleurs opaques figurent dans
+`brand/color/contrast-matrix.md` ; ils ne prouvent pas le contraste du rendu composite. Il ne floute pas les fenêtres situées derrière une
+barre : cette capacité est prévue pour v0.8 ([`préparation GL`](../../testing/gl-preparation-v07.md)).
 
 ## 3. Présets
 

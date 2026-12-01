@@ -1,6 +1,6 @@
 # Sécurité et données personnelles : YAOR OS
 
-> **Version** 0.2 · **Statut** Brouillon · **Date** 29/11/2026
+> **Version** 0.3 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner (référent technique, référent protection des données)
 
 ## 1. Périmètre
@@ -88,9 +88,10 @@ Aucune de ces données n'est transmise à YAOR ni à un tiers par le système.
 
 Procédure : détecter → contenir → informer le mainteneur → évaluer → notifier les
 utilisateurs si nécessaire → corriger → consigner. Le délai légal et la forme de
-notification sont `À DÉFINIR` (juriste). En l'absence de service central, une violation
-concerne la chaîne de publication (clé compromise, image falsifiée) plus que des données
-utilisateur.
+notification sont `À DÉFINIR` — responsable : juriste/référent protection des données ;
+échéance : avant toute distribution publique. En l'absence de service central, une
+violation concerne la chaîne de publication (clé compromise, image falsifiée) plus que des
+données utilisateur.
 
 ## 8. À confirmer avant distribution publique
 

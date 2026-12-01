@@ -1,6 +1,6 @@
 # Fichiers de marque : YAOR OS
 
-> **Version** 0.1 · **Statut** Brouillon · **Date** 30/11/2026
+> **Version** 0.2 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** porteur du projet · **Relecteurs** à désigner
 
 Les livrables binaires ne sont pas de la documentation : ils vivent dans
@@ -38,6 +38,7 @@ depuis le SVG (`rsvg-convert`), jamais retouchés à la main.
 ## 4. Règles
 
 1. Ne pas placer de binaire dans `docs/`.
-2. Ne pas modifier le PNG de référence : les dérivés sont générés.
+2. Ne pas modifier le SVG maître pour produire une déclinaison ponctuelle ; toute variante
+   approuvée devient un nouveau fichier source documenté.
 3. Toute nouvelle déclinaison est vérifiée contre
    `brand/guidelines/brand-guidelines.md` et `brand/guidelines/misuse.md`.

@@ -1,6 +1,6 @@
 # Rapport de test : YAOR OS v0.7
 
-> **Version** 0.2 · **Statut** En relecture · **Date** 30/11/2026
+> **Version** 0.4 · **Statut** En relecture · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 Ce rapport consigne les résultats **mesurés** de la version 0.7 (« Verre » + identité
@@ -8,9 +8,9 @@ Ce rapport consigne les résultats **mesurés** de la version 0.7 (« Verre » +
 détaillées (`testing/evidence-graphics.md`, `testing/handover-v07-verre.md`,
 `testing/handover-v07-glowup.md`).
 
-**Verdict** : intégration et build **conformes** ; validation graphique en invité
-**partielle**. La livraison reste en relecture tant que la session desktop de l'ISO
-corrigée n'a pas été confirmée dans QEMU.
+**Verdict** : vérifications Rust (`cargo check`, `cargo test`) **PASS** le 01/12 ;
+build de livraison et validation graphique de l'image courante **non revalidés**. Le rapport
+reste en relecture jusqu'au test QEMU de l'ISO reconstruite avec le nouveau logo.
 
 ## 1. Objet et périmètre
 
@@ -18,7 +18,7 @@ corrigée n'a pas été confirmée dans QEMU.
 |---|---|
 | Version produit | 0.7 |
 | Image | `yaor-desktop-x86_64-0.2.0.iso` (version d'image 0.2.0, ADR-022) |
-| Commit de référence | voir `git log` au moment de la livraison |
+| Commit du code testé | `2ac465a` (source inchangée depuis ; modifications de documentation hors commit pendant la revue) |
 | Environnement hôte | Linux x86_64, Rust épinglé, build hors ligne |
 | Environnement invité | QEMU, 2 Go, 4 vCPU, `virtio-vga-gl` |
 | Auteur du rapport | mainteneur du dépôt |
@@ -27,12 +27,12 @@ corrigée n'a pas été confirmée dans QEMU.
 
 | Contrôle | Commande | Résultat |
 |---|---|---|
-| Analyse statique | `cargo check --workspace --all-targets --offline` | **PASS** — 0 erreur, 0 avertissement |
-| Tests unitaires et composants | `cargo test --workspace --offline` | **PASS** — 228 tests, 0 échec |
-| Build de livraison | `cargo build --release --workspace --offline` | **PASS** |
-| Fermeture des dépendances | `readelf -d` sur les 15 binaires vs rootfs | **PASS** — aucune bibliothèque absente |
-| Cohérence `Cargo.lock` | comparaison aux manifestes (20 crates) | **PASS** — 0 écart |
-| Encodage | scan U+FFFD / CRLF / cyrillique | **PASS** — propre |
+| Analyse statique | `PKG_CONFIG_PATH=/tmp/opencode/rootfs-live/usr/lib/pkgconfig PKG_CONFIG_SYSROOT_DIR=/tmp/opencode/rootfs-live cargo check --workspace --all-targets --offline` | **PASS** le 01/12/2026 — 0 erreur ; 7 avertissements dans Smithay vendored, aucun avertissement dans les crates YAOR |
+| Tests unitaires et composants | `PKG_CONFIG_PATH=/tmp/opencode/rootfs-live/usr/lib/pkgconfig PKG_CONFIG_SYSROOT_DIR=/tmp/opencode/rootfs-live cargo test --workspace --offline` | **PASS** le 01/12/2026 — 226 tests, 0 échec ; 7 avertissements dans Smithay vendored |
+| Build de livraison | `cargo build --release --workspace --offline` | **PASS historique** — non relancé pendant cette revue |
+| Fermeture des dépendances | `readelf -d` contre le rootfs cible | **PASS historique** sur l'ensemble testé ; non relancé pour cette revue |
+| Résolution hors ligne | `cargo check` et `cargo test` avec `--offline` ; métadonnées workspace | **PASS** — 21 packages résolus avec le lockfile |
+| Encodage | scan U+FFFD / CRLF / cyrillique | **PASS historique** — non relancé pendant cette revue |
 
 **Condition de build** : les bibliothèques de référence sont celles du rootfs cible, pas
 celles de l'hôte :
@@ -53,6 +53,7 @@ binaire non exécutable dans l'image (voir § 6, écart E-01).
 |---|---|---|---|
 | Boot BIOS/UEFI | TEST-BOOT-001 | PASS (versions antérieures) | `evidence-graphics.md` |
 | Pile graphique | TEST-GFX-002 | PASS | `evidence-graphics.md` |
+| Audio PipeWire/WirePlumber | TEST-AUD-001 | PASS historique (QEMU HDA ; pas revalidé après les derniers commits) | `evidence-graphics.md` |
 | Compositor | TEST-GFX-003/004 | PASS | `evidence-graphics.md` |
 | Desktop Core, tiling, multi-écrans | TEST-DESK-001 | PASS | `evidence-graphics.md` |
 | Profils classique / macOS / tiling | TEST-UI-001/002/003/004 | PASS | `evidence-graphics.md` |
@@ -62,6 +63,8 @@ binaire non exécutable dans l'image (voir § 6, écart E-01).
 | Réseau, sessions, stockage | TEST-NET/SESS/STOR | PASS (versions antérieures) | harnais historique |
 | Installation et mise à jour | TEST-INST-001/002, TEST-UPD-001 | PASS (versions antérieures) | harnais historique |
 | Accessibilité | TEST-A11Y-001/002/003 | NON EXÉCUTÉ (v0.8) | — |
+| Assets audio (statique, ajoutés le 01/12) | catalogue SND-001 à SND-005 | **PASS** — générateur déterministe, 5 WAV PCM 24 bits/48 kHz/mono ; `ffprobe` durées, `ffmpeg volumedetect` pic −3,1 dBFS | `sound-design/catalog/system-sounds.md` |
+| Lecture audio / écoute | hors test runtime | **NON EXÉCUTÉ** — aucun moteur YAOR ; pas d'écoute contrôlée | `sound-design/production/listening-tests.md` |
 | Performance (démarrage, mémoire) | TEST-PERF-001 | NON EXÉCUTÉ | — |
 | Rendu sans GPU / repli explicite | TEST-COMPAT-001/002 | PASS (session de référence) | `evidence-graphics.md` |
 
@@ -69,14 +72,16 @@ binaire non exécutable dans l'image (voir § 6, écart E-01).
 
 | Contrôle | Résultat |
 |---|---|
-| ISO desktop reconstruite | **PASS** — 29/11/2026 21:23 |
-| Binaire `yaor-session` embarqué | **PASS** — `NEEDED libdisplay-info.so.2`, présent dans le rootfs |
-| Démarrage de la session graphique | **NON CONFIRMÉ** — à rejouer dans QEMU |
+| ISO desktop reconstruite | **PASS historique** — 29/11/2026 21:23 ; antérieure au remplacement de l'asset logo le 01/12 |
+| Binaire `yaor-session` embarqué | **PASS historique** — `NEEDED libdisplay-info.so.2`, présent dans le rootfs testé |
+| Démarrage de la session graphique | **NON CONFIRMÉ** — à rejouer dans QEMU avec l'image courante |
 | Bureau Braise affiché | **NON CONFIRMÉ** — dépend du point précédent |
+| Nouveau logo dans l'ISO | **NON TESTÉ** — l'ISO n'a pas été reconstruite après le remplacement du logo |
 
-La correction du chargement des bibliothèques est vérifiée statiquement (en-têtes
-`NEEDED` du binaire contre le contenu du rootfs). Elle n'est pas encore confirmée à
-l'exécution : c'est le seul contrôle bloquant la clôture de ce rapport.
+La correction du chargement des bibliothèques avait été vérifiée statiquement pour l'ISO
+construite le 29/11. Cette image est antérieure au nouvel asset logo : la reconstruction,
+la vérification `NEEDED` sur l'image courante et l'exécution QEMU restent requises. Ce sont
+les contrôles bloquants de clôture.
 
 ## 5. Écarts connus
 
@@ -87,7 +92,7 @@ l'exécution : c'est le seul contrôle bloquant la clôture de ce rapport.
 | E-03 | Alt+Tab dépend du premier état de modificateurs | Sélecteur inopérant si l'état n'arrive pas | Vérifier en session ; repli clavier à définir | Mainteneur | v0.8 |
 | E-04 | Volume masqué sans `amixer` | Contrôle absent du centre | Comportement voulu (pas de repli silencieux) ; documenter | Mainteneur | Fait (documenté) |
 | E-05 | Sondes pixel historiques obsolètes | Faux négatifs QA | Ré-étalonner avec `anim_ms = 0` | Mainteneur | v0.8 |
-| E-06 | Flou limité au fond d'écran | Pas de flou des fenêtres derrière une barre | `GlPainter` prévu (GL-PREPARATION) | Mainteneur | v0.8 |
+| E-06 | Flou limité au fond d'écran | Pas de flou des fenêtres derrière une barre | `GlPainter` prévu (`gl-preparation-v07.md`) | Mainteneur | v0.8 |
 | E-07 | `yaor-term` = tampon de lignes | `vim`/`htop` inutilisables | Chantier émulateur VT | Mainteneur | À DÉFINIR |
 | E-08 | Validation matérielle réelle absente | Compatibilité non prouvée hors QEMU | Campagne matérielle à planifier | Mainteneur | Avant v1.0 |
 
@@ -96,6 +101,7 @@ l'exécution : c'est le seul contrôle bloquant la clôture de ce rapport.
 - Session graphique de l'ISO corrigée (contrôle bloquant, § 4).
 - Parité GPU sur matériel réel (seul VirGL/llvmpipe a été exercé).
 - Accessibilité et sortie vocale Mooré (v0.8).
+- Lecture des sons dans le système et écoute utilisateur (les assets seuls ont été testés statiquement).
 - Performance de démarrage et mémoire au repos (cibles REQ-NF-001/002 non mesurées).
 - Restauration après sinistre (aucun essai chronométré).
 
@@ -103,12 +109,17 @@ l'exécution : c'est le seul contrôle bloquant la clôture de ce rapport.
 
 | Question | Réponse |
 |---|---|
-| La version est-elle livrable ? | **Sous réserve** : confirmer la session desktop dans QEMU |
-| Les régressions connues sont-elles bloquantes ? | Non, sauf E-01 (corrigé) |
-| Le rapport est-il complet ? | Non : § 4 et § 6 à compléter |
+| La version est-elle livrable ? | **Non déclarée** : reconstruire l'ISO avec les assets courants et confirmer la session desktop dans QEMU |
+| Les régressions connues sont-elles bloquantes ? | Aucun nouveau échec Rust ; les limites du § 5 restent ouvertes selon le périmètre de release |
+| Le rapport est-il complet ? | Partiel : QEMU, release build, audio réel et restauration restent à faire ou hors périmètre explicitement indiqué |
 
 ## 8. Historique
 
+- v0.4 (01/12/2026) : revue documentaire RECIPE, traçabilité HRS et exigences audio
+  corrigées ; aucune nouvelle campagne QEMU ni release build.
+- v0.3 (01/12/2026) : `cargo check` PASS, 226 tests PASS, clarification des preuves
+  historiques, nouveaux assets audio vérifiés statiquement ; ISO non reconstruite avec le
+  nouvel asset logo et session QEMU toujours non confirmée.
 - v0.2 (30/11/2026) : intégration de la livraison v0.7, rebuild hors ligne, correction
   `libdisplay-info`, ISO desktop reconstruite ; rapport au format du guide.
 - v0.1 (14/11/2026) : résultats de la livraison « glow-up » (221 tests, parité PASS),

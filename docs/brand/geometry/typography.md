@@ -1,6 +1,6 @@
 # Typographie de marque : YAOR OS
 
-> **Version** 0.1 · **Statut** Brouillon · **Date** 30/11/2026
+> **Version** 0.2 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** porteur du projet · **Relecteurs** à désigner
 
 ## 1. Police
@@ -24,12 +24,10 @@ Aucune police système n'est requise.
 
 ## 3. Construction du wordmark
 
-Le wordmark fait partie de l'emblème fourni. Il n'est pas recomposé avec une autre police,
-ni étiré, ni espacé manuellement. Toute déclinaison vectorielle doit être validée par le
-porteur du projet.
-
-Le wordmark vectoriel est intégré à `logo-primary.svg` (tracés, sans dépendance de
-police). Toute nouvelle déclinaison part de ce fichier.
+Le wordmark du verrouillage actuel est dessiné en tracés dans `logo-primary.svg` ; il ne
+provient pas d'une police incorporée. Ne pas le recomposer avec une autre police, l'étirer
+ou modifier son espacement. Toute nouvelle déclinaison part de ce maître et doit être
+validée par le porteur du projet.
 
 ## 4. Lisibilité
 
@@ -40,6 +38,6 @@ police). Toute nouvelle déclinaison part de ce fichier.
 
 ## 5. Licences
 
-Inter est distribuée sous OFL 1.1 ; le texte de licence accompagne l'image et le dépôt.
-L'emblème et le nom YAOR OS sont la propriété du porteur du projet (voir
-`brand/strategy/legal-clearance.md`).
+Inter est distribuée sous OFL 1.1 ; le texte de licence accompagne les fichiers de police.
+La titularité et les conditions de redistribution du nom, de l'emblème original et du
+wordmark vectoriel restent à confirmer (voir `brand/strategy/legal-clearance.md`).

@@ -1,6 +1,6 @@
 # Stratégie de test : YAOR OS
 
-> **Version** 0.3 · **Statut** Brouillon · **Date** 30/11/2026
+> **Version** 0.4 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 Ce document définit les niveaux de test, les environnements, les critères d'entrée et de
@@ -35,7 +35,7 @@ résultats dans `testing/test-report.md`.
 | QEMU BIOS | Boot, console, réseau, stockage, installation | ISO `yaor-live`, 2 Go, 4 vCPU |
 | QEMU UEFI | Boot UEFI, Limine | OVMF |
 | QEMU VirGL | Chemin GPU virtuel, parité CPU↔GPU | `virtio-vga-gl`, EGL hôte |
-| Matériel réel | Validation finale | `À DÉFINIR` — aucune campagne matérielle à ce jour |
+| Matériel réel | Validation finale | Campagne non planifiée — mainteneur, avant v1.0 |
 
 ## 4. Règles d'exécution
 

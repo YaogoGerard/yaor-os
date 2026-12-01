@@ -1,6 +1,6 @@
 # Cas de test : YAOR OS
 
-> **Version** 0.2 · **Statut** Brouillon · **Date** 29/11/2026
+> **Version** 0.4 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 Chaque cas est détaillé (préconditions, étapes, résultat attendu) avant exécution. Le
@@ -18,10 +18,10 @@ résumé ci-dessous donne la couverture ; la matrice complète est dans
 | TEST-ARCH-004 | REQ-SW-014 |
 | TEST-GFX-001 | REQ-SW-005 |
 | TEST-GFX-002 | ADR-024, REQ-SW-005 (pile) |
-| TEST-GFX-003 | ADR-005, REQ-SW-005 (compositor), ADR-022 |
+| TEST-GFX-003 | ADR-005, REQ-SW-005 (compositor), ADR-022, HRS-HW-003 |
 | TEST-GFX-004 | ADR-005, REQ-SW-005 (compositor), ADR-024 |
 | TEST-GFX-005 | REQ-NF-012 (parité CPU↔GPU) |
-| TEST-AUD-001 | ADR-024 |
+| TEST-AUD-001 | ADR-024, REQ-SW-033 |
 | TEST-DESK-001 | REQ-SW-006 |
 | TEST-DESK-002 | REQ-SW-007 |
 | TEST-PLUGIN-001 | REQ-SW-011 |
@@ -43,9 +43,10 @@ résumé ci-dessous donne la couverture ; la matrice complète est dans
 | TEST-SEC-002 | REQ-NF-005, REQ-NF-006 |
 | TEST-CONFIG-001 | REQ-SW-015 |
 | TEST-CONFIG-002 | REQ-NF-009 (SIGHUP) |
-| TEST-BUILD-001 | REQ-SW-016 |
+| TEST-BUILD-001 | REQ-SW-016, HRS-HW-001 |
 | TEST-BUILD-002 | REQ-NF-011 (build hors ligne) |
-| TEST-BOOT-001 | REQ-SW-017 |
+| TEST-BOOT-001 | REQ-SW-017, HRS-HW-004, HRS-HW-005 |
+| TEST-HW-002 | HRS-HW-002 |
 | TEST-TRACE-001 | REQ-SW-018 |
 | TEST-UI-001 | REQ-SW-008 |
 | TEST-UI-002 | REQ-SW-009 |
@@ -55,7 +56,7 @@ résumé ci-dessous donne la couverture ; la matrice complète est dans
 | TEST-UI-006 | REQ-SW-029 |
 | TEST-UI-007 | REQ-SW-030 |
 | TEST-KEYS-001 | REQ-SW-031 |
-| TEST-PERF-001 | REQ-NF-001, REQ-NF-002 |
+| TEST-PERF-001 | REQ-NF-001, REQ-NF-002, HRS-HW-007 |
 | TEST-REL-001 | REQ-NF-007 |
 | TEST-COMPAT-001 | REQ-NF-008 |
 | TEST-COMPAT-002 | REQ-SW-032 |
@@ -174,7 +175,7 @@ Statut v0.4 (étape 4) : **vert** — `t-yaor-comp-xwl.py` **11/11, RC=0**
 dans `evidence-graphics.md`.
 
 ### TEST-AUD-001 — Audio (PipeWire + WirePlumber)
-**Vérifie :** ADR-024
+**Vérifie :** ADR-024, REQ-SW-033
 
 `pipewire` assure le serveur, `wireplumber` la politique : un son synthétique joué
 via `pw-cat` sort sur la carte HDA générique (QEMU `intel-hda`) et `wpctl` liste la
@@ -207,9 +208,12 @@ Mod+Tab (tête 0 tout orange / tête 1 tout vert).
 Sélectionner chaque profil et vérifier les politiques d'interface correspondantes.
 
 ### TEST-PLUGIN-001 — Plugin
-**Vérifie :** REQ-SW-011
+**Vérifie :** REQ-SW-011 (cible v1.0)
 
-Installer un plugin valide, charger le Desktop Core et vérifier qu'il est actif.
+Cas futur, non exécutable en v0.7 : lorsque le chargeur existe, installer une extension
+valide et vérifier son activation ; installer une extension de version incompatible et
+vérifier son rejet sans arrêt du compositor. L'API et le format devront être définis avant
+l'exécution de ce cas.
 
 ### TEST-A11Y-001 — Accessibility
 **Vérifie :** REQ-SW-012
@@ -598,3 +602,14 @@ Résultat attendu : application à chaud, aucune session perdue.
 
 Résultat attendu : build hors ligne reproductible ; aucune dépendance à une
 bibliothèque de l'hôte absente du rootfs.
+
+### TEST-HW-002 — Compatibilité GPU matériel
+**Vérifie :** HRS-HW-002
+
+Cas conditionnel, non exécuté : sur chaque modèle de GPU retenu pour la matrice de
+compatibilité, démarrer une session, vérifier le renderer utilisé, ouvrir les surfaces
+principales et inspecter les journaux d'erreur. Consigner constructeur, modèle, pilote,
+version Mesa, noyau, résolution et résultat. Une entrée non testée reste « non vérifiée » ;
+QEMU/llvmpipe ne prouve pas la compatibilité d'un GPU physique.
+
+Résultat attendu : session utilisable sans erreur critique sur chaque combinaison publiée.

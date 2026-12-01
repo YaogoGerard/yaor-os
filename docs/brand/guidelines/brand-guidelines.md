@@ -1,6 +1,6 @@
 # Guide de marque : YAOR OS
 
-> **Version** 0.2 · **Statut** Brouillon · **Date** 30/11/2026
+> **Version** 0.3 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** porteur du projet · **Relecteurs** à désigner
 
 ## 1. L'emblème
@@ -23,10 +23,9 @@ le bitmap 24×24 incorporé dans `yaor-panel` ne sert plus que de **repli** lors
 
 ## 2. Zone de respiration
 
-L'emblème ne touche jamais un bord ni un autre élément. La marge minimale exacte
-(proportion de la hauteur) n'est pas encore fixée : `À DÉFINIR` — responsable : porteur du
-projet ; échéance : avant v1.0. En attendant, appliquer une marge au moins égale à la
-largeur du wordmark et ne jamais rogner l'emblème.
+L'emblème ne touche jamais un bord ni un autre élément. Appliquer la règle provisoire de
+`brand/guidelines/clear-space.md` (unité `u` dérivée de la porte centrale). Elle reste à
+valider par un relecteur design avant de devenir une norme de marque.
 
 ## 3. Couleurs
 

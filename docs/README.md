@@ -18,10 +18,11 @@ docs/
 ├── testing/          test-strategy, test-cases, test-report,
 │                     evidence-graphics, handovers, gl-preparation, spike
 ├── brand/            strategy, color, geometry, guidelines, assets
-├── ui-ux/            implementation, system, research, components, qa
-├── sound-design/     direction, catalog, production
+├── ui-ux/            implementation, system, research, components, qa, sensory-signature
+├── sound-design/     direction, catalog (JSON + Markdown), production
 ├── contributing/     commits, build-notes
-└── adr/              décisions d'architecture (ADR-000 à ADR-029)
+├── adr/              décisions d'architecture (ADR-000 à ADR-029)
+└── recipe-review.md  bilan de conformité et actions restantes
 ```
 
 Les documents du **socle** sont : `product/prd.md`, `product/business-rules.md`,
@@ -94,6 +95,7 @@ identifiants et titres techniques en anglais lorsque c'est l'usage.
 | Comment l'interface est-elle composée ? | `ui-ux/system/design-system.md` |
 | Comment est-ce vérifié ? | `testing/test-strategy.md`, `testing/test-report.md` |
 | Pourquoi cette décision ? | `docs/adr/` |
+| Où en est la conformité au guide ? | `recipe-review.md` |
 
 ## Livrables binaires
 
