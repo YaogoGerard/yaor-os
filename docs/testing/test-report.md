@@ -1,6 +1,6 @@
 # Rapport de test : YAOR OS v0.7
 
-> **Version** 0.4 · **Statut** En relecture · **Date** 01/12/2026
+> **Version** 0.5 · **Statut** En relecture · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 Ce rapport consigne les résultats **mesurés** de la version 0.7 (« Verre » + identité
@@ -8,9 +8,9 @@ Ce rapport consigne les résultats **mesurés** de la version 0.7 (« Verre » +
 détaillées (`testing/evidence-graphics.md`, `testing/handover-v07-verre.md`,
 `testing/handover-v07-glowup.md`).
 
-**Verdict** : vérifications Rust (`cargo check`, `cargo test`) **PASS** le 01/12 ;
-build de livraison et validation graphique de l'image courante **non revalidés**. Le rapport
-reste en relecture jusqu'au test QEMU de l'ISO reconstruite avec le nouveau logo.
+**Verdict** : vérifications Rust (`cargo check`, `cargo test`) et build de livraison
+**PASS** le 01/12 ; validation graphique de l'image courante **en cours** (VM relancée). Le
+rapport reste en relecture jusqu'à la confirmation visuelle de la session QEMU.
 
 ## 1. Objet et périmètre
 
@@ -28,8 +28,8 @@ reste en relecture jusqu'au test QEMU de l'ISO reconstruite avec le nouveau logo
 | Contrôle | Commande | Résultat |
 |---|---|---|
 | Analyse statique | `PKG_CONFIG_PATH=/tmp/opencode/rootfs-live/usr/lib/pkgconfig PKG_CONFIG_SYSROOT_DIR=/tmp/opencode/rootfs-live cargo check --workspace --all-targets --offline` | **PASS** le 01/12/2026 — 0 erreur ; 7 avertissements dans Smithay vendored, aucun avertissement dans les crates YAOR |
-| Tests unitaires et composants | `PKG_CONFIG_PATH=/tmp/opencode/rootfs-live/usr/lib/pkgconfig PKG_CONFIG_SYSROOT_DIR=/tmp/opencode/rootfs-live cargo test --workspace --offline` | **PASS** le 01/12/2026 — 226 tests, 0 échec ; 7 avertissements dans Smithay vendored |
-| Build de livraison | `cargo build --release --workspace --offline` | **PASS historique** — non relancé pendant cette revue |
+| Tests unitaires et composants | `PKG_CONFIG_PATH=/tmp/opencode/rootfs-live/usr/lib/pkgconfig PKG_CONFIG_SYSROOT_DIR=/tmp/opencode/rootfs-live cargo test --workspace --offline` | **PASS** le 01/12/2026 — 231 tests, 0 échec (dont 3 pour le contrat `ext-workspace-v1`) ; 7 avertissements dans Smithay vendored |
+| Build de livraison | `cargo build --release --workspace --offline` | **PASS** le 01/12/2026 — 1 min 56 s, 0 erreur |
 | Fermeture des dépendances | `readelf -d` contre le rootfs cible | **PASS historique** sur l'ensemble testé ; non relancé pour cette revue |
 | Résolution hors ligne | `cargo check` et `cargo test` avec `--offline` ; métadonnées workspace | **PASS** — 21 packages résolus avec le lockfile |
 | Encodage | scan U+FFFD / CRLF / cyrillique | **PASS historique** — non relancé pendant cette revue |
@@ -55,6 +55,7 @@ binaire non exécutable dans l'image (voir § 6, écart E-01).
 | Pile graphique | TEST-GFX-002 | PASS | `evidence-graphics.md` |
 | Audio PipeWire/WirePlumber | TEST-AUD-001 | PASS historique (QEMU HDA ; pas revalidé après les derniers commits) | `evidence-graphics.md` |
 | Compositor | TEST-GFX-003/004 | PASS | `evidence-graphics.md` |
+| Espaces interopérables (`ext-workspace-v1`) | TEST-WS-002 | **PARTIEL** — implémentation compilée, 3 tests unitaires PASS ; client indépendant sous QEMU non exécuté | `design/compositor.md` § v0.8 |
 | Desktop Core, tiling, multi-écrans | TEST-DESK-001 | PASS | `evidence-graphics.md` |
 | Profils classique / macOS / tiling | TEST-UI-001/002/003/004 | PASS | `evidence-graphics.md` |
 | Matière verre et Braise | TEST-UI-005 | PASS (26 contrôles `qa-glass` ; tiling non capturé) | `handover-v07-verre.md` |
@@ -72,11 +73,11 @@ binaire non exécutable dans l'image (voir § 6, écart E-01).
 
 | Contrôle | Résultat |
 |---|---|
-| ISO desktop reconstruite | **PASS historique** — 29/11/2026 21:23 ; antérieure au remplacement de l'asset logo le 01/12 |
-| Binaire `yaor-session` embarqué | **PASS historique** — `NEEDED libdisplay-info.so.2`, présent dans le rootfs testé |
-| Démarrage de la session graphique | **NON CONFIRMÉ** — à rejouer dans QEMU avec l'image courante |
-| Bureau Braise affiché | **NON CONFIRMÉ** — dépend du point précédent |
-| Nouveau logo dans l'ISO | **NON TESTÉ** — l'ISO n'a pas été reconstruite après le remplacement du logo |
+| ISO desktop reconstruite | **PASS** — 01/12/2026 11:58, `out/yaor-desktop-current-test.iso` ; 14 binaires ELF vérifiés, aucune dépendance manquante |
+| Binaire `yaor-session` embarqué | **PASS** — `NEEDED` résolus contre le rootfs de référence |
+| Démarrage de la session graphique | **EN COURS** — VM relancée le 01/12 (`virtio-vga-gl`, `qemu-xhci`, `usb-tablet`) ; confirmation visuelle attendue |
+| Bureau Braise affiché | **EN COURS** — dépend du point précédent |
+| Nouveau logo dans l'ISO | **PASS** — asset et préset `glass-braise` conformes dans l'image reconstruite |
 
 La correction du chargement des bibliothèques avait été vérifiée statiquement pour l'ISO
 construite le 29/11. Cette image est antérieure au nouvel asset logo : la reconstruction,
@@ -109,12 +110,14 @@ les contrôles bloquants de clôture.
 
 | Question | Réponse |
 |---|---|
-| La version est-elle livrable ? | **Non déclarée** : reconstruire l'ISO avec les assets courants et confirmer la session desktop dans QEMU |
+| La version est-elle livrable ? | **Non déclarée** : l'ISO courante est reconstruite et testée unitairement ; la confirmation visuelle de la session desktop dans QEMU reste le contrôle bloquant |
 | Les régressions connues sont-elles bloquantes ? | Aucun nouveau échec Rust ; les limites du § 5 restent ouvertes selon le périmètre de release |
-| Le rapport est-il complet ? | Partiel : QEMU, release build, audio réel et restauration restent à faire ou hors périmètre explicitement indiqué |
+| Le rapport est-il complet ? | Partiel : QEMU visuel, audio réel, mémoire mesurée et restauration restent à faire ou hors périmètre explicitement indiqué |
 
 ## 8. Historique
 
+- v0.5 (01/12/2026) : pilote `ext-workspace-v1` implémenté et testé (231 tests PASS), build
+  release PASS, ISO de test reconstruite et VM relancée ; confirmation visuelle en attente.
 - v0.4 (01/12/2026) : revue documentaire RECIPE, traçabilité HRS et exigences audio
   corrigées ; aucune nouvelle campagne QEMU ni release build.
 - v0.3 (01/12/2026) : `cargo check` PASS, 226 tests PASS, clarification des preuves
