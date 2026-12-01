@@ -7,6 +7,7 @@
 
 mod config;
 mod element;
+mod ext_workspaces;
 mod glass;
 mod focus;
 mod grabs;
