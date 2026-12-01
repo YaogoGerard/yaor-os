@@ -317,6 +317,11 @@ mount_if() {
 # incrémentale où setup est déjà marquée, les montages de la session
 # précédente sont absents et toutes les phases chroot échoueraient sinon.
 ensure_chroot_mounts() {
+    # Points de montage recréés s'ils manquent : lors d'une reconstruction
+    # complète (arbre élagué, setup pas encore rejouée), le mkdir de
+    # phase_setup n'est pas passé — monter sur un chemin absent échoue.
+    mkdir -p "$LFS/dev" "$LFS/dev/pts" "$LFS/proc" "$LFS/sys" "$LFS/run" \
+             "$LFS/sources" "$LFS/build/work" "$LFS/build/config" "$LFS/build/components"
     mount_if "$LFS/dev"           --bind /dev
     mount_if "$LFS/dev/pts"       --bind /dev/pts
     mount_if "$LFS/proc"          -t proc  proc
