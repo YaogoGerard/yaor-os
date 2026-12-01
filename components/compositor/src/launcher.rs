@@ -26,13 +26,14 @@ use std::process::Command;
 
 use yaor_config::Profile;
 
-/// État du lanceur : les clients du shell en cours.
+/// État du lanceur : les clients du shell en cours, avec le programme
+/// qui les tient (une surcharge de profil peut changer le programme —
+/// le lanceur arrête alors l'ancien et démarre le nouveau, sans doublon).
 #[derive(Default)]
 pub struct Launcher {
-    panel: Option<Child>,
-    dock: Option<Child>,
-    /// Démon de notifications (v0.7) : voulu des trois profils.
-    notifyd: Option<Child>,
+    bar: Option<(String, Child)>,
+    notifications: Option<(String, Child)>,
+    dock: Option<(String, Child)>,
     /// Outils lancés par raccourci (lanceur, centre, sélecteur) : suivis
     /// seulement pour être récoltés (pas de zombies).
     tools: Vec<Child>,
@@ -78,12 +79,12 @@ impl Launcher {
     /// élu ; les surfaces layer-shell masquées reviennnent de la
     /// même façon qu'au SIGHUP direct des harnais.
     pub fn sighup_children(&mut self) {
-        for (name, child) in [
-            ("panel", self.panel.as_mut()),
-            ("dock", self.dock.as_mut()),
-            ("notifyd", self.notifyd.as_mut()),
+        for (name, slot) in [
+            ("bar", &mut self.bar),
+            ("notifications", &mut self.notifications),
+            ("dock", &mut self.dock),
         ] {
-            if let Some(child) = child {
+            if let Some((_, child)) = slot.as_mut() {
                 // SIGHUP = rechargement, pas terminaison.
                 let r = unsafe { libc::kill(child.id() as libc::c_int, libc::SIGHUP) };
                 if r == 0 {
@@ -95,74 +96,52 @@ impl Launcher {
         }
     }
 
-    fn spawn_step(&mut self, socket_name: &Option<OsString>, avant: Option<Profile>) {
-        let profile = crate::config::get().profile.name;
+    fn spawn_step(&mut self, socket_name: &Option<OsString>, _avant: Option<Profile>) {
+        // Le profil reste l'autorité (quels rôles existent) ; la section
+        // [clients] choisit le programme qui tient chaque rôle et peut le
+        // surcharger par profil.
+        let config = crate::config::get();
+        let profile = config.profile.name;
         let label = profile.map_or("aucun", Profile::as_str);
+        let clients = config.clients.for_profile(profile);
 
-        // Panel : voulu des trois profils (barre supérieure : menu +
-        // taskbar classique/tiling, indicateurs d'espaces tiling).
-        if self.panel.is_none() {
-            self.panel = spawn_client("yaor-panel", socket_name);
-            match self.panel.is_some() {
-                true => tracing::info!("launcher : panel lancé (profil {label})"),
-                false => tracing::warn!("launcher : lancement du panel impossible"),
-            }
-        }
+        // Barre supérieure : voulue des trois profils.
+        reconcile_slot(&mut self.bar, &clients.bar, socket_name, "bar", label);
 
-        // Démon de notifications : voulu des trois profils (cartes de verre
-        // en haut à droite, historique pour le centre de contrôle).
-        if self.notifyd.is_none() {
-            self.notifyd = spawn_client("yaor-notifyd", socket_name);
-            match self.notifyd.is_some() {
-                true => tracing::info!("launcher : notifyd lancé (profil {label})"),
-                false => tracing::warn!("launcher : lancement de notifyd impossible"),
-            }
-        }
+        // Démon de notifications : voulu des trois profils.
+        reconcile_slot(
+            &mut self.notifications,
+            &clients.notifications,
+            socket_name,
+            "notifications",
+            label,
+        );
 
-        // Dock : profil macOS-like seul — « avant » (profil du
-        // rechargement précédent) décide l'arrêt : entrée en macos →
-        // lancé ; sortie → terminé.
-        match (avant, profile) {
-            (Some(Profile::Macos), Some(Profile::Macos)) => {}
-            (Some(Profile::Macos), _) => {
-                if let Some(child) = self.dock.as_mut() {
-                    terminate_child(child);
-                    tracing::info!("launcher : dock arrêté (profil {label})");
-                }
-                self.dock = None;
-            }
-            (_, Some(Profile::Macos)) => {
-                if self.dock.is_none() {
-                    self.dock = spawn_client("yaor-dock", socket_name);
-                    match self.dock.is_some() {
-                        true => tracing::info!("launcher : dock lancé (profil {label})"),
-                        false => tracing::warn!("launcher : lancement du dock impossible"),
-                    }
-                }
-            }
-            _ => {}
-        }
+        // Dock : profil macOS-like seul (les profils flottants classiques
+        // et le tiling n'en veulent pas — le rôle reste piloté par le
+        // profil, seul le programme vient de la configuration).
+        let dock = match profile {
+            Some(Profile::Macos) => clients.dock.as_str(),
+            _ => "",
+        };
+        reconcile_slot(&mut self.dock, dock, socket_name, "dock", label);
     }
 
     /// Terminaison des enfants (démontage — avant le retrait de la
     /// socket : les clients voient leur siège s'éteindre, pas une socket
     /// morte).
     pub fn shutdown(&mut self) {
-        if let Some(child) = self.panel.as_mut() {
-            terminate_child(child);
-            tracing::info!("launcher : panel arrêté (démontage)");
+        for (role, slot) in [
+            ("bar", &mut self.bar),
+            ("notifications", &mut self.notifications),
+            ("dock", &mut self.dock),
+        ] {
+            if let Some((_, child)) = slot.as_mut() {
+                terminate_child(child);
+                tracing::info!("launcher : {role} arrêté (démontage)");
+            }
+            *slot = None;
         }
-        self.panel = None;
-        if let Some(child) = self.dock.as_mut() {
-            terminate_child(child);
-            tracing::info!("launcher : dock arrêté (démontage)");
-        }
-        self.dock = None;
-        if let Some(child) = self.notifyd.as_mut() {
-            terminate_child(child);
-            tracing::info!("launcher : notifyd arrêté (démontage)");
-        }
-        self.notifyd = None;
         for child in self.tools.iter_mut() {
             terminate_child(child);
         }
@@ -194,11 +173,50 @@ impl Launcher {
 }
 
 fn terminate_child(child: &mut Child) {
+    if matches!(child.try_wait(), Ok(Some(_))) {
+        return;
+    }
     // Arrêt gracieux par SIGTERM (permet le retrait des surfaces et le flush).
     unsafe {
         libc::kill(child.id() as libc::c_int, libc::SIGTERM);
     }
     let _ = child.wait();
+}
+
+/// Réconcilie un rôle avec le programme voulu : même programme vivant → rien ;
+/// programme différent, terminé ou désactivé → l'ancien est arrêté avant que le
+/// nouveau démarre (jamais deux barres, deux docks ou deux démons de
+/// notifications — la règle du changement de profil à chaud).
+fn reconcile_slot(
+    slot: &mut Option<(String, Child)>,
+    program: &str,
+    socket_name: &Option<OsString>,
+    role: &str,
+    label: &str,
+) {
+    let desired = program.trim();
+    if let Some((current, child)) = slot.as_mut() {
+        let alive = matches!(child.try_wait(), Ok(None));
+        if current == desired && alive {
+            return;
+        }
+        if alive {
+            terminate_child(child);
+            tracing::info!("launcher : {role} arrêté (profil {label})");
+        }
+    }
+    *slot = None;
+    if desired.is_empty() {
+        tracing::info!("launcher : {role} désactivé (profil {label})");
+        return;
+    }
+    match spawn_client(desired, socket_name) {
+        Some(child) => {
+            tracing::info!("launcher : {role} lancé : {desired} (profil {label})");
+            *slot = Some((desired.to_string(), child));
+        }
+        None => tracing::warn!("launcher : lancement de {role} ({desired}) impossible"),
+    }
 }
 
 fn spawn_client(program: &str, socket_name: &Option<OsString>) -> Option<Child> {
@@ -210,7 +228,14 @@ fn spawn_client(program: &str, socket_name: &Option<OsString>) -> Option<Child> 
     // repli smithay de ListeningSocket::new_auto (XDG_RUNTIME_DIR
     // absent) — /tmp.
     let runtime_dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".to_string());
-    Command::new(format!("/usr/bin/{program}"))
+    // Un nom nu est cherché dans /usr/bin (convention de l'image) ; un
+    // chemin absolu (client tiers installé ailleurs) est pris tel quel.
+    let exe = if program.contains('/') {
+        program.to_string()
+    } else {
+        format!("/usr/bin/{program}")
+    };
+    Command::new(exe)
         .env("WAYLAND_DISPLAY", socket_name)
         .env("XDG_RUNTIME_DIR", runtime_dir)
         .spawn()

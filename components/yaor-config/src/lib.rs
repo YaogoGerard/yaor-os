@@ -12,6 +12,7 @@
 //! … »). Aucun changement de format sans version : le fichier est
 //! versionné par son existence (v0.5).
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use serde::Deserialize;
@@ -211,6 +212,73 @@ pub struct ProfileConfig {
     pub name: Option<Profile>,
 }
 
+/// Surcharge d'un client pour un profil (`[clients.<profil>]`).
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(default)]
+pub struct ClientOverride {
+    pub bar: Option<String>,
+    pub notifications: Option<String>,
+    pub dock: Option<String>,
+}
+
+/// Section `[clients]` (v0.8) : les programmes qui composent le bureau.
+///
+/// Le choix du client devient une donnée de configuration, pas du code :
+/// un profil peut remplacer la barre, les notifications ou le dock par un
+/// client open source (Ashell, SwayNC, mako…) sans recompiler le
+/// compositor. Un nom nu est cherché dans `/usr/bin`, un chemin absolu est
+/// pris tel quel, une chaîne vide désactive le client. Le profil reste
+/// l'autorité sur *quels rôles existent* (la barre est voulue des trois
+/// profils, le dock du seul macOS-like) ; cette section ne choisit que le
+/// programme qui tient le rôle.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ClientsConfig {
+    /// Barre supérieure (tous profils).
+    pub bar: String,
+    /// Démon de notifications (tous profils).
+    pub notifications: String,
+    /// Dock flottant (profil macOS-like uniquement).
+    pub dock: String,
+    /// Surcharges par profil : clés « classic », « macos », « tiling ».
+    #[serde(flatten)]
+    pub by_profile: HashMap<String, ClientOverride>,
+}
+
+impl Default for ClientsConfig {
+    fn default() -> Self {
+        Self {
+            bar: "yaor-panel".to_string(),
+            notifications: "yaor-notifyd".to_string(),
+            dock: "yaor-dock".to_string(),
+            by_profile: HashMap::new(),
+        }
+    }
+}
+
+/// Clients résolus pour un profil donné.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedClients {
+    pub bar: String,
+    pub notifications: String,
+    pub dock: String,
+}
+
+impl ClientsConfig {
+    /// Résout les programmes du profil (surcharge du profil, sinon défaut).
+    pub fn for_profile(&self, profile: Option<Profile>) -> ResolvedClients {
+        let over = profile.and_then(|p| self.by_profile.get(p.as_str()));
+        let pick = |value: Option<&String>, base: &String| {
+            value.cloned().unwrap_or_else(|| base.clone())
+        };
+        ResolvedClients {
+            bar: pick(over.and_then(|o| o.bar.as_ref()), &self.bar),
+            notifications: pick(over.and_then(|o| o.notifications.as_ref()), &self.notifications),
+            dock: pick(over.and_then(|o| o.dock.as_ref()), &self.dock),
+        }
+    }
+}
+
 /// Configuration complète du bureau.
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(default)]
@@ -222,6 +290,7 @@ pub struct DesktopConfig {
     pub logo: LogoConfig,
     pub theme: ThemeConfig,
     pub dock: DockConfig,
+    pub clients: ClientsConfig,
 }
 
 /// Mise à l'échelle d'une image à l'écran (1e.fond).
@@ -747,5 +816,40 @@ mod tests {
         assert_eq!(parse_color(&cfg.theme.accent), Some(0xFF00AAFF));
         assert_eq!(cfg.theme.corner_radius, 4);
         assert_eq!(cfg.theme.shadow, 0.0);
+    }
+
+    #[test]
+    fn clients_defauts_et_surcharge_par_profil() {
+        // Défauts : les clients YAOR, aucun profil surchargé.
+        let cfg = DesktopConfig::parse_str("").unwrap();
+        let base = cfg.clients.for_profile(None);
+        assert_eq!(base.bar, "yaor-panel");
+        assert_eq!(base.notifications, "yaor-notifyd");
+        assert_eq!(base.dock, "yaor-dock");
+        assert_eq!(cfg.clients.for_profile(Some(Profile::Classic)), base);
+
+        // Surcharge d'un seul rôle pour un seul profil : les autres
+        // gardent les défauts, les autres profils aussi.
+        let cfg = DesktopConfig::parse_str(
+            "[clients]\nbar = \"yaor-panel\"\n\n\
+             [clients.macos]\nbar = \"ashell\"\nnotifications = \"swaync\"\n",
+        )
+        .unwrap();
+        let m = cfg.clients.for_profile(Some(Profile::Macos));
+        assert_eq!(m.bar, "ashell");
+        assert_eq!(m.notifications, "swaync");
+        assert_eq!(m.dock, "yaor-dock", "dock non surchargé : défaut");
+        let c = cfg.clients.for_profile(Some(Profile::Classic));
+        assert_eq!(c.bar, "yaor-panel");
+        assert_eq!(c.notifications, "yaor-notifyd");
+    }
+
+    #[test]
+    fn clients_role_desactive_par_chaine_vide() {
+        let cfg = DesktopConfig::parse_str("[clients]\nbar = \"\"\ndock = \"\"\n").unwrap();
+        let r = cfg.clients.for_profile(Some(Profile::Tiling));
+        assert!(r.bar.is_empty(), "une chaîne vide désactive la barre");
+        assert_eq!(r.notifications, "yaor-notifyd");
+        assert!(r.dock.is_empty());
     }
 }

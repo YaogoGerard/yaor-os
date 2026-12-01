@@ -123,6 +123,22 @@ anim_ms = 150
 #   glass_grain      0..1    grain anti-banding
 #   anim_ms          0..600  animation d'ouverture des fenêtres (0 = aucune)
 
+# --- Clients du bureau (v0.8) -------------------------------------------------
+# Quel programme tient chaque rôle. Le profil décide quels rôles existent
+# (barre et notifications toujours ; dock en macOS-like seulement) ; cette
+# section décide QUI les tient. Nom nu = /usr/bin/<nom>, chemin absolu pris
+# tel quel, chaîne vide = rôle désactivé. Chaque profil peut surcharger :
+#   [clients.macos]
+#   bar = "ashell"            # barre GTK4 open source à la place de la nôtre
+#   notifications = "swaync"
+#   dock = "/usr/bin/yaor-dock"
+# Le changement prend effet au SIGHUP : l'ancien client est arrêté avant que
+# le nouveau démarre (aucun doublon de barre, de dock ou de démon).
+[clients]
+bar = "yaor-panel"
+notifications = "yaor-notifyd"
+dock = "yaor-dock"
+
 # Dock du profil macOS-like (v0.6 étape 2, `yaor-dock`) : barre
 # flottante centrée en bas, sans zone exclusive (les fenêtres gardent
 # tout l'écran). height : bornée 40..200 ; icon : côté d'une tuile,

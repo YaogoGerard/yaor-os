@@ -150,6 +150,11 @@ ALL_PHASES=(
     # xkeyboard-config (données règles evdev), seatd (libseat), puis anvil
     # bâti après tout le graphique (drm/gbm/egl/libinput).
     hwdata displayinfo pixman libxkbcommon xkeyboard-config seatd smithay
+    # Pile GTK4 (ADR-030) : requise par les clients de bureau open source
+    # (barres, notifications, lanceurs) et les applications tierces. Après
+    # wayland/libxkbcommon/pixman ; le backend X11 de GTK reste coupé.
+    freetype libpng fontconfig harfbuzz fribidi cairo pango gdk_pixbuf \
+    graphene libepoxy gtk gtk4-layer-shell
     # Chaîne X pour XWayland (v0.4 étape 4) : le serveur autonome exige
     # pkg-config('x11') — tout l'arbre Xlib/XCB — plus libxcvt, libxkbfile
     # et libxfont2 ; xkbcomp est l'outil runtime XKB. Après xkeyboard-config
@@ -1741,6 +1746,146 @@ phase_wireplumber() {
     log "compilation wireplumber"
     run chroot_run "cd '$d' && ninja -C build7"
     log "installation wireplumber"
+    run chroot_run "cd '$d' && ninja -C build7 install"
+}
+
+# --- Pile GTK4 (ADR-030) -----------------------------------------------------
+# Les clients de bureau open source (barres, notifications, lanceurs) et les
+# applications tierces ont besoin de GTK4 ; l'image n'avait que glib et pixman.
+# Ordre : texte (freetype, fontconfig, harfbuzz, fribidi), dessin (libpng,
+# cairo), texte riche (pango), images (gdk-pixbuf), 3D/GL (graphene, epoxy),
+# puis GTK4 et son greffon layer-shell.
+phase_freetype() {
+    require_archive freetype
+    local d; d="$(ci_work freetype)"
+    log "configure freetype (meson)"
+    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dzlib=enabled -Dbzip2=disabled -Dpng=disabled -Dharfbuzz=disabled -Dbrotli=disabled -Dtests=disabled"
+    log "compilation freetype"
+    run chroot_run "cd '$d' && ninja -C build7"
+    log "installation freetype"
+    run chroot_run "cd '$d' && ninja -C build7 install"
+}
+
+phase_libpng() {
+    require_archive libpng
+    local d; d="$(ci_work libpng)"
+    log "configure libpng (autotools)"
+    run chroot_run "cd '$d' && ./configure --prefix=/usr --disable-static"
+    log "compilation libpng"
+    run chroot_run "cd '$d' && make -j\$(nproc)"
+    log "installation libpng"
+    run chroot_run "cd '$d' && make install"
+}
+
+phase_fontconfig() {
+    require_archive fontconfig
+    local d; d="$(ci_work fontconfig)"
+    log "configure fontconfig (meson)"
+    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Ddoc=disabled -Dtests=disabled -Dnls=disabled -Dxml-backend=expat -Dcache-build=disabled"
+    log "compilation fontconfig"
+    run chroot_run "cd '$d' && ninja -C build7"
+    log "installation fontconfig"
+    run chroot_run "cd '$d' && ninja -C build7 install"
+}
+
+phase_harfbuzz() {
+    require_archive harfbuzz
+    local d; d="$(ci_work harfbuzz)"
+    log "configure harfbuzz (meson)"
+    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dglib=enabled -Dgobject=enabled -Dfreetype=enabled -Dcairo=disabled -Dicu=disabled -Dtests=disabled -Ddocs=disabled -Dintrospection=disabled -Dutilities=disabled"
+    log "compilation harfbuzz"
+    run chroot_run "cd '$d' && ninja -C build7"
+    log "installation harfbuzz"
+    run chroot_run "cd '$d' && ninja -C build7 install"
+}
+
+phase_fribidi() {
+    require_archive fribidi
+    local d; d="$(ci_work fribidi)"
+    log "configure fribidi (meson)"
+    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dtests=false -Ddocs=false -Dbin=false"
+    log "compilation fribidi"
+    run chroot_run "cd '$d' && ninja -C build7"
+    log "installation fribidi"
+    run chroot_run "cd '$d' && ninja -C build7 install"
+}
+
+phase_cairo() {
+    require_archive cairo
+    local d; d="$(ci_work cairo)"
+    log "configure cairo (meson)"
+    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dpng=enabled -Dzlib=enabled -Dfreetype=enabled -Dfontconfig=enabled -Dglib=enabled -Dxlib=disabled -Dxcb=disabled -Dgtk_doc=false -Dtests=disabled -Dspectre=disabled -Dlzo=disabled"
+    log "compilation cairo"
+    run chroot_run "cd '$d' && ninja -C build7"
+    log "installation cairo"
+    run chroot_run "cd '$d' && ninja -C build7 install"
+}
+
+phase_pango() {
+    require_archive pango
+    local d; d="$(ci_work pango)"
+    log "configure pango (meson)"
+    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dintrospection=disabled -Dgtk_doc=false -Dbuild-testsuite=false -Dbuild-examples=false -Dcairo=enabled -Dfontconfig=enabled -Dfreetype=enabled -Dlibthai=disabled -Dsysprof=disabled"
+    log "compilation pango"
+    run chroot_run "cd '$d' && ninja -C build7"
+    log "installation pango"
+    run chroot_run "cd '$d' && ninja -C build7 install"
+}
+
+phase_gdk_pixbuf() {
+    require_archive gdk-pixbuf
+    local d; d="$(ci_work gdk-pixbuf)"
+    log "configure gdk-pixbuf (meson)"
+    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dintrospection=disabled -Dman=false -Dtests=false -Dpng=enabled -Dtiff=disabled -Djpeg=disabled -Dothers=disabled -Drelocatable=false"
+    log "compilation gdk-pixbuf"
+    run chroot_run "cd '$d' && ninja -C build7"
+    log "installation gdk-pixbuf"
+    run chroot_run "cd '$d' && ninja -C build7 install"
+    log "mise à jour du cache des chargeurs gdk-pixbuf"
+    run chroot_run "gdk-pixbuf-query-loaders --update-cache || true"
+}
+
+phase_graphene() {
+    require_archive graphene
+    local d; d="$(ci_work graphene)"
+    log "configure graphene (meson)"
+    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dgobject_types=true -Dintrospection=disabled -Dtests=false -Dinstalled_tests=false"
+    log "compilation graphene"
+    run chroot_run "cd '$d' && ninja -C build7"
+    log "installation graphene"
+    run chroot_run "cd '$d' && ninja -C build7 install"
+}
+
+phase_libepoxy() {
+    require_archive libepoxy
+    local d; d="$(ci_work libepoxy)"
+    log "configure libepoxy (meson)"
+    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dtests=false -Ddocs=false -Dx11=false -Dglx=no -Degl=yes"
+    log "compilation libepoxy"
+    run chroot_run "cd '$d' && ninja -C build7"
+    log "installation libepoxy"
+    run chroot_run "cd '$d' && ninja -C build7 install"
+}
+
+phase_gtk() {
+    require_archive gtk
+    local d; d="$(ci_work gtk)"
+    log "configure gtk4 (meson, backend Wayland seul)"
+    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dintrospection=disabled -Ddocumentation=false -Dman-pages=false -Dbuild-tests=false -Dbuild-testsuite=false -Dbuild-examples=false -Dbuild-demos=false -Dmedia-gstreamer=disabled -Dprint-cups=disabled -Dvulkan=disabled -Dcloudproviders=disabled -Dtracker=disabled -Dcolord=disabled -Daccesskit=disabled -Dx11-backend=false -Dwayland-backend=true -Dsysprof=disabled"
+    log "compilation gtk4"
+    run chroot_run "cd '$d' && ninja -C build7"
+    log "installation gtk4"
+    run chroot_run "cd '$d' && ninja -C build7 install"
+}
+
+phase_gtk4_layer_shell() {
+    require_archive gtk4-layer-shell
+    local d; d="$(ci_work gtk4-layer-shell)"
+    log "configure gtk4-layer-shell (meson)"
+    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dintrospection=false -Dvapi=false -Ddocs=false -Dtests=false -Dsmoke-tests=false -Dexamples=false"
+    log "compilation gtk4-layer-shell"
+    run chroot_run "cd '$d' && ninja -C build7"
+    log "installation gtk4-layer-shell"
     run chroot_run "cd '$d' && ninja -C build7 install"
 }
 
