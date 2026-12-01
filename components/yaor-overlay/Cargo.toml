@@ -1,0 +1,28 @@
+# yaor-overlay — squelette commun des outils superposés (centre de contrôle,
+# lanceur, sélecteur de fenêtres) : un « bouchon » plein écran à tampon de
+# 1×1 pixel (étiré par wp_viewporter : 4 octets au lieu de 8 Mo, chez le client
+# ET dans le compositor) qui capte le clic hors de la carte, plus une surface
+# « carte » dimensionnée au plus juste (carte + marge d'ombre).
+[package]
+name = "yaor-overlay"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies.smithay-client-toolkit]
+version = "0.19.2"
+
+[dependencies.wayland-client]
+version = "0.31"
+
+[dependencies.wayland-protocols]
+version = "0.32"
+features = ["client"]
+
+[dependencies.wayland-protocols-wlr]
+version = "0.3.12"
+features = ["client"]
+
+[dependencies.yaor-ui]
+path = "../yaor-ui"

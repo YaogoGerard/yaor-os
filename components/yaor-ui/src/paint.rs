@@ -294,6 +294,77 @@ impl Painter for CpuPainter<'_> {
     }
 }
 
+// --- peintre décalé ---------------------------------------------------------------
+
+/// Décale toutes les coordonnées d'un autre `Painter` : les widgets écrits en
+/// coordonnées ÉCRAN (menu, centre, lanceur…) se dessinent dans une surface
+/// plus petite (la carte et sa marge d'ombre) sans changer une ligne.
+/// `Translated::new(p, -x0, -y0)` place le point écran (x0, y0) en (0, 0).
+pub struct Translated<'a> {
+    inner: &'a mut dyn Painter,
+    dx: i32,
+    dy: i32,
+}
+
+impl<'a> Translated<'a> {
+    pub fn new(inner: &'a mut dyn Painter, dx: i32, dy: i32) -> Self {
+        Translated { inner, dx, dy }
+    }
+
+    fn r(&self, r: Rect) -> Rect {
+        Rect { x: r.x + self.dx, y: r.y + self.dy, w: r.w, h: r.h }
+    }
+}
+
+impl Painter for Translated<'_> {
+    fn size(&self) -> (i32, i32) {
+        self.inner.size()
+    }
+    fn fill_rect(&mut self, r: Rect, c: u32) {
+        let r = self.r(r);
+        self.inner.fill_rect(r, c)
+    }
+    fn fill_rrect(&mut self, r: Rect, rad: i32, c: u32) {
+        let r = self.r(r);
+        self.inner.fill_rrect(r, rad, c)
+    }
+    fn stroke_rrect(&mut self, r: Rect, rad: i32, w: i32, c: u32) {
+        let r = self.r(r);
+        self.inner.stroke_rrect(r, rad, w, c)
+    }
+    fn fill_circle(&mut self, cx: i32, cy: i32, r: i32, c: u32) {
+        let (dx, dy) = (self.dx, self.dy);
+        self.inner.fill_circle(cx + dx, cy + dy, r, c)
+    }
+    fn glass(&mut self, r: Rect, rad: i32, fb: u32) {
+        let r = self.r(r);
+        self.inner.glass(r, rad, fb)
+    }
+    fn shadow(&mut self, r: Rect, rad: i32, blur: i32, oy: i32, c: u32) {
+        let r = self.r(r);
+        self.inner.shadow(r, rad, blur, oy, c)
+    }
+    fn text(&mut self, s: &str, x: i32, y: i32, size: u32, w: Weight, c: u32) {
+        let (dx, dy) = (self.dx, self.dy);
+        self.inner.text(s, x + dx, y + dy, size, w, c)
+    }
+    fn text_width(&self, s: &str, size: u32, w: Weight) -> i32 {
+        self.inner.text_width(s, size, w)
+    }
+    fn icon(&mut self, i: Icon, x: i32, y: i32, size: i32, c: u32) {
+        let (dx, dy) = (self.dx, self.dy);
+        self.inner.icon(i, x + dx, y + dy, size, c)
+    }
+    fn tile(&mut self, x: i32, y: i32, size: i32, st: AppStyle, g: u32) {
+        let (dx, dy) = (self.dx, self.dy);
+        self.inner.tile(x + dx, y + dy, size, st, g)
+    }
+    fn image(&mut self, x: i32, y: i32, w: i32, h: i32, bgra: &[u8]) {
+        let (dx, dy) = (self.dx, self.dy);
+        self.inner.image(x + dx, y + dy, w, h, bgra)
+    }
+}
+
 // --- enregistreur ---------------------------------------------------------------
 
 /// Un ordre de dessin enregistré.
@@ -500,6 +571,37 @@ mod tests {
             .glass(r(0, 0, w, h), 14, 0xFF000000);
         assert_eq!(&cv[0..4], &[0, 0, 0, 0]);
         assert_eq!(cv[((40 * w + 60) * 4 + 3) as usize], 255);
+    }
+
+    #[test]
+    fn peintre_decale_egal_au_dessin_dans_une_grande_surface_decoupee() {
+        // Une scène dessinée en coordonnées « écran » dans une grande surface,
+        // puis la même scène dessinée dans une petite surface via Translated :
+        // la zone commune doit être IDENTIQUE au pixel.
+        fn scene(p: &mut dyn Painter) {
+            p.shadow(r(220, 130, 120, 70), 14, 16, 4, 0xB0000000);
+            p.fill_rrect(r(220, 130, 120, 70), 14, 0xFF181C25);
+            p.stroke_rrect(r(220, 130, 120, 70), 14, 1, 0x40FFFFFF);
+            p.fill_circle(250, 160, 8, 0xFFFF7A1A);
+            p.text("Salut", 270, 150, 13, Weight::Regular, 0xFFF4F1EC);
+            p.icon(Icon::Bell, 300, 140, 18, 0xFFF4F1EC);
+        }
+        let (bw, bh) = (400, 300);
+        let mut grand = vec![0u8; (bw * bh * 4) as usize];
+        scene(&mut CpuPainter::new_premul(&mut grand, bw, bh));
+        let (ox, oy, sw, sh) = (180, 100, 200, 140);
+        let mut petit = vec![0u8; (sw * sh * 4) as usize];
+        {
+            let mut cpu = CpuPainter::new_premul(&mut petit, sw, sh);
+            scene(&mut Translated::new(&mut cpu, -ox, -oy));
+        }
+        for y in 0..sh {
+            for x in 0..sw {
+                let g = ((y + oy) * bw + (x + ox)) * 4;
+                let p = (y * sw + x) * 4;
+                assert_eq!(&grand[g as usize..g as usize + 4], &petit[p as usize..p as usize + 4], "pixel ({x},{y})");
+            }
+        }
     }
 
     #[test]

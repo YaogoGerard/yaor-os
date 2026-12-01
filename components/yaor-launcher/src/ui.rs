@@ -155,6 +155,14 @@ impl Launcher {
         (card, field, rows)
     }
 
+    /// Rectangle de la carte avec le NOMBRE MAXIMAL de lignes : la surface de
+    /// l'outil est dimensionnée une fois pour toutes sur celui-ci (la carte
+    /// grandit et rétrécit à l'intérieur, sans redimensionner la surface).
+    pub fn card_max(&self, sw: i32, sh: i32) -> Rect {
+        let h = FIELD_H + 1 + MAX_ROWS as i32 * ROW_H + 12 + FOOT_H;
+        Rect { x: (sw - CARD_W) / 2, y: (sh as f64 * 0.17) as i32, w: CARD_W, h }
+    }
+
     /// Ligne sous le pointeur (`Err(true)` : dehors, `Err(false)` : sur la carte).
     pub fn hit(&self, sw: i32, sh: i32, x: i32, y: i32) -> Result<usize, bool> {
         let (card, _, rows) = self.layout(sw, sh);
@@ -311,6 +319,19 @@ mod tests {
         assert_eq!(l.query, "");
         l.type_text("a\nb");
         assert_eq!(l.query, "ab");
+    }
+
+    #[test]
+    fn la_carte_courante_tient_dans_le_rectangle_maximal() {
+        let mut l = lanceur();
+        for q in ["", "e", "zzz", "2+2"] {
+            l.query.clear();
+            l.type_text(q);
+            let (card, _, _) = l.layout(1280, 720);
+            let max = l.card_max(1280, 720);
+            assert_eq!((card.x, card.y, card.w), (max.x, max.y, max.w));
+            assert!(card.h <= max.h, "{q:?} : {} <= {}", card.h, max.h);
+        }
     }
 
     #[test]

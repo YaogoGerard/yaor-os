@@ -296,13 +296,19 @@ impl Model {
             None => (Icon::VolumeMute, 0),
         };
         let vol_ok = self.snap.volume.is_some();
-        self.paint_slider(p, th, l.vol_icon, l.vol_track, vol_icon, vol_pct as f64 / 100.0, vol_ok, &format!("{vol_pct} %"));
+        if vol_ok {
+            self.paint_slider(p, th, l.vol_icon, l.vol_track, vol_icon, vol_pct as f64 / 100.0, true, &format!("{vol_pct} %"));
+        } else {
+            // Pas de carte son : icône grisée + message, SANS curseur (le
+            // message était dessiné par-dessus la piste).
+            p.icon(Icon::VolumeMute, l.vol_icon.x, l.vol_icon.y, l.vol_icon.w, th.text_gray);
+        }
         if let (Some(t), Some(b)) = (l.bri_track, self.snap.backlight.as_ref()) {
             let r = Rect { x: l.vol_icon.x, y: t.2 - 12, w: 24, h: 24 };
             self.paint_slider(p, th, r, t, Icon::Sun, b.percent() as f64 / 100.0, true, &format!("{} %", b.percent()));
         }
         if !vol_ok {
-            p.text("Pas de carte son", l.vol_track.0, l.vol_track.2 - 8, 11, Weight::Regular, th.text_gray);
+            p.text("Pas de carte son", l.vol_track.0, l.vol_track.2 - 8, 12, Weight::Regular, th.text_gray);
         }
 
         // Batterie
@@ -517,6 +523,9 @@ mod tests {
         m.paint(&mut rec, &th, SW);
         assert!(rec.texts().contains(&"Pas de carte son"));
         assert!(rec.texts().contains(&"Absent"));
+        // aucun curseur de volume dessiné : pas de piste sous le message
+        let (x0, x1, y) = m.layout(SW).vol_track;
+        assert!(!rec.cmds.iter().any(|c| matches!(c, yaor_ui::Cmd::FillRRect(r, 3, _) if r.x == x0 && r.y == y - 3 && r.w == x1 - x0)), "pas de piste de volume");
     }
 
     /// `YAOR_PREVIEW_DIR=/tmp/x cargo test -p yaor-center apercu`

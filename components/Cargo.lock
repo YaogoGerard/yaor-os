@@ -1745,9 +1745,11 @@ dependencies = [
  "libc",
  "smithay-client-toolkit",
  "wayland-client",
+ "wayland-protocols",
  "yaor-assets",
  "yaor-config",
  "yaor-notify",
+ "yaor-overlay",
  "yaor-sys",
  "yaor-ui",
 ]
@@ -1840,8 +1842,10 @@ dependencies = [
  "libc",
  "smithay-client-toolkit",
  "wayland-client",
+ "wayland-protocols",
  "yaor-assets",
  "yaor-config",
+ "yaor-overlay",
  "yaor-sys",
  "yaor-ui",
 ]
@@ -1856,6 +1860,17 @@ dependencies = [
  "yaor-assets",
  "yaor-config",
  "yaor-sys",
+ "yaor-ui",
+]
+
+[[package]]
+name = "yaor-overlay"
+version = "0.2.0"
+dependencies = [
+ "smithay-client-toolkit",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
  "yaor-ui",
 ]
 
@@ -1909,9 +1924,11 @@ dependencies = [
  "libc",
  "smithay-client-toolkit",
  "wayland-client",
+ "wayland-protocols",
  "wayland-protocols-wlr",
  "yaor-assets",
  "yaor-config",
+ "yaor-overlay",
  "yaor-sys",
  "yaor-ui",
 ]

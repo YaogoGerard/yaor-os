@@ -59,6 +59,14 @@ impl Switcher {
         Switcher { mode, items, selected }
     }
 
+    /// Teinte ARGB du voile plein écran (vue d'ensemble) ; 0 = aucun.
+    pub fn veil(&self) -> u32 {
+        match self.mode {
+            Mode::Overview => 0x99000000,
+            Mode::AltTab => 0,
+        }
+    }
+
     pub fn next(&mut self) {
         if !self.items.is_empty() {
             self.selected = (self.selected + 1) % self.items.len();
@@ -155,9 +163,8 @@ impl Switcher {
     // --- rendu ----------------------------------------------------------------------
 
     pub fn paint(&self, p: &mut dyn Painter, th: &Theme, sw: i32, sh: i32) {
-        if self.mode == Mode::Overview {
-            p.fill_rect(Rect { x: 0, y: 0, w: sw, h: sh }, 0x99000000);
-        }
+        // Le voile de la vue d'ensemble n'est PAS peint ici : c'est la teinte du
+        // bouchon (un pixel étiré à l'écran, voir `Switcher::veil`).
         let (panel, cells) = self.layout(sw, sh);
         p.shadow(panel, RADIUS, 40, 14, 0x90000000);
         p.glass(panel, RADIUS, th.panel_bg);
@@ -352,6 +359,12 @@ mod tests {
         let mut rec = Recorder::new(1280, 720);
         vide.paint(&mut rec, &th, 1280, 720);
         assert!(rec.texts().contains(&"Aucune fenêtre ouverte"));
+    }
+
+    #[test]
+    fn le_voile_n_existe_qu_en_vue_d_ensemble() {
+        assert_eq!(Switcher::new(Mode::AltTab, items(3, 0)).veil(), 0);
+        assert_eq!(Switcher::new(Mode::Overview, items(3, 0)).veil() >> 24, 0x99);
     }
 
     #[test]

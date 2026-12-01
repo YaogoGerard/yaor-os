@@ -37,3 +37,10 @@ path = "../yaor-assets"
 
 [dependencies.yaor-sys]
 path = "../yaor-sys"
+
+[dependencies.yaor-overlay]
+path = "../yaor-overlay"
+
+[dependencies.wayland-protocols]
+version = "0.32"
+features = ["client"]

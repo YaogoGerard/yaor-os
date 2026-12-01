@@ -1,7 +1,9 @@
 // yaor-center — centre de contrôle du bureau YAOR (v0.7).
 //
-// Calque layer-shell Overlay plein écran et transparent : la carte de
-// contrôle est dessinée en haut à droite, un clic dehors ou Échap ferme.
+// Deux surfaces layer-shell Overlay (yaor-overlay) : un BOUCHON plein écran
+// à tampon de 1×1 pixel (clic dehors = fermeture) et la CARTE, de la taille
+// de la carte + marge d'ombre. Plus de surface plein écran dessinée (8 Mo
+// de mémoire partagée chez nous et autant côté compositor). Échap ferme.
 // Le modèle et le rendu sont dans `ui.rs` (purs, testés) ; ce fichier ne fait
 // que relier pointeur, clavier, wl_shm et exécuter les `Action`s :
 //   volume   -> amixer (yaor_sys)       luminosité -> /sys/class/backlight
@@ -30,20 +32,23 @@ use smithay_client_toolkit::{
     },
     shell::{
         wlr_layer::{
-            Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface,
+            LayerShell, LayerShellHandler, LayerSurface,
             LayerSurfaceConfigure,
         },
         WaylandSurface,
     },
-    shm::{slot::SlotPool, Shm, ShmHandler},
+    shm::{Shm, ShmHandler},
 };
 use wayland_client::{
+    delegate_noop,
     globals::registry_queue_init,
-    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
+    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_surface},
     Connection, QueueHandle,
 };
+use wayland_protocols::wp::viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter};
+use yaor_overlay::{surface_for, Overlay};
 use yaor_config::{edit, hup, presets};
-use yaor_ui::{CpuPainter, Theme};
+use yaor_ui::{CpuPainter, Rect, Theme, Translated};
 
 use ui::{Action, Model};
 
@@ -69,10 +74,9 @@ struct App {
     seat_state: SeatState,
     output_state: OutputState,
     shm: Shm,
-    layer: LayerSurface,
-    pool: SlotPool,
-    width: i32,
-    height: i32,
+    compositor: CompositorState,
+    layer_shell: LayerShell,
+    overlay: Overlay,
     model: Model,
     theme: Theme,
     dir: PathBuf,
@@ -86,27 +90,20 @@ struct App {
 
 impl App {
     fn draw(&mut self) {
-        let (w, h) = (self.width, self.height);
-        if w <= 0 || h <= 0 {
+        let surf = self.overlay.surf();
+        if surf.w <= 0 || surf.h <= 0 {
             return;
         }
-        let need = (w * h * 4) as usize;
-        if self.pool.len() < need {
-            let _ = self.pool.resize(need);
-        }
-        let (buffer, canvas) = self
-            .pool
-            .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
-            .expect("création du buffer du centre de contrôle");
-        canvas.fill(0);
+        let sw = self.overlay.screen().0;
         let kit = GLASS.kit();
-        {
-            let mut p = CpuPainter::new_premul(canvas, w, h).with_glass(kit.as_deref(), (0, 0));
-            self.model.paint(&mut p, &self.theme, w);
-        }
-        self.layer.wl_surface().damage_buffer(0, 0, w, h);
-        buffer.attach_to(self.layer.wl_surface()).expect("attach du centre");
-        self.layer.commit();
+        let (model, theme) = (&self.model, &self.theme);
+        // La scène est écrite en coordonnées ÉCRAN ; Translated la ramène dans
+        // la petite surface, le verre garde l'origine écran du tampon.
+        self.overlay.draw_card(|canvas, w, h| {
+            let mut cpu = CpuPainter::new_premul(canvas, w, h).with_glass(kit.as_deref(), (surf.x, surf.y));
+            let mut p = Translated::new(&mut cpu, -surf.x, -surf.y);
+            model.paint(&mut p, theme, sw);
+        });
     }
 
     fn refresh_snapshot(&mut self) {
@@ -217,26 +214,47 @@ impl LayerShellHandler for App {
         self.exit = true;
     }
 
-    fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &LayerSurface, configure: LayerSurfaceConfigure, _: u32) {
-        if configure.new_size.0 > 0 && configure.new_size.1 > 0 {
-            self.width = configure.new_size.0 as i32;
-            self.height = configure.new_size.1 as i32;
-            // l'écran = la taille du calque plein écran : le flou s'aligne dessus
-            GLASS.set_screen(self.width, self.height);
+    fn configure(&mut self, _: &Connection, qh: &QueueHandle<Self>, layer: &LayerSurface, configure: LayerSurfaceConfigure, _: u32) {
+        if self.overlay.is_catcher(layer.wl_surface()) {
+            let size = (configure.new_size.0 as i32, configure.new_size.1 as i32);
+            if size.0 <= 0 || size.1 <= 0 {
+                return;
+            }
+            GLASS.set_screen(size.0, size.1);
+            if self.overlay.on_catcher_configure(size, &self.shm) {
+                // première configuration : la carte s'ouvre, au pixel près
+                let card = self.model.layout(size.0).card;
+                let surf = surface_for(card, size);
+                self.overlay.open_card(qh, &self.compositor, &self.layer_shell, &self.shm, surf, "yaor-center");
+                let local = Rect { x: card.x - surf.x, y: card.y - surf.y, w: card.w, h: card.h };
+                self.overlay.set_input_rects(&self.compositor, &[local]);
+                eprintln!("{PROG}: [{:.3}] configuré {}x{} (carte {}x{}, verre : {})", uptime(), size.0, size.1, surf.w, surf.h, if GLASS.kit().is_some() { "actif" } else { "plat" });
+            }
+        } else if self.overlay.is_card(layer.wl_surface()) {
+            self.draw();
         }
-        eprintln!("{PROG}: [{:.3}] configuré {}x{} (verre : {})", uptime(), self.width, self.height, if GLASS.kit().is_some() { "actif" } else { "plat" });
-        self.draw();
     }
 }
 
 impl PointerHandler for App {
     fn pointer_frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[PointerEvent]) {
         for ev in events {
-            if &ev.surface != self.layer.wl_surface() {
+            // clic sur le bouchon (hors de la carte) : ferme
+            if self.overlay.is_catcher(&ev.surface) {
+                if let PointerEventKind::Press { button, .. } = ev.kind {
+                    if button == BTN_LEFT {
+                        self.exit = true;
+                    }
+                }
                 continue;
             }
-            let (x, y) = (ev.position.0 as i32, ev.position.1 as i32);
-            let w = self.width;
+            if !self.overlay.is_card(&ev.surface) {
+                continue;
+            }
+            // coordonnées locales de la surface -> coordonnées écran du modèle
+            let s = self.overlay.surf();
+            let (x, y) = (ev.position.0 as i32 + s.x, ev.position.1 as i32 + s.y);
+            let w = self.overlay.screen().0;
             match ev.kind {
                 PointerEventKind::Press { button, .. } if button == BTN_LEFT => {
                     let a = self.model.press(w, x, y);
@@ -310,6 +328,8 @@ delegate_pointer!(App);
 delegate_keyboard!(App);
 delegate_layer!(App);
 delegate_registry!(App);
+delegate_noop!(App: WpViewporter);
+delegate_noop!(App: WpViewport);
 
 impl ProvidesRegistryState for App {
     fn registry(&mut self) -> &mut RegistryState {
@@ -337,14 +357,11 @@ fn main() -> std::process::ExitCode {
     let shm = Shm::bind(&globals, &qh).expect("wl_shm");
     let layer_shell = LayerShell::bind(&globals, &qh).expect("zwlr_layer_shell_v1");
 
-    let surface = compositor.create_surface(&qh);
-    let layer = layer_shell.create_layer_surface(&qh, surface, Layer::Overlay, Some("yaor-center"), None);
-    layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
-    layer.set_exclusive_zone(-1);
-    layer.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
-    layer.commit();
+    // wp_viewporter : tampon de 1×1 pixel étiré pour le bouchon (facultatif).
+    let viewporter = globals.bind::<WpViewporter, App, ()>(&qh, 1..=1, ()).ok();
+    let overlay = Overlay::new(&qh, &compositor, &layer_shell, &shm, viewporter.as_ref(), "yaor-center-catcher", 0);
+    eprintln!("{PROG}: [{:.3}] viewporter : {}", uptime(), if viewporter.is_some() { "oui" } else { "non (repli)" });
 
-    let pool = SlotPool::new(1920 * 1080 * 4, &shm).expect("pool");
     let dir = yaor_sys::runtime_dir();
     let (cfg, _) = yaor_config::DesktopConfig::load();
     GLASS.configure(&cfg.theme, &cfg.wallpaper.path, cfg.wallpaper.fit == yaor_config::ImageFit::Cover);
@@ -360,10 +377,9 @@ fn main() -> std::process::ExitCode {
         seat_state: SeatState::new(&globals, &qh),
         output_state: OutputState::new(&globals, &qh),
         shm,
-        layer,
-        pool,
-        width: 0,
-        height: 0,
+        compositor,
+        layer_shell,
+        overlay,
         model,
         theme: Theme::from_config(&cfg.theme),
         dir,

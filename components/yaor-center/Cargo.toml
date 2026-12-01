@@ -33,3 +33,10 @@ path = "../yaor-sys"
 
 [dependencies.yaor-notify]
 path = "../yaor-notify"
+
+[dependencies.yaor-overlay]
+path = "../yaor-overlay"
+
+[dependencies.wayland-protocols]
+version = "0.32"
+features = ["client"]

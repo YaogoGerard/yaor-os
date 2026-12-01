@@ -1,7 +1,7 @@
 // yaor-launcher — lanceur de recherche du bureau YAOR (v0.7, Super+Espace).
 //
-// Calque layer-shell Overlay plein écran, clavier EXCLUSIF (la frappe va au
-// lanceur), carte de verre centrée en haut. Modèle, recherche, calculatrice et
+// Bouchon plein écran à tampon de 1×1 pixel + carte de verre au plus juste
+// (yaor-overlay), clavier EXCLUSIF sur la carte (la frappe va au lanceur). Modèle, recherche, calculatrice et
 // rendu sont dans `ui`, `search`, `calc`, `apps` (purs, testés) ; ce fichier ne
 // relie que Wayland et lance les commandes.
 //
@@ -31,19 +31,22 @@ use smithay_client_toolkit::{
     },
     shell::{
         wlr_layer::{
-            Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface,
+            LayerShell, LayerShellHandler, LayerSurface,
             LayerSurfaceConfigure,
         },
         WaylandSurface,
     },
-    shm::{slot::SlotPool, Shm, ShmHandler},
+    shm::{Shm, ShmHandler},
 };
 use wayland_client::{
+    delegate_noop,
     globals::registry_queue_init,
-    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
+    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_surface},
     Connection, QueueHandle,
 };
-use yaor_ui::{CpuPainter, Theme};
+use wayland_protocols::wp::viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter};
+use yaor_overlay::{surface_for, Overlay};
+use yaor_ui::{CpuPainter, Rect, Theme, Translated};
 
 use ui::{Launcher, Outcome};
 
@@ -83,10 +86,9 @@ struct App {
     seat_state: SeatState,
     output_state: OutputState,
     shm: Shm,
-    layer: LayerSurface,
-    pool: SlotPool,
-    width: i32,
-    height: i32,
+    compositor: CompositorState,
+    layer_shell: LayerShell,
+    overlay: Overlay,
     launcher: Launcher,
     theme: Theme,
     pointer: Option<wl_pointer::WlPointer>,
@@ -97,27 +99,22 @@ struct App {
 
 impl App {
     fn draw(&mut self) {
-        let (w, h) = (self.width, self.height);
-        if w <= 0 || h <= 0 {
+        let surf = self.overlay.surf();
+        if surf.w <= 0 || surf.h <= 0 {
             return;
         }
-        let need = (w * h * 4) as usize;
-        if self.pool.len() < need {
-            let _ = self.pool.resize(need);
-        }
-        let (buffer, canvas) = self
-            .pool
-            .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
-            .expect("création du buffer du lanceur");
-        canvas.fill(0);
+        let (sw, sh) = self.overlay.screen();
         let kit = GLASS.kit();
-        {
-            let mut p = CpuPainter::new_premul(canvas, w, h).with_glass(kit.as_deref(), (0, 0));
-            self.launcher.paint(&mut p, &self.theme, w, h);
-        }
-        self.layer.wl_surface().damage_buffer(0, 0, w, h);
-        buffer.attach_to(self.layer.wl_surface()).expect("attach du lanceur");
-        self.layer.commit();
+        let (launcher, theme) = (&self.launcher, &self.theme);
+        self.overlay.draw_card(|canvas, w, h| {
+            let mut cpu = CpuPainter::new_premul(canvas, w, h).with_glass(kit.as_deref(), (surf.x, surf.y));
+            let mut p = Translated::new(&mut cpu, -surf.x, -surf.y);
+            launcher.paint(&mut p, theme, sw, sh);
+        });
+        // la carte grandit/rétrécit avec les résultats : seuls ses pixels captent les clics
+        let (card, _, _) = self.launcher.layout(sw, sh);
+        let local = Rect { x: card.x - surf.x, y: card.y - surf.y, w: card.w, h: card.h };
+        self.overlay.set_input_rects(&self.compositor, &[local]);
     }
 
     fn run(&mut self, o: Outcome) {
@@ -160,27 +157,44 @@ impl LayerShellHandler for App {
         self.exit = true;
     }
 
-    fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &LayerSurface, configure: LayerSurfaceConfigure, _: u32) {
-        if configure.new_size.0 > 0 && configure.new_size.1 > 0 {
-            self.width = configure.new_size.0 as i32;
-            self.height = configure.new_size.1 as i32;
-            GLASS.set_screen(self.width, self.height);
+    fn configure(&mut self, _: &Connection, qh: &QueueHandle<Self>, layer: &LayerSurface, configure: LayerSurfaceConfigure, _: u32) {
+        if self.overlay.is_catcher(layer.wl_surface()) {
+            let size = (configure.new_size.0 as i32, configure.new_size.1 as i32);
+            if size.0 <= 0 || size.1 <= 0 {
+                return;
+            }
+            GLASS.set_screen(size.0, size.1);
+            if self.overlay.on_catcher_configure(size, &self.shm) {
+                let surf = surface_for(self.launcher.card_max(size.0, size.1), size);
+                self.overlay.open_card(qh, &self.compositor, &self.layer_shell, &self.shm, surf, "yaor-launcher");
+                eprintln!("{PROG}: [{:.3}] configuré {}x{} (carte {}x{}, verre : {})", uptime(), size.0, size.1, surf.w, surf.h, if GLASS.kit().is_some() { "actif" } else { "plat" });
+            }
+        } else if self.overlay.is_card(layer.wl_surface()) {
+            self.draw();
         }
-        eprintln!("{PROG}: [{:.3}] configuré {}x{} (verre : {})", uptime(), self.width, self.height, if GLASS.kit().is_some() { "actif" } else { "plat" });
-        self.draw();
     }
 }
 
 impl PointerHandler for App {
     fn pointer_frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[PointerEvent]) {
         for ev in events {
-            if &ev.surface != self.layer.wl_surface() {
+            if self.overlay.is_catcher(&ev.surface) {
+                if let PointerEventKind::Press { button, .. } = ev.kind {
+                    if button == BTN_LEFT {
+                        self.exit = true; // clic dehors : ferme
+                    }
+                }
                 continue;
             }
-            let (x, y) = (ev.position.0 as i32, ev.position.1 as i32);
+            if !self.overlay.is_card(&ev.surface) {
+                continue;
+            }
+            let s = self.overlay.surf();
+            let (x, y) = (ev.position.0 as i32 + s.x, ev.position.1 as i32 + s.y);
+            let (sw, sh) = self.overlay.screen();
             match ev.kind {
                 PointerEventKind::Motion { .. } => {
-                    if let Ok(i) = self.launcher.hit(self.width, self.height, x, y) {
+                    if let Ok(i) = self.launcher.hit(sw, sh, x, y) {
                         if i != self.launcher.selected {
                             self.launcher.selected = i;
                             self.draw();
@@ -188,16 +202,12 @@ impl PointerHandler for App {
                     }
                 }
                 PointerEventKind::Press { button, .. } if button == BTN_LEFT => {
-                    match self.launcher.hit(self.width, self.height, x, y) {
-                        Err(true) => self.exit = true, // clic dehors : ferme
-                        Err(false) => {}
-                        Ok(i) => {
-                            self.launcher.selected = i;
-                            let o = self.launcher.activate();
-                            self.run(o);
-                            if !self.exit {
-                                self.draw();
-                            }
+                    if let Ok(i) = self.launcher.hit(sw, sh, x, y) {
+                        self.launcher.selected = i;
+                        let o = self.launcher.activate();
+                        self.run(o);
+                        if !self.exit {
+                            self.draw();
                         }
                     }
                 }
@@ -280,6 +290,8 @@ delegate_pointer!(App);
 delegate_keyboard!(App);
 delegate_layer!(App);
 delegate_registry!(App);
+delegate_noop!(App: WpViewporter);
+delegate_noop!(App: WpViewport);
 
 impl ProvidesRegistryState for App {
     fn registry(&mut self) -> &mut RegistryState {
@@ -307,14 +319,10 @@ fn main() -> std::process::ExitCode {
     let shm = Shm::bind(&globals, &qh).expect("wl_shm");
     let layer_shell = LayerShell::bind(&globals, &qh).expect("zwlr_layer_shell_v1");
 
-    let surface = compositor.create_surface(&qh);
-    let layer = layer_shell.create_layer_surface(&qh, surface, Layer::Overlay, Some("yaor-launcher"), None);
-    layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
-    layer.set_exclusive_zone(-1);
-    layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
-    layer.commit();
+    let viewporter = globals.bind::<WpViewporter, App, ()>(&qh, 1..=1, ()).ok();
+    let overlay = Overlay::new(&qh, &compositor, &layer_shell, &shm, viewporter.as_ref(), "yaor-launcher-catcher", 0);
+    eprintln!("{PROG}: [{:.3}] viewporter : {}", uptime(), if viewporter.is_some() { "oui" } else { "non (repli)" });
 
-    let pool = SlotPool::new(1920 * 1080 * 4, &shm).expect("pool");
     let (cfg, _) = yaor_config::DesktopConfig::load();
     GLASS.configure(&cfg.theme, &cfg.wallpaper.path, cfg.wallpaper.fit == yaor_config::ImageFit::Cover);
     let entries = apps::all_entries(&apps::default_dirs());
@@ -325,10 +333,9 @@ fn main() -> std::process::ExitCode {
         seat_state: SeatState::new(&globals, &qh),
         output_state: OutputState::new(&globals, &qh),
         shm,
-        layer,
-        pool,
-        width: 0,
-        height: 0,
+        compositor,
+        layer_shell,
+        overlay,
         launcher: Launcher::new(entries),
         theme: Theme::from_config(&cfg.theme),
         pointer: None,

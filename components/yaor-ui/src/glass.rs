@@ -130,7 +130,9 @@ pub struct Backdrop {
     /// Taille plein écran d'origine.
     pub w: i32,
     pub h: i32,
-    scale: usize,
+    /// Pixels plein écran par pixel de la basse résolution (peut être non entier).
+    sx: f32,
+    sy: f32,
     lw: usize,
     lh: usize,
     /// Pixels B,G,R,A basse résolution, floutés, saturés, opaques.
@@ -176,7 +178,26 @@ impl Backdrop {
         let r = ((blur as usize) / scale).max(if blur > 0 { 1 } else { 0 });
         blur_in_place(&mut low, lw, lh, r);
         apply_saturation(&mut low, saturation);
-        Backdrop { w, h, scale, lw, lh, low }
+        Backdrop { w, h, sx: scale as f32, sy: scale as f32, lw, lh, low }
+    }
+
+    /// Fond déjà RÉDUIT (`small`, `sw`×`sh` ≈ écran ÷ `reduction_for(blur)`), flouté
+    /// ici à basse résolution. C'est le chemin des clients : le fond d'écran n'est
+    /// JAMAIS décodé ni redimensionné à pleine taille (économie de mémoire et de
+    /// temps de démarrage). `screen` = taille d'écran réelle.
+    pub fn from_small(mut small: Vec<u8>, sw: i32, sh: i32, screen: (i32, i32), blur: u32, saturation: f32) -> Backdrop {
+        let (sw, sh) = (sw.max(1), sh.max(1));
+        let (w, h) = (screen.0.max(1), screen.1.max(1));
+        small.resize((sw * sh * 4) as usize, 0);
+        for p in small.chunks_exact_mut(4) {
+            p[3] = 0xFF;
+        }
+        let sx = w as f32 / sw as f32;
+        let r = (blur as f32 / sx).round() as usize;
+        let r = if blur > 0 { r.max(1) } else { 0 };
+        blur_in_place(&mut small, sw as usize, sh as usize, r);
+        apply_saturation(&mut small, saturation);
+        Backdrop { w, h, sx, sy: h as f32 / sh as f32, lw: sw as usize, lh: sh as usize, low: small }
     }
 
     /// Fond déjà flouté à pleine résolution (Argb8888 `w`×`h`), par exemple
@@ -188,15 +209,14 @@ impl Backdrop {
         let mut low = px.to_vec();
         low.resize((w * h * 4) as usize, 0);
         apply_saturation(&mut low, saturation);
-        Backdrop { w, h, scale: 1, lw: w as usize, lh: h as usize, low }
+        Backdrop { w, h, sx: 1.0, sy: 1.0, lw: w as usize, lh: h as usize, low }
     }
 
     /// Couleur (B,G,R en flottants 0..255) au pixel plein écran (x, y),
     /// interpolation bilinéaire ; coordonnées bornées au fond.
     pub fn sample(&self, x: i32, y: i32) -> [f32; 3] {
-        let s = self.scale as f32;
-        let fx = ((x.clamp(0, self.w - 1) as f32 + 0.5) / s - 0.5).max(0.0);
-        let fy = ((y.clamp(0, self.h - 1) as f32 + 0.5) / s - 0.5).max(0.0);
+        let fx = ((x.clamp(0, self.w - 1) as f32 + 0.5) / self.sx - 0.5).max(0.0);
+        let fy = ((y.clamp(0, self.h - 1) as f32 + 0.5) / self.sy - 0.5).max(0.0);
         let x0 = (fx.floor() as usize).min(self.lw - 1);
         let y0 = (fy.floor() as usize).min(self.lh - 1);
         let x1 = (x0 + 1).min(self.lw - 1);
@@ -210,6 +230,34 @@ impl Backdrop {
             *o = top * (1.0 - ty) + bot * ty;
         }
         out
+    }
+}
+
+/// Facteur de réduction du fond avant flou : plus le flou est large, plus on
+/// peut travailler petit (le résultat est lisse de toute façon). À 24 px de
+/// flou, ÷8 : un fond 1080p n'occupe que ~130 Ko flouté.
+pub fn reduction_for(blur: u32) -> i32 {
+    match blur {
+        20.. => 8,
+        10..=19 => 4,
+        5..=9 => 2,
+        _ => 1,
+    }
+}
+
+/// Rend à l'allocateur la mémoire libérée (glibc) : sans cela, le pic du
+/// décodage du fond d'écran reste compté dans la mémoire résidente du
+/// processus pour toute sa vie. Sans effet hors glibc.
+pub fn trim_heap() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        extern "C" {
+            fn malloc_trim(pad: usize) -> i32;
+        }
+        // SAFETY : malloc_trim(0) ne touche qu'aux métadonnées de l'allocateur.
+        unsafe {
+            malloc_trim(0);
+        }
     }
 }
 
@@ -425,6 +473,29 @@ impl GlassKit {
         Some(GlassKit { params, backdrop, radius: theme.corner_radius.clamp(2, 24) as i32 })
     }
 
+    /// Variante « fond réduit » : `small` = (pixels, largeur, hauteur) du fond
+    /// d'écran DÉJÀ réduit (voir [`reduction_for`]) ; `None` = fond procédural
+    /// généré directement à la petite taille.
+    pub fn build_reduced(
+        theme: &yaor_config::ThemeConfig,
+        screen: (i32, i32),
+        small: Option<(Vec<u8>, i32, i32)>,
+    ) -> Option<GlassKit> {
+        let params = GlassParams::from_config(theme)?;
+        let (w, h) = (screen.0.max(1), screen.1.max(1));
+        let div = reduction_for(params.blur);
+        let (sw, sh) = ((w / div).max(1), (h / div).max(1));
+        let (px, pw, ph) = match small {
+            Some((p, a, b)) if a > 0 && b > 0 && p.len() >= (a * b * 4) as usize => (p, a, b),
+            _ => {
+                let accent = yaor_config::parse_color(&theme.accent).unwrap_or(0xFFE8862E);
+                (procedural_backdrop(sw, sh, accent), sw, sh)
+            }
+        };
+        let backdrop = Backdrop::from_small(px, pw, ph, (w, h), params.blur, params.saturation);
+        Some(GlassKit { params, backdrop, radius: theme.corner_radius.clamp(2, 24) as i32 })
+    }
+
     /// Peint une surface de verre (voir [`paint`]).
     pub fn paint(
         &self,
@@ -482,11 +553,17 @@ impl GlassState {
         g.kit = match &g.theme {
             Some(t) if t.is_glass() => {
                 let (sw, sh) = if g.screen.0 > 0 { g.screen } else { (1920, 1080) };
-                let wall = (self.loader)(&g.wall_path, g.cover, sw as u32, sh as u32);
-                GlassKit::build(t, (sw, sh), wall).map(std::sync::Arc::new)
+                // Le fond est décodé et redimensionné DIRECTEMENT à la taille
+                // réduite : jamais de tampon plein écran (7-8 Mo à 1080p).
+                let blur = GlassParams::from_config(t).map(|p| p.blur).unwrap_or(0);
+                let div = reduction_for(blur);
+                let (rw, rh) = ((sw / div).max(1), (sh / div).max(1));
+                let small = (self.loader)(&g.wall_path, g.cover, rw as u32, rh as u32).map(|p| (p, rw, rh));
+                GlassKit::build_reduced(t, (sw, sh), small).map(std::sync::Arc::new)
             }
             _ => None,
         };
+        trim_heap();
     }
 
     /// (Re)configure depuis `desktop.toml` ; reconstruit le kit.
@@ -696,6 +773,48 @@ mod tests {
         assert!(!ST.set_screen(0, 10), "taille invalide ignorée");
         ST.configure(&presets::preset("flat").unwrap(), "", true);
         assert!(ST.kit().is_none(), "retour au plat");
+    }
+
+    #[test]
+    fn chemin_reduit_demande_un_fond_petit_et_reste_fidele() {
+        use std::sync::atomic::{AtomicI32, Ordering};
+        static DEMANDE: AtomicI32 = AtomicI32::new(0);
+        fn loader(_: &str, _: bool, w: u32, h: u32) -> Option<Vec<u8>> {
+            DEMANDE.store((w * 10000 + h) as i32, Ordering::Relaxed);
+            // dégradé lisse + une tache de largeur PROPORTIONNELLE : ce que verrait le flou
+            let mut px = vec![0u8; (w * h * 4) as usize];
+            for y in 0..h {
+                for x in 0..w {
+                    let i = ((y * w + x) * 4) as usize;
+                    px[i] = (x * 255 / w) as u8;
+                    px[i + 1] = (y * 255 / h) as u8;
+                    px[i + 2] = if (x as i32 - w as i32 / 2).abs() * 20 < w as i32 { 200 } else { 60 };
+                    px[i + 3] = 255;
+                }
+            }
+            Some(px)
+        }
+        static ST: GlassState = GlassState::new(loader);
+        ST.configure(&presets::preset("glass-braise").unwrap(), "x", true);
+        assert!(ST.set_screen(1920, 1080));
+        // blur 24 -> réduction ÷8 : le chargeur reçoit 240x135, JAMAIS 1920x1080
+        assert_eq!(DEMANDE.load(Ordering::Relaxed), 240 * 10000 + 135);
+        let k = ST.kit().unwrap();
+        // fidélité : même fond mis à pleine taille puis flouté par l'ancien chemin
+        let (w, h) = (1920u32, 1080u32);
+        let full = loader("", true, w, h).unwrap();
+        let ancien = Backdrop::new(&full, w as i32, h as i32, 24, 1.4);
+        for (x, y) in [(100, 100), (960, 540), (1800, 900), (300, 1000)] {
+            let (a, b) = (k.backdrop.sample(x, y), ancien.sample(x, y));
+            for c in 0..3 {
+                assert!((a[c] - b[c]).abs() < 6.0, "({x},{y}) canal {c} : {} vs {}", a[c], b[c]);
+            }
+        }
+    }
+
+    #[test]
+    fn reduction_selon_le_flou() {
+        assert_eq!((reduction_for(0), reduction_for(5), reduction_for(12), reduction_for(24), reduction_for(48)), (1, 2, 4, 8, 8));
     }
 
     #[test]

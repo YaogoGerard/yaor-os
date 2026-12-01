@@ -30,7 +30,7 @@ pub use raster::{
     blend, blit, fill_circle, fill_pill, fill_rect, fill_rrect, fill_rrect_premul, fill_ring,
     pill_cov, put, rrect_cov,
 };
-pub use paint::{fit_text, wrap_text, Cmd, CpuPainter, Painter, Recorder};
+pub use paint::{fit_text, wrap_text, Cmd, CpuPainter, Painter, Recorder, Translated};
 pub use icons::{app_style, draw_icon, draw_tile, Icon};
-pub use glass::{Backdrop, GlassKit, GlassParams, GlassState, Rect, WallLoader};
+pub use glass::{reduction_for, trim_heap, Backdrop, GlassKit, GlassParams, GlassState, Rect, WallLoader};
 pub use theme::{dim, Theme};

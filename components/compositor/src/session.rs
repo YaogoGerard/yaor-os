@@ -40,8 +40,8 @@ use smithay::{
         renderer::{
             damage::Error as OutputDamageTrackerError,
             element::{memory::MemoryRenderBuffer, RenderElementStates},
-            gles::GlesRenderer,
-            multigpu::{gbm::GbmGlesBackend, GpuManager},
+            gles::{self, GlesRenderer},
+            multigpu::{gbm::GbmGlesBackend, GpuManager, ApiDevice},
             ImportDma, ImportEgl, ImportMemWl,
         },
         session::{
@@ -550,6 +550,29 @@ pub fn run_udev() {
         let global = dmabuf_state
             .create_global_with_default_feedback::<Yaor>(&state.display_handle, &default_feedback);
         state.backend_data.as_mut().unwrap().dmabuf_state = Some((dmabuf_state, global));
+
+        // Chaîne renderer GL (v0.8, ADR-026) : rendre visible le chemin
+        // GPU réel (VirGL en QA, llvmpipe sans accélération) avant de
+        // déplacer le flou en shaders — prérequis de vérification.
+        if let Ok(mut devs) = state.backend_data.as_mut().unwrap().gpus.devices_mut() {
+            if let Some(dev) = devs.next() {
+                let _ = dev.renderer_mut().with_context(|gl| unsafe {
+                    let s = |what: u32| {
+                        let p = gl.GetString(what) as *const std::os::raw::c_char;
+                        if p.is_null() {
+                            "inconnu".to_string()
+                        } else {
+                            std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned()
+                        }
+                    };
+                    info!(
+                        "renderer GL : {} / {}",
+                        s(gles::ffi::VERSION),
+                        s(gles::ffi::RENDERER)
+                    );
+                });
+            }
+        }
     }
 
     // Feedbacks dmabuf par surface (anvil), après les surfaces initiales.

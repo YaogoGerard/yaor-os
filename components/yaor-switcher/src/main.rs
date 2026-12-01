@@ -6,7 +6,8 @@
 //   yaor-switcher --overview   grille de toutes les fenêtres ; flèches,
 //                              Entrée ou clic activent, Échap ferme.
 //
-// Calque layer-shell Overlay plein écran, clavier EXCLUSIF. La liste des
+// Bouchon plein écran à tampon de 1×1 pixel (voile compris en vue
+// d'ensemble) + carte au plus juste (yaor-overlay), clavier EXCLUSIF. La liste des
 // fenêtres et leur activation passent par wlr-foreign-toplevel, exactement
 // comme le dock et la taskbar. Pas de miniatures réelles (aucun protocole de
 // capture) : tuile d'application + titre. Une seule instance à la fois (un
@@ -30,23 +31,26 @@ use smithay_client_toolkit::{
     },
     shell::{
         wlr_layer::{
-            Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface,
+            LayerShell, LayerShellHandler, LayerSurface,
             LayerSurfaceConfigure,
         },
         WaylandSurface,
     },
-    shm::{slot::SlotPool, Shm, ShmHandler},
+    shm::{Shm, ShmHandler},
 };
 use wayland_client::{
+    delegate_noop,
     globals::registry_queue_init,
-    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
+    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_surface},
     Connection, Dispatch, QueueHandle,
 };
+use wayland_protocols::wp::viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter};
+use yaor_overlay::{surface_for, Overlay};
 use wayland_protocols_wlr::foreign_toplevel::v1::client::{
     zwlr_foreign_toplevel_handle_v1::{Event as ToplevelEvent, ZwlrForeignToplevelHandleV1},
     zwlr_foreign_toplevel_manager_v1::{Event as ManagerEvent, ZwlrForeignToplevelManagerV1},
 };
-use yaor_ui::{CpuPainter, Theme};
+use yaor_ui::{CpuPainter, Rect, Theme, Translated};
 
 use ui::{Item, Mode, Outcome, Switcher};
 
@@ -76,10 +80,9 @@ struct App {
     seat_state: SeatState,
     output_state: OutputState,
     shm: Shm,
-    layer: Option<LayerSurface>,
-    pool: SlotPool,
-    width: i32,
-    height: i32,
+    compositor: CompositorState,
+    layer_shell: LayerShell,
+    overlay: Option<Overlay>,
     entries: Vec<Entry>,
     switcher: Switcher,
     mode: Mode,
@@ -100,28 +103,19 @@ impl App {
     }
 
     fn draw(&mut self) {
-        let Some(layer) = self.layer.clone() else { return };
-        let (w, h) = (self.width, self.height);
-        if w <= 0 || h <= 0 {
+        let Some(ov) = self.overlay.as_mut() else { return };
+        let surf = ov.surf();
+        if surf.w <= 0 || surf.h <= 0 {
             return;
         }
-        let need = (w * h * 4) as usize;
-        if self.pool.len() < need {
-            let _ = self.pool.resize(need);
-        }
-        let (buffer, canvas) = self
-            .pool
-            .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
-            .expect("création du buffer du sélecteur");
-        canvas.fill(0);
+        let (sw, sh) = ov.screen();
         let kit = GLASS.kit();
-        {
-            let mut p = CpuPainter::new_premul(canvas, w, h).with_glass(kit.as_deref(), (0, 0));
-            self.switcher.paint(&mut p, &self.theme, w, h);
-        }
-        layer.wl_surface().damage_buffer(0, 0, w, h);
-        buffer.attach_to(layer.wl_surface()).expect("attach du sélecteur");
-        layer.commit();
+        let (switcher, theme) = (&self.switcher, &self.theme);
+        ov.draw_card(|canvas, w, h| {
+            let mut cpu = CpuPainter::new_premul(canvas, w, h).with_glass(kit.as_deref(), (surf.x, surf.y));
+            let mut p = Translated::new(&mut cpu, -surf.x, -surf.y);
+            switcher.paint(&mut p, theme, sw, sh);
+        });
     }
 
     fn run(&mut self, conn: &Connection, o: Outcome) {
@@ -172,28 +166,49 @@ impl LayerShellHandler for App {
         self.exit = true;
     }
 
-    fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &LayerSurface, configure: LayerSurfaceConfigure, _: u32) {
-        if configure.new_size.0 > 0 && configure.new_size.1 > 0 {
-            self.width = configure.new_size.0 as i32;
-            self.height = configure.new_size.1 as i32;
-            GLASS.set_screen(self.width, self.height);
+    fn configure(&mut self, _: &Connection, qh: &QueueHandle<Self>, layer: &LayerSurface, configure: LayerSurfaceConfigure, _: u32) {
+        let Some(ov) = self.overlay.as_mut() else { return };
+        if ov.is_catcher(layer.wl_surface()) {
+            let size = (configure.new_size.0 as i32, configure.new_size.1 as i32);
+            if size.0 <= 0 || size.1 <= 0 {
+                return;
+            }
+            GLASS.set_screen(size.0, size.1);
+            if ov.on_catcher_configure(size, &self.shm) {
+                let (panel, _) = self.switcher.layout(size.0, size.1);
+                let surf = surface_for(panel, size);
+                ov.open_card(qh, &self.compositor, &self.layer_shell, &self.shm, surf, "yaor-switcher");
+                let local = Rect { x: panel.x - surf.x, y: panel.y - surf.y, w: panel.w, h: panel.h };
+                ov.set_input_rects(&self.compositor, &[local]);
+                eprintln!("{PROG}: [{:.3}] configuré {}x{} (carte {}x{}, {} fenêtres, verre : {})", uptime(), size.0, size.1, surf.w, surf.h, self.entries.len(), if GLASS.kit().is_some() { "actif" } else { "plat" });
+            }
+        } else if ov.is_card(layer.wl_surface()) {
+            self.draw();
         }
-        eprintln!("{PROG}: [{:.3}] configuré {}x{} ({} fenêtres, verre : {})", uptime(), self.width, self.height, self.entries.len(), if GLASS.kit().is_some() { "actif" } else { "plat" });
-        self.draw();
     }
 }
 
 impl PointerHandler for App {
     fn pointer_frame(&mut self, conn: &Connection, _: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[PointerEvent]) {
-        let Some(layer) = self.layer.clone() else { return };
         for ev in events {
-            if &ev.surface != layer.wl_surface() {
+            let Some(ov) = self.overlay.as_ref() else { return };
+            if ov.is_catcher(&ev.surface) {
+                if let PointerEventKind::Press { button, .. } = ev.kind {
+                    if button == BTN_LEFT {
+                        self.exit = true;
+                    }
+                }
                 continue;
             }
-            let (x, y) = (ev.position.0 as i32, ev.position.1 as i32);
+            if !ov.is_card(&ev.surface) {
+                continue;
+            }
+            let s = ov.surf();
+            let (sw, sh) = ov.screen();
+            let (x, y) = (ev.position.0 as i32 + s.x, ev.position.1 as i32 + s.y);
             match ev.kind {
                 PointerEventKind::Motion { .. } => {
-                    if let Ok(i) = self.switcher.hit(self.width, self.height, x, y) {
+                    if let Ok(i) = self.switcher.hit(sw, sh, x, y) {
                         if i != self.switcher.selected {
                             self.switcher.selected = i;
                             self.draw();
@@ -201,10 +216,8 @@ impl PointerHandler for App {
                     }
                 }
                 PointerEventKind::Press { button, .. } if button == BTN_LEFT => {
-                    match self.switcher.hit(self.width, self.height, x, y) {
-                        Err(true) => self.exit = true,
-                        Err(false) => {}
-                        Ok(i) => self.run(conn, Outcome::Activate(i)),
+                    if let Ok(i) = self.switcher.hit(sw, sh, x, y) {
+                        self.run(conn, Outcome::Activate(i));
                     }
                 }
                 _ => {}
@@ -218,7 +231,7 @@ impl KeyboardHandler for App {
     fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32) {}
 
     fn press_key(&mut self, conn: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, event: KeyEvent) {
-        let cols = Switcher::grid_cols(self.width);
+        let cols = Switcher::grid_cols(self.overlay.as_ref().map(|o| o.screen().0).unwrap_or(1920));
         let overview = self.mode == Mode::Overview;
         match event.keysym {
             Keysym::Escape => {
@@ -371,6 +384,8 @@ delegate_pointer!(App);
 delegate_keyboard!(App);
 delegate_layer!(App);
 delegate_registry!(App);
+delegate_noop!(App: WpViewporter);
+delegate_noop!(App: WpViewport);
 
 impl ProvidesRegistryState for App {
     fn registry(&mut self) -> &mut RegistryState {
@@ -410,7 +425,6 @@ fn main() -> std::process::ExitCode {
     let compositor = CompositorState::bind(&globals, &qh).expect("wl_compositor");
     let shm = Shm::bind(&globals, &qh).expect("wl_shm");
     let layer_shell = LayerShell::bind(&globals, &qh).expect("zwlr_layer_shell_v1");
-    let pool = SlotPool::new(1920 * 1080 * 4, &shm).expect("pool");
     let (cfg, _) = yaor_config::DesktopConfig::load();
     GLASS.configure(&cfg.theme, &cfg.wallpaper.path, cfg.wallpaper.fit == yaor_config::ImageFit::Cover);
 
@@ -419,10 +433,9 @@ fn main() -> std::process::ExitCode {
         seat_state: SeatState::new(&globals, &qh),
         output_state: OutputState::new(&globals, &qh),
         shm,
-        layer: None,
-        pool,
-        width: 0,
-        height: 0,
+        compositor,
+        layer_shell,
+        overlay: None,
         entries: Vec::new(),
         switcher: Switcher::new(mode, Vec::new()),
         mode,
@@ -457,13 +470,12 @@ fn main() -> std::process::ExitCode {
         app.switcher.prev();
     }
 
-    let surface = compositor.create_surface(&qh);
-    let layer = layer_shell.create_layer_surface(&qh, surface, Layer::Overlay, Some("yaor-switcher"), None);
-    layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
-    layer.set_exclusive_zone(-1);
-    layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
-    layer.commit();
-    app.layer = Some(layer);
+    // Le bouchon naît ICI (la liste des fenêtres est connue) ; le voile de la
+    // vue d'ensemble est sa teinte (1 pixel étiré, pas un tampon plein écran).
+    let viewporter = globals.bind::<WpViewporter, App, ()>(&qh, 1..=1, ()).ok();
+    let veil = app.switcher.veil();
+    app.overlay = Some(Overlay::new(&qh, &app.compositor, &app.layer_shell, &app.shm, viewporter.as_ref(), "yaor-switcher-catcher", veil));
+    eprintln!("{PROG}: [{:.3}] viewporter : {}", uptime(), if viewporter.is_some() { "oui" } else { "non (repli)" });
 
     let _ = conn.flush();
     while !app.exit {

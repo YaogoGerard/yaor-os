@@ -102,6 +102,10 @@ pub struct Yaor {
     /// layer-shell — v0.6 Caméléon, UI Engine de l'HLD).
     pub layer_shell_state: WlrLayerShellState,
     pub shm_state: ShmState,
+    /// wp_viewporter : les outils superposés v0.7 étirent un tampon de 1×1
+    /// pixel plein écran (bouchon) au lieu d'allouer 8 Mo.
+    #[allow(dead_code)] // gardé pour la durée de vie du global
+    pub viewporter_state: smithay::wayland::viewporter::ViewporterState,
     /// Global wl_output manager (conservé vivant pendant la session).
     #[allow(dead_code)]
     pub output_manager_state: OutputManagerState,
@@ -177,6 +181,7 @@ impl Yaor {
         let xdg_shell_state = XdgShellState::new::<Yaor>(&dh);
         let layer_shell_state = WlrLayerShellState::new::<Yaor>(&dh);
         let shm_state = ShmState::new::<Yaor>(&dh, vec![]);
+        let viewporter_state = smithay::wayland::viewporter::ViewporterState::new::<Yaor>(&dh);
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Yaor>(&dh);
         let mut seat_state = SeatState::new();
         let data_device_state = DataDeviceState::new::<Yaor>(&dh);
@@ -210,6 +215,7 @@ impl Yaor {
             xdg_shell_state,
             layer_shell_state,
             shm_state,
+            viewporter_state,
             output_manager_state,
             seat_state,
             data_device_state,

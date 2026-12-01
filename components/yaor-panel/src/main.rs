@@ -305,7 +305,11 @@ fn init_logo(cfg: &yaor_config::DesktopConfig) {
     if !cfg.logo.path.is_empty() {
         if let Some(img) = yaor_assets::load_image(std::path::Path::new(&cfg.logo.path)) {
             let px = yaor_assets::resize(&img, 24, 24).to_argb8888();
-            let _ = LOGO_SRC.set(img.clone());
+            // Maître de 128 px (et non les 1254×1254 décodés = ~6 Mo gardés
+            // pour toute la vie du processus) : tous les emblèmes (20-44 px)
+            // en dérivent.
+            let master = if img.w > 128 { yaor_assets::resize(&img, 128, 128) } else { img.clone() };
+            let _ = LOGO_SRC.set(master);
             eprintln!(
                 "{PROG}: [{:.3}] emblème : {} {}x{} -> 24x24",
                 uptime(),

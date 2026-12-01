@@ -127,6 +127,7 @@ impl smithay::wayland::compositor::CompositorHandler for Yaor {
     }
 }
 smithay::delegate_compositor!(Yaor);
+smithay::delegate_viewporter!(Yaor);
 delegate_shm!(Yaor);
 
 // Panneaux layer-shell (v0.6 Caméléon — UI Engine, gabarit anvil).

@@ -1,7 +1,7 @@
 // yaor-notifyd — démon de notifications du bureau YAOR (v0.7).
 //
 // Écoute `$XDG_RUNTIME_DIR/yaor/notify.sock`, affiche des cartes de verre en
-// haut à droite (surface layer-shell Overlay, créée à la première carte et
+// haut à droite (surface layer-shell Top, créée à la première carte et
 // détruite quand la pile est vide), écrit l'historique lu par le centre de
 // contrôle. La logique (protocole, délais, file, « ne pas déranger »,
 // rendu) est dans la bibliothèque `yaor_notify`, testée ; ce fichier relie
@@ -108,7 +108,9 @@ impl Daemon {
                 let l = self.layer_shell.create_layer_surface(
                     qh,
                     surface,
-                    Layer::Overlay,
+                    // Top (pas Overlay) : le centre de contrôle, le lanceur et
+                    // le sélecteur, en Overlay, passent AU-DESSUS des cartes.
+                    Layer::Top,
                     Some("yaor-notifyd"),
                     None,
                 );
