@@ -11,7 +11,7 @@
 | ALSA | Présent ; `amixer` n'est pas installé |
 | `pw-cat` | Utilisé en QA pour vérifier la sortie audio |
 | Centre de contrôle | Affiche le volume si un mixer est disponible ; sinon le contrôle est masqué |
-| Sons système YAOR | Aucun |
+| Sons système YAOR | 5 WAV livrés (non intégrés) |
 
 ## 2. Principe d'intégration
 
@@ -43,7 +43,9 @@ catalogue, joue un fichier sur l'événement demandé et respecte la coupure uti
 3. Une erreur de lecture est journalisée, pas répétée en boucle.
 4. Aucun son n'est joué sans action ou événement identifiable.
 
-## 5. Vérification future
+## 5. Vérification
 
-Cas à ajouter dans `testing/test-cases.md` : lecture d'un son, coupure, absence de
-périphérique, non-régression visuelle. Aucun cas n'est exécutable aujourd'hui.
+Les fichiers sont vérifiés hors session (format, durée, crête, absence de clip). Cas à
+ajouter dans `testing/test-cases.md` lors de l'intégration : lecture d'un son, coupure,
+absence de périphérique, non-régression visuelle. Aucun cas de lecture n'est exécutable
+aujourd'hui, faute de moteur.

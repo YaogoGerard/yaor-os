@@ -1,0 +1,82 @@
+{
+  "schema": "yaor-sound-catalog/1",
+  "version": "0.1",
+  "date": "2026-12-01",
+  "author": "YAOR OS",
+  "license": "Créé pour YAOR OS — voir production/licenses.md",
+  "default_enabled": null,
+  "delivery_format": {
+    "container": "WAV",
+    "codec": "pcm_s24le",
+    "sample_rate_hz": 48000,
+    "bit_depth": 24,
+    "channels": 1
+  },
+  "sounds": [
+    {
+      "id": "SND-001",
+      "event": "startup",
+      "file": "demarrage-session-01.wav",
+      "duration_ms": 950,
+      "trigger": "fin du démarrage de la session graphique",
+      "role": "confirmer que le bureau est prêt",
+      "frequencies_hz": [110, 220, 329.63],
+      "envelope": "attaque douce 20 ms, décroissance exponentielle",
+      "peak_dbfs": -3.1,
+      "visual_equivalent": "barre et dock affichés",
+      "license": "projet"
+    },
+    {
+      "id": "SND-002",
+      "event": "notification-normal",
+      "file": "notification-normale-01.wav",
+      "duration_ms": 380,
+      "trigger": "notification d'urgence normale",
+      "role": "attirer l'attention sans interrompre",
+      "frequencies_hz": [523.25],
+      "envelope": "attaque 6 ms, décroissance exponentielle",
+      "peak_dbfs": -3.1,
+      "visual_equivalent": "carte de notification",
+      "license": "projet"
+    },
+    {
+      "id": "SND-003",
+      "event": "notification-critical",
+      "file": "notification-critique-01.wav",
+      "duration_ms": 550,
+      "trigger": "notification d'urgence critique",
+      "role": "signaler une action requise",
+      "frequencies_hz": [130.81, 523.25, 659.25],
+      "envelope": "deux notes descendantes, attaque 6 ms",
+      "peak_dbfs": -3.1,
+      "visual_equivalent": "carte de notification critique",
+      "license": "projet"
+    },
+    {
+      "id": "SND-004",
+      "event": "action-error",
+      "file": "erreur-action-01.wav",
+      "duration_ms": 300,
+      "trigger": "échec d'une action demandée",
+      "role": "signaler l'échec sans agresser",
+      "frequencies_hz": [82, 98],
+      "envelope": "glissando descendant 98 → 82 Hz, attaque 5 ms",
+      "peak_dbfs": -3.1,
+      "visual_equivalent": "message d'erreur du composant",
+      "license": "projet"
+    },
+    {
+      "id": "SND-005",
+      "event": "power-connected",
+      "file": "alimentation-branchement-01.wav",
+      "duration_ms": 260,
+      "trigger": "branchement du chargeur",
+      "role": "confirmer le branchement",
+      "frequencies_hz": [440, 659.25],
+      "envelope": "deux notes montantes, attaque 5 ms",
+      "peak_dbfs": -3.1,
+      "visual_equivalent": "icône de batterie en charge",
+      "license": "projet"
+    }
+  ]
+}

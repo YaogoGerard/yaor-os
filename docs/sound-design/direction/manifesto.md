@@ -5,13 +5,14 @@
 
 ## 1. État
 
-Le son n'est **pas une fonction livrée** en v0.7. La pile audio existe (PipeWire,
-wireplumber, ALSA) et le centre de contrôle affiche le volume lorsqu'un mixer est
-disponible ; aucun son système, aucune vibration et aucun retour sonore d'interface ne
-sont produits par YAOR à ce jour.
+Cinq sons système sont **livrés comme assets** (01/12/2026) : démarrage, notification
+normale, notification critique, erreur d'action, branchement secteur. Ils sont dans
+`maquettes/sound-design/audio/` et décrits dans `catalog/system-sounds.md`.
 
-Ce module est donc un **cadre**, pas une spécification de sons existants. Aucun fichier
-audio n'est livré.
+Ils ne sont **pas encore intégrés** : aucun moteur de sons système ne les joue. La pile
+audio existe (PipeWire, wireplumber, ALSA) et le centre de contrôle affiche le volume
+lorsqu'un mixer est disponible. Aucune vibration ni retour sonore d'interface n'est
+produit par YAOR à ce jour.
 
 ## 2. Principes
 
@@ -31,13 +32,13 @@ audio n'est livré.
 
 | Question | Statut | Responsable | Échéance |
 |---|---|---|---|
-| YAOR doit-il émettre un son au démarrage ? | `À DÉFINIR` | Porteur du projet | Avant v1.0 |
-| Quels événements ont un son (notification, erreur, branchement) ? | `À DÉFINIR` | Porteur du projet | Avant v0.9 |
-| Son activé ou désactivé par défaut ? | `À DÉFINIR` | Porteur du projet | Avant v0.9 |
+| YAOR doit-il émettre un son au démarrage ? | **Oui**, discret (SND-001) | Porteur du projet | Décidé le 01/12/2026 |
+| Quels événements ont un son ? | **Cinq** : démarrage, notification normale/critique, erreur, secteur | Porteur du projet | Décidé le 01/12/2026 |
+| Son activé ou désactivé par défaut ? | `À DÉFINIR` — dépend du moteur d'intégration | Porteur du projet | Avant v0.9 |
 | Volume système indépendant du volume média ? | `À DÉFINIR` | Mainteneur | Avant v0.9 |
 
-Aucune de ces décisions n'est prise par défaut dans le code : le silence actuel est un
-état de fait, pas une doctrine validée.
+Le silence reste l'état par défaut tant qu'aucun moteur ne joue les fichiers : la
+livraison des assets ne crée pas de son inattendu.
 
 ## 4. Ce que le module ne couvre pas
 

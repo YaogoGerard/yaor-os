@@ -1,39 +1,51 @@
 # Catalogue des sons système : YAOR OS
 
-> **Version** 0.1 · **Statut** Brouillon · **Date** 30/11/2026
+> **Version** 0.2 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
-## 1. État du catalogue
+## 1. Set livré (v0.7, post-livraison)
 
-**Aucun son n'est livré en v0.7.** Le tableau ci-dessous liste les événements candidats ;
-tous sont `À DÉFINIR` et aucun fichier n'existe.
+Cinq sons créés pour YAOR par synthèse additive (aucun échantillon tiers). Les fichiers
+sont dans `maquettes/sound-design/audio/`, hors `docs/`. Ils ne sont **pas encore
+intégrés** : aucun moteur de sons système n'est livré.
 
-| ID | Événement | Son | Durée | Fichier | Statut |
+| ID | Événement | Fichier | Durée | Crête | Équivalent visuel |
 |---|---|---|---|---|---|
-| SND-001 | Démarrage de session | — | — | — | `À DÉFINIR` |
-| SND-002 | Notification normale | — | — | — | `À DÉFINIR` |
-| SND-003 | Notification critique | — | — | — | `À DÉFINIR` |
-| SND-004 | Erreur d'action | — | — | — | `À DÉFINIR` |
-| SND-005 | Branchement / débranchement d'alimentation | — | — | — | `À DÉFINIR` |
-| SND-006 | Volume à zéro | — | — | — | `À DÉFINIR` |
+| SND-001 | Démarrage de session | `demarrage-session-01.wav` | 950 ms | −3,1 dBFS | barre et dock affichés |
+| SND-002 | Notification normale | `notification-normale-01.wav` | 380 ms | −3,1 dBFS | carte de notification |
+| SND-003 | Notification critique | `notification-critique-01.wav` | 550 ms | −3,1 dBFS | carte critique |
+| SND-004 | Erreur d'action | `erreur-action-01.wav` | 300 ms | −3,1 dBFS | message d'erreur |
+| SND-005 | Branchement secteur | `alimentation-branchement-01.wav` | 260 ms | −3,1 dBFS | icône batterie en charge |
 
-## 2. Règles d'un son système
+Les données machine sont dans `catalog/sound-catalog.json` (mêmes champs).
 
-- Durée courte (cible indicative : moins d'une seconde ; valeur exacte `À DÉFINIR`).
-- Attaque douce, pas de pointe agressive ; pas de boucle.
-- Timbre cohérent avec l'identité « Braise » : chaud, feutré, jamais strident.
-- Un son critique ne se répète pas indéfiniment.
-- Un son est doublé d'un signal visuel (REQ-NF-004, accessibilité).
+## 2. Caractéristiques communes
 
-## 3. Formats et livraison
+- WAV PCM 24 bits, 48 kHz, mono.
+- Attaque 5 à 20 ms, décroissance exponentielle, aucun clip.
+- Timbre chaud et feutré (fondamentale + harmoniques 2 à 4 amorties), jamais strident.
+- Fréquences entre 82 Hz et 659 Hz ; aucun son aigu isolé.
+- Crête à −3,1 dBFS : marge sous la cible de crête vraie (−1 dBTP).
+- La sonie intégrée (LUFS) n'est fiable que pour les sons ≥ 500 ms ; elle n'est donc pas
+  retenue comme critère pour les sons courts.
 
-- Format de livraison : `À DÉFINIR` (WAV non compressé pour le mastering, format runtime
-  à décider).
-- Emplacement des fichiers livrés : `maquettes/sound-design/audio/` (hors `docs/`).
-- Nommage : `snd-<id>-<evenement>.<ext>`.
+## 3. Ce qui n'est pas livré
 
-## 4. Vérification
+- Aucun son de volume à zéro, de débranchement, de fermeture de session ni de
+  verrouillage.
+- Aucun son d'application : le son applicatif reste la responsabilité des applications.
+- Aucune vibration : aucun matériel cible identifié.
 
-Aucun test audio n'est défini à ce jour. Les futurs cas devront vérifier : présence du
-fichier, lecture via la pile audio, coupure utilisateur, absence de son si la sortie est
-indisponible, et non-régression visuelle.
+## 4. Règles
+
+- Un son est doublé d'un signal visuel ; aucun son ne porte seul une information.
+- Pas de boucle, pas de répétition automatique.
+- La coupure utilisateur reste `À DÉFINIR` : elle dépend du moteur d'intégration
+  (`production/native-integration.md`).
+- Tout nouveau son ajoute une fiche ici et une entrée dans le JSON.
+
+## 5. Vérification
+
+Contrôles effectués sur les fichiers livrés : format (`ffprobe`), durée, crête
+(`ffmpeg ebur128`), absence de clip. Aucun test de lecture en session n'est possible
+tant que le moteur n'existe pas.
