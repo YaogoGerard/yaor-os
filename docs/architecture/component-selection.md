@@ -76,6 +76,29 @@ capacités/visibilités de workspace suivent le profil effectif.
 | Sélecteur / Alt+Tab | Aucun remplaçant retenu | Waybar taskbar peut activer des fenêtres via foreign-toplevel | Aucun client testé ne remplace la politique YAOR (Alt+Tab au relâchement, overview, espaces) | Garder le client actuel jusqu'à preuve d'équivalence |
 | Réglages YAOR | Aucun remplaçant direct établi | `yaor-ctl` donne déjà une voie CLI à la configuration YAOR | Réglages profile/theme et validation TOML sont spécifiques ; ne pas choisir un panneau générique qui écrit un second format | Garder le chemin de configuration unique ; réévaluer après PoC |
 
+## Shortlist et premier pilote (à valider)
+
+La recherche du 01/12/2026 ne justifie encore aucun remplacement : YAOR couvre déjà barre,
+dock, notifications, lanceur, sélecteur et réglages, et la cohérence avec les maquettes et
+la signature de profil reste un critère fort. La shortlist ci-dessous classe les candidats
+par risque d'intégration, pas par popularité.
+
+| Rang | Candidat | Pourquoi | Risque principal |
+|---|---|---|---|
+| 1 | **Ashell** (barre) | Rust, backend Wayland générique documenté sur `ext-workspace-v1` + foreign-toplevel, donc directement testable depuis le pilote v0.8 ; client isolé, retrait trivial | GPL-3.0 ; ne couvre que la barre ; pile GTK4/WGPU à chiffrer ; thème Braise à réécrire |
+| 2 | **Wayle** (shell) | MIT, Rust, barre + notifications + OSD + contrôles dans un seul processus | Duplique des fonctions YAOR déjà livrées ; modules orientés Hyprland/Niri/Mango ; dépendances NM/UPower/BlueZ hors choix YAOR |
+| 3 | **Fuzzel** (lanceur) | Wayland natif, MIT, très léger, remplacement direct du lanceur | Perd calculatrice, recherche d'apps YAOR et intégration au profil ; dépendances C |
+| — | SwayNotificationCenter / mako | Solutions matures de notifications | Doublon avec `yaor-notifyd` : la règle « un besoin, un fournisseur » impose de retirer l'un des deux |
+| — | Vicinae | Palette riche | Qt6 + Node/TypeScript : coût de build hors-ligne et empreinte élevés pour un besoin déjà couvert |
+| — | Walker + Elephant | Fonctions proches | Elephant est explicitement en pause amont |
+| — | nwg-drawer | Grille d'applications | GTK3 + Go, intégration Sway/Hyprland non démontrée |
+
+**Pilote proposé** : intégrer **Ashell** comme barre de test, à côté de `yaor-panel`, sans
+rien retirer. Il valide en conditions réelles le contrat `ext-workspace-v1`, mesure le coût
+réel de la pile GTK4 et permet de comparer honnêtement le rendu avec les maquettes. La
+décision d'adoption ou d'abandon se prend après mesures PSS/RSS, captures et validation du
+porteur du projet. Aucun composant YAOR n'est retiré avant cette validation.
+
 ## Portes de sélection desktop
 
 1. Vérifier la maintenance récente, licence, format de release et politique de sécurité du
