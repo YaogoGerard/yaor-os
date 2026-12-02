@@ -19,11 +19,18 @@
 
 use smithay::{
     input::{pointer::PointerHandle, Seat},
-    reexports::wayland_server::{protocol::wl_surface::WlSurface, Resource},
+    output::Output,
+    reexports::wayland_server::{
+        protocol::{wl_output::WlOutput, wl_surface::WlSurface},
+        Resource,
+    },
     utils::{Logical, Point},
     wayland::{
         idle_inhibit::IdleInhibitHandler,
         idle_notify::{IdleNotifierHandler, IdleNotifierState},
+        session_lock::{
+            LockSurface, SessionLockHandler, SessionLockManagerState, SessionLocker,
+        },
         keyboard_shortcuts_inhibit::{
             KeyboardShortcutsInhibitHandler, KeyboardShortcutsInhibitState,
             KeyboardShortcutsInhibitor,
@@ -104,6 +111,53 @@ impl IdleNotifierHandler for Yaor {
 }
 
 smithay::delegate_idle_notify!(Yaor);
+
+impl SessionLockHandler for Yaor {
+    fn lock_state(&mut self) -> &mut SessionLockManagerState {
+        &mut self.session_lock_state
+    }
+
+    /// Verrouillage demandé : on cache tout de suite le contenu (le rendu
+    /// suivant est noir, sans espace ni shell), puis on confirme au client
+    /// qu'il peut créer ses surfaces de verrou.
+    fn lock(&mut self, confirmation: SessionLocker) {
+        self.locked = true;
+        self.lock_surfaces.clear();
+        confirmation.lock();
+        self.redraw_all();
+    }
+
+    fn unlock(&mut self) {
+        self.locked = false;
+        self.lock_surfaces.clear();
+        self.redraw_all();
+    }
+
+    /// Une sortie reçoit sa surface de verrou : taille de la sortie en
+    /// configure, puis rendu plein écran au-dessus d'un fond noir.
+    fn new_surface(&mut self, surface: LockSurface, output: WlOutput) {
+        if !self.locked {
+            return;
+        }
+        let Some(output) = Output::from_resource(&output) else {
+            return;
+        };
+        if let Some(mode) = output.current_mode() {
+            // Taille logique = pixels physiques / échelle de la sortie.
+            let s = output.current_scale().fractional_scale().max(1.0);
+            let size = smithay::utils::Size::<u32, smithay::utils::Logical>::from((
+                (mode.size.w as f64 / s).round().max(1.0) as u32,
+                (mode.size.h as f64 / s).round().max(1.0) as u32,
+            ));
+            surface.with_pending_state(|state| state.size = Some(size));
+            surface.send_configure();
+        }
+        self.lock_surfaces.push((output, surface));
+        self.redraw_all();
+    }
+}
+
+smithay::delegate_session_lock!(Yaor);
 
 impl KeyboardShortcutsInhibitHandler for Yaor {
     fn keyboard_shortcuts_inhibit_state(&mut self) -> &mut KeyboardShortcutsInhibitState {

@@ -1390,6 +1390,13 @@ impl Yaor {
 
             let pointer_image = backend_data.pointer_image.clone();
 
+            let locked = self.locked;
+            let lock_surface = self
+                .lock_surfaces
+                .iter()
+                .find(|(output_ref, surface)| output_ref == &output && surface.alive())
+                .map(|(_, surface)| surface);
+
             let result = render_surface_inner(
                 surface,
                 &mut renderer,
@@ -1399,6 +1406,8 @@ impl Yaor {
                 &mut self.cursor_status,
                 &mut backend_data.pointer_element,
                 &pointer_image,
+                locked,
+                lock_surface,
             );
             trace!(elapsed = ?start.elapsed(), "rendu de surface");
 
@@ -1478,6 +1487,32 @@ impl Yaor {
     }
 }
 
+/// Repeint toutes les sorties, hors dispatch Wayland : utilisé par le
+/// verrouillage de session, qui doit effacer le contenu avant de rendre
+/// les surfaces de verrou.
+pub fn redraw_all(state: &Yaor) {
+    let Some(backend) = state.backend_data.as_ref() else {
+        return;
+    };
+    let now = backend.clock.now();
+    let targets: Vec<(DrmNode, crtc::Handle)> = backend
+        .backends
+        .iter()
+        .flat_map(|(node, device)| {
+            device
+                .surfaces
+                .keys()
+                .copied()
+                .map(move |crtc| (*node, crtc))
+        })
+        .collect();
+    state.handle.insert_idle(move |state| {
+        for (node, crtc) in targets {
+            state.render(node, Some(crtc), now);
+        }
+    });
+}
+
 /// Une frame de sortie : éléments curseur + fenêtres, puis rendu DRM
 /// (adapté de anvil fn render_surface en free function).
 #[allow(clippy::too_many_arguments)]
@@ -1490,13 +1525,17 @@ fn render_surface_inner(
     cursor_status: &mut CursorImageStatus,
     pointer_element: &mut PointerElement,
     pointer_image: &MemoryRenderBuffer,
+    locked: bool,
+    lock_surface: Option<&smithay::wayland::session_lock::LockSurface>,
 ) -> Result<(bool, RenderElementStates), SwapBuffersError> {
     let output_geometry = space.output_geometry(output).unwrap();
     let scale = Scale::from(output.current_scale().fractional_scale());
 
     let mut custom_elements: Vec<CustomRenderElements<_>> = Vec::new();
 
-    if output_geometry.to_f64().contains(pointer_location) {
+    // Sous verrou, le curseur n'est pas dessiné : seul le client de
+    // verrouillage décide de ce qui est visible.
+    if !locked && output_geometry.to_f64().contains(pointer_location) {
         let cursor_hotspot = if let CursorImageStatus::Surface(ref surface) = *cursor_status {
             compositor::with_states(surface, |states| {
                 states
@@ -1541,7 +1580,8 @@ fn render_surface_inner(
         );
     }
 
-    let (elements, clear_color) = output_elements(output, space, custom_elements, renderer);
+    let (elements, clear_color) =
+        output_elements(output, space, custom_elements, locked, lock_surface, renderer);
 
     let frame_mode = FrameFlags::DEFAULT;
     let (rendered, states) = surface

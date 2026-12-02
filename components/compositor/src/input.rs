@@ -33,6 +33,34 @@ pub fn process_input_event<I: InputBackend>(
     let seat = data.seat.clone();
     data.idle_notifier.notify_activity(&seat);
 
+    // Session verrouillée : seul le client de verrou reçoit les entrées.
+    // Le pointeur est gelé — aucune fenêtre cachée derrière le verrou ne
+    // doit recevoir un clic.
+    if data.locked {
+        if let InputEvent::Keyboard { event, .. } = event {
+            let serial = SERIAL_COUNTER.next_serial();
+            let time = event.time_msec();
+            let key_state = event.state();
+            if let Some(surface) = data.lock_keyboard_target() {
+                let keyboard = data.seat.get_keyboard().unwrap();
+                keyboard.set_focus(
+                    data,
+                    Some(crate::focus::FocusTarget::Wl(surface)),
+                    serial,
+                );
+                keyboard.input::<(), _>(
+                    data,
+                    event.key_code(),
+                    key_state,
+                    serial,
+                    time,
+                    |_, _, _| FilterResult::Forward,
+                );
+            }
+        }
+        return;
+    }
+
     match event {
         InputEvent::Keyboard { event, .. } => {
             let serial = SERIAL_COUNTER.next_serial();

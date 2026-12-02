@@ -464,6 +464,8 @@ pub fn output_elements<R>(
     output: &Output,
     space: &Space<crate::element::WindowElement>,
     custom_elements: Vec<CustomRenderElements<R>>,
+    locked: bool,
+    lock_surface: Option<&smithay::wayland::session_lock::LockSurface>,
     renderer: &mut R,
 ) -> (
     Vec<OutputRenderElements<R, crate::element::WindowRenderElement<R>>>,
@@ -472,6 +474,30 @@ pub fn output_elements<R>(
     R: Renderer + ImportAll + ImportMem,
     R::TextureId: Texture + Clone + Send + 'static,
 {
+    // Session verrouillée : ni fenêtres, ni panneaux, ni fond d'écran —
+    // uniquement les surfaces de verrouillage sur un écran noir. Le
+    // client de verrou ne peut donc rien laisser transparaître.
+    if locked {
+        let mut out: Vec<OutputRenderElements<R, crate::element::WindowRenderElement<R>>> =
+            Vec::new();
+        if let Some(surface) = lock_surface.filter(|s| s.alive()) {
+            let scale = Scale::from(output.current_scale().fractional_scale());
+            out.extend(
+                render_elements_from_surface_tree::<R, crate::element::WindowRenderElement<R>>(
+                    renderer,
+                    surface.wl_surface(),
+                    (0, 0),
+                    scale,
+                    1.0,
+                    Kind::Unspecified,
+                )
+                .into_iter()
+                .map(|e| OutputRenderElements::Window(Wrap::from(e))),
+            );
+        }
+        return (out, [0.0, 0.0, 0.0, 1.0]);
+    }
+
     let mut out: Vec<OutputRenderElements<R, crate::element::WindowRenderElement<R>>> =
         custom_elements
             .into_iter()

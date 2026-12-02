@@ -49,6 +49,7 @@ use smithay::{
         xdg_activation::XdgActivationState,
         keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState,
         idle_notify::IdleNotifierState,
+        session_lock::{LockSurface, SessionLockManagerState},
     },
     xwayland::{X11Wm, XWayland, XWaylandEvent},
 };
@@ -137,6 +138,13 @@ pub struct Yaor {
     /// ext-idle-notify-v1 : les clients (écran de veille, verrouillage
     /// automatique) savent depuis quand l'utilisateur n'a pas agi.
     pub idle_notifier: IdleNotifierState<Yaor>,
+    /// ext-session-lock-v1 : verrouillage de session (client de verrou).
+    pub session_lock_state: SessionLockManagerState,
+    /// Vrai entre `lock` et `unlock` : l'espace et le shell ne sont plus
+    /// rendus, seules les surfaces de verrouillage le sont.
+    pub locked: bool,
+    /// Surfaces de verrouillage par sortie, dans l'ordre d'arrivée.
+    pub lock_surfaces: Vec<(Output, LockSurface)>,
 
     pub seat: Seat<Self>,
 
@@ -213,6 +221,10 @@ impl Yaor {
         let _ = smithay::wayland::xdg_system_bell::XdgSystemBellState::new::<Yaor>(&dh);
         // ext-idle-notify-v1 : état requis (globals + minuteries par seat).
         let idle_notifier = IdleNotifierState::new(&dh, handle.clone());
+        // ext-session-lock-v1 : global + filtre (tous les clients honnêtes
+        // peuvent demander le verrou ; le client de verrou est lancé par
+        // l'utilisateur).
+        let session_lock_state = SessionLockManagerState::new::<Yaor, _>(&dh, |_| true);
         let popups = PopupManager::default();
 
         let seat_name = backend_data.session.seat().clone();
@@ -252,6 +264,9 @@ impl Yaor {
             keyboard_shortcuts_inhibit_state,
             idle_inhibitors: Vec::new(),
             idle_notifier,
+            session_lock_state,
+            locked: false,
+            lock_surfaces: Vec::new(),
             seat,
             backend_data: Some(backend_data),
             xwm: None,
@@ -473,6 +488,25 @@ pub fn take_presentation_feedback(
     });
 
     output_presentation_feedback
+}
+
+impl Yaor {
+    /// Surface de verrouillage vivante, s'il y en a une : c'est la seule
+    /// cible clavier et pointeur tant que la session est verrouillée.
+    pub fn lock_keyboard_target(&self) -> Option<WlSurface> {
+        self.lock_surfaces
+            .iter()
+            .find(|(_, surface)| surface.alive())
+            .map(|(_, surface)| surface.wl_surface().clone())
+    }
+
+    /// Repeint toutes les sorties après un changement d'état global
+    /// (verrouillage/déverrouillage) : le rendu est différé hors du
+    /// dispatch Wayland pour ne pas le réentrer. Implémenté dans
+    /// `session.rs`, qui possède les backends DRM.
+    pub fn redraw_all(&mut self) {
+        crate::session::redraw_all(self);
+    }
 }
 
 /// Post-rendu : échelle fractionnelle + frame callbacks + feedback
