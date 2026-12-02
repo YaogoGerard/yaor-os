@@ -52,17 +52,23 @@ use smithay_client_toolkit::{
 use wayland_client::{
     globals::registry_queue_init,
     protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
-    Connection, Dispatch, QueueHandle,
+    Connection, Dispatch, QueueHandle, WEnum,
 };
 use wayland_protocols_wlr::foreign_toplevel::v1::client::{
     zwlr_foreign_toplevel_handle_v1::{Event as ToplevelEvent, ZwlrForeignToplevelHandleV1},
     zwlr_foreign_toplevel_manager_v1::{Event as ManagerEvent, ZwlrForeignToplevelManagerV1},
 };
-// Protocole privé yaor_workspace_v1 (étape 3) : indicateurs 1-5 de la
-// barre — l'espace actif vient du compositor (event `current`), le clic
-// sur un chiffre bascule (request `switch`).
-use yaor_protocol::workspace::client::yaor_workspace_v1::{
-    Event as WorkspaceEvent, YaorWorkspaceV1,
+// Protocole public ext-workspace-v1 (ADR-032) : indicateurs d'espaces de
+// la barre. Le panel ne dépend plus du canal privé yaor_workspace_v1 —
+// n'importe quel compositeur exposant le standard pourrait le servir, et
+// n'importe quelle barre peut remplacer ce panel en parlant le même
+// protocole.
+use wayland_protocols::ext::workspace::v1::client::{
+    ext_workspace_group_handle_v1::{Event as WorkspaceGroupEvent, ExtWorkspaceGroupHandleV1},
+    ext_workspace_handle_v1::{
+        Event as WorkspaceEvent, State as WorkspaceState, ExtWorkspaceHandleV1,
+    },
+    ext_workspace_manager_v1::{Event as WorkspaceManagerEvent, ExtWorkspaceManagerV1},
 };
 // Primitives de rendu partagées avec yaor-dock (étape 2) : canvas Argb8888,
 // formes anti-aliasées et thème « ambre sur noir ». Le texte vient du
@@ -537,11 +543,13 @@ struct Panel {
     /// Global zwlr_foreign_toplevel_manager_v1 (liste des fenêtres +
     /// activation/restauration — jalon 1b.c).
     foreign_manager: Option<ZwlrForeignToplevelManagerV1>,
-    /// Global yaor_workspace_v1 (étape 3) : bascule au clic des
-    /// indicateurs — absent (compositor ancien) : indicateurs visuels
-    /// seulement.
-    workspace: Option<YaorWorkspaceV1>,
-    /// Espace de travail actif (base 0, publié par le compositor).
+    /// Global ext_workspace_manager_v1 (ADR-032) : bascule au clic des
+    /// indicateurs — absent (compositor sans le standard) : indicateurs
+    /// visuels seulement.
+    workspace_manager: Option<ExtWorkspaceManagerV1>,
+    /// Espaces publiés par le compositor (ordre d'affichage).
+    workspaces: Vec<WorkspaceSlot>,
+    /// Espace de travail actif (base 0, état `active` du standard).
     workspace_current: usize,
     /// Indicateurs d'espaces affichés ? (profil tiling seul — étape 3).
     workspace_visible: bool,
@@ -843,6 +851,18 @@ struct TaskbarEntry {
     app_id: String,
     activated: bool,
     minimized: bool,
+}
+
+/// Espace de travail publié par `ext_workspace_manager_v1`.
+///
+/// Le protocole ne garantit pas l'ordre des événements `workspace` ; on
+/// retient donc l'indice fourni par le compositor dans `coordinates`
+/// (entier natif de 4 octets), avec l'ordre d'arrivée en repli.
+struct WorkspaceSlot {
+    handle: ExtWorkspaceHandleV1,
+    index: usize,
+    active: bool,
+    activatable: bool,
 }
 
 impl Panel {
@@ -1908,8 +1928,16 @@ impl PointerHandler for Panel {
                             uptime(),
                             idx + 1
                         );
-                        if let Some(ws) = self.workspace.as_ref() {
-                            ws.switch(idx as u32);
+                        // Activation par le standard : `activate` sur le
+                        // handle, puis `commit` pour que le compositeur
+                        // applique la série atomiquement.
+                        if let Some(manager) = self.workspace_manager.as_ref() {
+                            if let Some(slot) =
+                                self.workspaces.iter().find(|s| s.index == idx && s.activatable)
+                            {
+                                slot.handle.activate();
+                                manager.commit();
+                            }
                         }
                     }
                 }
@@ -2060,31 +2088,118 @@ impl Dispatch<ZwlrForeignToplevelManagerV1, ()> for Panel {
     }
 }
 
-impl Dispatch<YaorWorkspaceV1, ()> for Panel {
+impl Dispatch<ExtWorkspaceManagerV1, ()> for Panel {
     fn event(
         state: &mut Self,
-        _proxy: &YaorWorkspaceV1,
+        _proxy: &ExtWorkspaceManagerV1,
+        event: WorkspaceManagerEvent,
+        _: &(),
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
+        match event {
+            // Nouvel espace : les événements du handle (coordinates,
+            // state, capabilities) suivent immédiatement ; l'indice est
+            // l'ordre d'arrivée jusqu'à ce que `coordinates` le confirme.
+            WorkspaceManagerEvent::Workspace { workspace } => {
+                let index = state.workspaces.len();
+                state.workspaces.push(WorkspaceSlot {
+                    handle: workspace,
+                    index,
+                    active: false,
+                    activatable: false,
+                });
+            }
+            // `done` : la série est complète et cohérente — on en déduit
+            // l'espace actif puis on redessine si l'indicateur a changé.
+            WorkspaceManagerEvent::Done => {
+                let active = state.workspaces.iter().find(|s| s.active).map(|s| s.index);
+                if let Some(idx) = active {
+                    if state.workspace_current != idx {
+                        state.workspace_current = idx;
+                        if state.workspace_visible {
+                            eprintln!(
+                                "{PROG}: [{:.3}] espaces : actif {} (indicateur)",
+                                uptime(),
+                                idx + 1
+                            );
+                            state.draw_bar(qh);
+                        }
+                    }
+                }
+            }
+            WorkspaceManagerEvent::Finished => {
+                state.workspaces.clear();
+                state.workspace_manager = None;
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<ExtWorkspaceGroupHandleV1, ()> for Panel {
+    fn event(
+        _state: &mut Self,
+        _proxy: &ExtWorkspaceGroupHandleV1,
+        _event: WorkspaceGroupEvent,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        // YAOR n'expose pas la création d'espaces : rien à suivre ici.
+    }
+}
+
+impl Dispatch<ExtWorkspaceHandleV1, ()> for Panel {
+    fn event(
+        state: &mut Self,
+        proxy: &ExtWorkspaceHandleV1,
         event: WorkspaceEvent,
         _: &(),
         _: &Connection,
         qh: &QueueHandle<Self>,
     ) {
-        // `current` : publié au bind puis à chaque bascule — l'indicateur
-        // suit (jeton journal + redessin de la barre). Autres événements
-        // (aucun en v1) : ignorés.
-        if let WorkspaceEvent::Current { index } = event {
-            let idx = index as usize;
-            if state.workspace_current != idx {
-                state.workspace_current = idx;
+        let Some(slot) = state.workspaces.iter_mut().find(|s| s.handle == *proxy) else {
+            return;
+        };
+        match event {
+            // `coordinates` porte l'indice YAOR en entier natif 4 octets.
+            WorkspaceEvent::Coordinates { coordinates } => {
+                if coordinates.len() == 4 {
+                    let idx = u32::from_ne_bytes([
+                        coordinates[0],
+                        coordinates[1],
+                        coordinates[2],
+                        coordinates[3],
+                    ]) as usize;
+                    if idx < WS_COUNT as usize {
+                        slot.index = idx;
+                    }
+                }
+            }
+            WorkspaceEvent::State { state: flags } => {
+                slot.active = matches!(
+                    flags,
+                    WEnum::Value(flags) if flags.contains(WorkspaceState::Active)
+                );
+            }
+            WorkspaceEvent::Capabilities { capabilities } => {
+                slot.activatable = matches!(
+                    capabilities,
+                    WEnum::Value(caps)
+                        if caps.contains(
+                            wayland_protocols::ext::workspace::v1::client::
+                                ext_workspace_handle_v1::WorkspaceCapabilities::Activate
+                        )
+                );
+            }
+            WorkspaceEvent::Removed => {
+                state.workspaces.retain(|s| s.handle != *proxy);
                 if state.workspace_visible {
-                    eprintln!(
-                        "{PROG}: [{:.3}] espaces : actif {} (indicateur)",
-                        uptime(),
-                        idx + 1
-                    );
                     state.draw_bar(qh);
                 }
             }
+            _ => {}
         }
     }
 }
@@ -2297,7 +2412,8 @@ fn main() -> std::process::ExitCode {
         taskbar_visible: taskbar_shown,
         empty_region,
         foreign_manager: None,
-        workspace: None,
+        workspace_manager: None,
+        workspaces: Vec::new(),
         workspace_current: 0,
         workspace_visible: workspace_shown,
         entries: Vec::new(),
@@ -2322,12 +2438,12 @@ fn main() -> std::process::ExitCode {
         Err(e) => eprintln!("{PROG}: foreign-toplevel indisponible : {e:?}"),
     }
 
-    // Espaces de travail (étape 3) : le compositor publie l'espace
-    // actif au bind puis à chaque bascule. Absent (compositor ancien) :
-    // indicateurs visuels seulement, non bloquant.
-    match panel.registry_state.bind_one::<YaorWorkspaceV1, Panel, ()>(&qh, 1..=1, ()) {
-        Ok(ws) => panel.workspace = Some(ws),
-        Err(e) => eprintln!("{PROG}: yaor-workspace indisponible : {e:?}"),
+    // Espaces de travail (ADR-032) : le compositor publie le standard
+    // ext-workspace-v1 (groupes + handles). Absent (compositor sans le
+    // protocole) : indicateurs visuels seulement, non bloquant.
+    match panel.registry_state.bind_one::<ExtWorkspaceManagerV1, Panel, ()>(&qh, 1..=1, ()) {
+        Ok(manager) => panel.workspace_manager = Some(manager),
+        Err(e) => eprintln!("{PROG}: ext-workspace indisponible : {e:?}"),
     }
 
     // SIGHUP (étape 3) : le client recharge `desktop.toml` comme le

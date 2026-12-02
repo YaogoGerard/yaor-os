@@ -47,8 +47,8 @@ n'importe quelle implémentation, y compris en Rust.
 |---|---|---|
 | Barre, dock, panneaux, superpositions | `zwlr_layer_shell_v1` | Exposé |
 | Liste des fenêtres, activation, minimisation | `zwlr_foreign_toplevel_management_v1` | Exposé |
-| Espaces de travail (lecture + activation) | `ext-workspace-v1` | Exposé |
-| Espaces — canal historique | `yaor_workspace_v1` (privé) | **Alias de compat** ; le panel doit migrer |
+| Espaces de travail (lecture + activation) | `ext-workspace-v1` | Exposé — **panel migré** (2026-12-02) |
+| Espaces — canal historique | `yaor_workspace_v1` (privé) | **Alias de compat** : plus consommé que par `yaor-ctl` |
 | Focus motivé (lanceur, notification, lien) | `xdg-activation-v1` | Exposé |
 | Verrouillage de session | `ext-session-lock-v1` | Exposé (ADR-031) |
 | Inactivité / veille | `ext-idle-notify-v1` | Exposé (ADR-031) |
@@ -65,10 +65,11 @@ n'importe quelle implémentation, y compris en Rust.
 
 ## Ordre de migration
 
-1. **`yaor-panel` → `ext-workspace-v1`** : le panel est le dernier composant
-   YAOR à dépendre du protocole privé pour une capacité standard (indicateurs
-   et clic). Après migration, n'importe quelle barre `ext-workspace` peut le
-   remplacer, et `yaor_workspace_v1` ne sert plus qu'aux anciens binaires.
+1. ~~**`yaor-panel` → `ext-workspace-v1`**~~ **Fait** : le panel lit les
+   handles du standard, déduit l'actif de l'état `active` et active par
+   `activate` + `commit`. Il ne dépend plus d'aucun canal privé pour une
+   capacité standard ; n'importe quelle barre `ext-workspace` peut le
+   remplacer, et `yaor_workspace_v1` ne sert plus qu'à `yaor-ctl`.
 2. **Capture d'écran** : `ext-image-copy-capture-v1` débloque grim, les
    portails, l'enregistrement et la visio — c'est le plus gros manque
    fonctionnel du bureau.

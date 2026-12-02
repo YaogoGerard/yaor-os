@@ -1866,11 +1866,11 @@ version = "0.2.0"
 dependencies = [
  "smithay-client-toolkit",
  "wayland-client",
+ "wayland-protocols",
  "wayland-protocols-wlr",
  "yaor-assets",
  "yaor-config",
  "yaor-notify",
- "yaor-protocol",
  "yaor-sys",
  "yaor-ui",
 ]
