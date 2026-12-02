@@ -46,6 +46,7 @@ use smithay::{
         socket::ListeningSocketSource,
         xwayland_shell::XWaylandShellState,
         selection::primary_selection::PrimarySelectionState,
+        selection::ext_data_control::DataControlState,
         xdg_activation::XdgActivationState,
         keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState,
         idle_notify::IdleNotifierState,
@@ -120,6 +121,9 @@ pub struct Yaor {
     pub xwayland_shell_state: XWaylandShellState,
     /// Sélection primaire (bouton du milieu — x11 copie dans les deux).
     pub primary_selection_state: PrimarySelectionState,
+    /// ext-data-control-v1 : gestionnaires de presse-papiers (historique,
+    /// synchronisation) sans lire les touches ni voler le focus.
+    pub data_control_state: DataControlState,
     /// Protocole wlr-foreign-toplevel-management : la taskbar (panel)
     /// liste les fenêtres et leur envoie activate/minimize/close
     /// (jalon v0.6 étape 1b.c).
@@ -209,6 +213,14 @@ impl Yaor {
         let data_device_state = DataDeviceState::new::<Yaor>(&dh);
         let xwayland_shell_state = XWaylandShellState::new::<Yaor>(&dh);
         let primary_selection_state = PrimarySelectionState::new::<Yaor>(&dh);
+        // ext-data-control-v1 : lecture/écriture du presse-papiers par un
+        // gestionnaire (historique type cliphist) ; le protocole public
+        // remplace wlr-data-control côté clients récents.
+        let data_control_state = DataControlState::new::<Yaor, _>(
+            &dh,
+            Some(&primary_selection_state),
+            |_| true,
+        );
         let foreign_toplevel = crate::toplevels::ForeignToplevelState::new(&dh);
         let workspace_state = crate::workspaces::WorkspaceState::new(&dh);
         let ext_workspace_state = crate::ext_workspaces::new(&dh);
@@ -257,6 +269,7 @@ impl Yaor {
             data_device_state,
             xwayland_shell_state,
             primary_selection_state,
+            data_control_state,
             foreign_toplevel,
             workspace_state,
             ext_workspace_state,

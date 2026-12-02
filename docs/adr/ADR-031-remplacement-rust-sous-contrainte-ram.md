@@ -88,6 +88,7 @@ que s'il apporte une fonction qui manque.** La règle appliquée ici est donc :
 |---|---|---|
 | `ext-idle-notify-v1` exposé | **Fait** | `IdleNotifierState` dans `state.rs`, `delegate_idle_notify!`, `notify_activity` sur chaque entrée, inhibition synchronisée avec `idle-inhibit-v1` ; `cargo check -p yaor-compositor` |
 | `ext-session-lock-v1` | **Fait côté compositor** | `SessionLockManagerState` + rendu plein écran des surfaces de verrou sur fond noir, entrées routées vers le verrou ; aucun client de verrou n'est encore livré (swaylock/gtklock à évaluer) |
+| `ext-data-control-v1` | **Fait** | `DataControlState` + `delegate_ext_data_control!` : gestionnaires de presse-papiers (ADR-032) |
 | `ext-image-copy-capture-v1` / screencopy | **À faire** | Aucun module Smithay ; requis par les portails (capture, partage d'écran) |
 | `text-input-v3` / `input-method-v2` | **À faire** | Smithay fournit `text_input` et `input_method` ; conditionne l'IME de foot |
 | `xdg-desktop-portal` + backend | **À faire** | Absent de l'image ; bloque Flatpak et sélecteurs de fichiers |

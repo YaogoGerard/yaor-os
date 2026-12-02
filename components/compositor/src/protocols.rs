@@ -31,6 +31,7 @@ use smithay::{
         session_lock::{
             LockSurface, SessionLockHandler, SessionLockManagerState, SessionLocker,
         },
+        selection::ext_data_control::{DataControlHandler, DataControlState},
         keyboard_shortcuts_inhibit::{
             KeyboardShortcutsInhibitHandler, KeyboardShortcutsInhibitState,
             KeyboardShortcutsInhibitor,
@@ -158,6 +159,14 @@ impl SessionLockHandler for Yaor {
 }
 
 smithay::delegate_session_lock!(Yaor);
+
+impl DataControlHandler for Yaor {
+    fn data_control_state(&self) -> &DataControlState {
+        &self.data_control_state
+    }
+}
+
+smithay::delegate_ext_data_control!(Yaor);
 
 impl KeyboardShortcutsInhibitHandler for Yaor {
     fn keyboard_shortcuts_inhibit_state(&mut self) -> &mut KeyboardShortcutsInhibitState {

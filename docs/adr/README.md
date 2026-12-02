@@ -55,6 +55,7 @@ Ce dossier consigne les **décisions structurantes** du projet : pourquoi un cho
 | [ADR-029](ADR-029-surfaces-superposees-et-memoire.md) | Surfaces superposées légères et mémoire | Proposé (v0.7) |
 | [ADR-030](ADR-030-bureau-complet-par-reutilisation.md) | Bureau complet par réutilisation, compositor YAOR conservé | Accepté |
 | [ADR-031](ADR-031-remplacement-rust-sous-contrainte-ram.md) | Remplacement maximal des clients, en Rust, sous contrainte de RAM | Accepté |
+| [ADR-032](ADR-032-contrat-protocoles-publics.md) | Le compositor comme contrat : protocoles publics d'abord | Accepté |
 
 ## Principe de décision
 
