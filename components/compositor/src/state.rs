@@ -48,6 +48,7 @@ use smithay::{
         selection::primary_selection::PrimarySelectionState,
         xdg_activation::XdgActivationState,
         keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState,
+        idle_notify::IdleNotifierState,
     },
     xwayland::{X11Wm, XWayland, XWaylandEvent},
 };
@@ -133,6 +134,9 @@ pub struct Yaor {
     pub keyboard_shortcuts_inhibit_state: KeyboardShortcutsInhibitState,
     /// Surfaces qui retiennent l'inhibition de veille (idle-inhibit-v1).
     pub idle_inhibitors: Vec<WlSurface>,
+    /// ext-idle-notify-v1 : les clients (écran de veille, verrouillage
+    /// automatique) savent depuis quand l'utilisateur n'a pas agi.
+    pub idle_notifier: IdleNotifierState<Yaor>,
 
     pub seat: Seat<Self>,
 
@@ -207,6 +211,8 @@ impl Yaor {
         let _ = smithay::wayland::pointer_constraints::PointerConstraintsState::new::<Yaor>(&dh);
         let _ = smithay::wayland::relative_pointer::RelativePointerManagerState::new::<Yaor>(&dh);
         let _ = smithay::wayland::xdg_system_bell::XdgSystemBellState::new::<Yaor>(&dh);
+        // ext-idle-notify-v1 : état requis (globals + minuteries par seat).
+        let idle_notifier = IdleNotifierState::new(&dh, handle.clone());
         let popups = PopupManager::default();
 
         let seat_name = backend_data.session.seat().clone();
@@ -245,6 +251,7 @@ impl Yaor {
             xdg_activation_state,
             keyboard_shortcuts_inhibit_state,
             idle_inhibitors: Vec::new(),
+            idle_notifier,
             seat,
             backend_data: Some(backend_data),
             xwm: None,

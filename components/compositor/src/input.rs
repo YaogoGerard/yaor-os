@@ -27,6 +27,12 @@ pub fn process_input_event<I: InputBackend>(
     data: &mut Yaor,
     event: InputEvent<I>,
 ) {
+    // Toute entrée réarme le décompte d'inactivité (ext-idle-notify-v1) :
+    // un client d'écran de veille ou de verrouillage automatique reçoit
+    // « actif » puis « inactif » au bout de son propre délai.
+    let seat = data.seat.clone();
+    data.idle_notifier.notify_activity(&seat);
+
     match event {
         InputEvent::Keyboard { event, .. } => {
             let serial = SERIAL_COUNTER.next_serial();

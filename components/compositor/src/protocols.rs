@@ -23,6 +23,7 @@ use smithay::{
     utils::{Logical, Point},
     wayland::{
         idle_inhibit::IdleInhibitHandler,
+        idle_notify::{IdleNotifierHandler, IdleNotifierState},
         keyboard_shortcuts_inhibit::{
             KeyboardShortcutsInhibitHandler, KeyboardShortcutsInhibitState,
             KeyboardShortcutsInhibitor,
@@ -80,15 +81,29 @@ impl IdleInhibitHandler for Yaor {
         if !self.idle_inhibitors.iter().any(|known| known.id() == surface.id()) {
             self.idle_inhibitors.push(surface);
         }
+        // Une vidéo/VM au premier plan gèle le décompte d'inactivité :
+        // le client d'écran de veille ne doit pas s'activer pendant.
+        self.idle_notifier
+            .set_is_inhibited(!self.idle_inhibitors.is_empty());
     }
 
     fn uninhibit(&mut self, surface: WlSurface) {
         self.idle_inhibitors
             .retain(|known| known.id() != surface.id());
+        self.idle_notifier
+            .set_is_inhibited(!self.idle_inhibitors.is_empty());
     }
 }
 
 smithay::delegate_idle_inhibit!(Yaor);
+
+impl IdleNotifierHandler for Yaor {
+    fn idle_notifier_state(&mut self) -> &mut IdleNotifierState<Self> {
+        &mut self.idle_notifier
+    }
+}
+
+smithay::delegate_idle_notify!(Yaor);
 
 impl KeyboardShortcutsInhibitHandler for Yaor {
     fn keyboard_shortcuts_inhibit_state(&mut self) -> &mut KeyboardShortcutsInhibitState {
