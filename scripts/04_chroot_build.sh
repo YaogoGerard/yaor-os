@@ -73,7 +73,7 @@ ALL_PHASES=(
     glibc
     gcc
     perl
-    ninja meson pkgconf
+    ninja meson pkgconf cmake
     libcap libxcrypt
     # Mode installé (ADR-015) : openssl puis curl sont bâtis AVANT systemd, qui
     # les exige pour ses fonctions « sysupdate » et « repart ». systemd-importd
@@ -153,7 +153,7 @@ ALL_PHASES=(
     # Pile GTK4 (ADR-030) : requise par les clients de bureau open source
     # (barres, notifications, lanceurs) et les applications tierces. Après
     # wayland/libxkbcommon/pixman ; le backend X11 de GTK reste coupé.
-    freetype libpng fontconfig harfbuzz fribidi cairo pango gdk_pixbuf \
+    freetype libpng libjpeg libtiff fontconfig harfbuzz fribidi cairo pango gdk_pixbuf \
     graphene libepoxy gtk gtk4-layer-shell \
     fonts mako-notify fuzzel foot
     # Chaîne X pour XWayland (v0.4 étape 4) : le serveur autonome exige
@@ -579,6 +579,20 @@ phase_meson() {
 exec python3 /usr/lib/meson/meson.py "$@"
 EOF
     chmod 755 "$LFS/usr/bin/meson"
+}
+
+# cmake : exigé par libjpeg-turbo (et par plusieurs projets à venir). Le
+# chroot n'en avait pas : on l'amorce depuis sa source avec son script
+# « bootstrap » (make + g++, pas de binaire précompilé — ADR-016).
+phase_cmake() {
+    require_archive cmake
+    local d; d="$(ci_work cmake)"
+    log "amorçage de cmake (bootstrap)"
+    run chroot_run "cd '$d' && rm -rf build7 && mkdir build7 && cd build7 && ../bootstrap --prefix=/usr --parallel=\$(nproc) -- -DCMAKE_USE_OPENSSL=OFF -DBUILD_TESTING=OFF -DBUILD_CursesDialog=OFF -DCMAKE_BUILD_TYPE=Release"
+    log "compilation cmake"
+    run chroot_run "cd '$d'/build7 && make -j\$(nproc)"
+    log "installation cmake"
+    run chroot_run "cd '$d'/build7 && make install"
 }
 
 phase_pkgconf() {
@@ -1843,11 +1857,42 @@ phase_pango() {
     run chroot_run "cd '$d' && ninja -C build7 install"
 }
 
+# libjpeg-turbo : décodeur JPEG exigé par GTK4 (dépendance dure, pas une
+# option) et chargeur JPEG de gdk-pixbuf. Autotools : le chroot n'a pas de
+# cmake (et n'en a pas besoin ailleurs).
+phase_libjpeg() {
+    require_archive libjpeg-turbo
+    local d; d="$(ci_work libjpeg-turbo)"
+    log "configure libjpeg-turbo (cmake)"
+    run chroot_run "cd '$d' && rm -rf build7 && cmake -S . -B build7 -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DENABLE_SHARED=ON -DENABLE_STATIC=OFF -DWITH_JPEG8=ON -DWITH_TURBOJPEG=ON -DCMAKE_BUILD_TYPE=Release"
+    log "compilation libjpeg-turbo"
+    run chroot_run "cd '$d' && cmake --build build7 -j\$(nproc)"
+    log "installation libjpeg-turbo"
+    run chroot_run "cd '$d' && cmake --install build7"
+}
+
+# libtiff : décodeur TIFF exigé par GTK4 (dépendance dure). Lié à zlib et,
+# si présent, à libjpeg (compression JPEG dans TIFF) — donc après libjpeg.
+# C++ et outils coupés : la session n'en sert pas, la bibliothèque suffit.
+phase_libtiff() {
+    require_archive libtiff
+    local d; d="$(ci_work libtiff)"
+    log "configure libtiff (autotools)"
+    run chroot_run "cd '$d' && rm -rf build7 && mkdir build7 && cd build7 && ../configure --prefix=/usr --libdir=/usr/lib --disable-static --disable-cxx --disable-tools"
+    log "compilation libtiff"
+    run chroot_run "cd '$d'/build7 && make -j\$(nproc)"
+    log "installation libtiff"
+    run chroot_run "cd '$d'/build7 && make install"
+}
+
 phase_gdk_pixbuf() {
     require_archive gdk-pixbuf
     local d; d="$(ci_work gdk-pixbuf)"
     log "configure gdk-pixbuf (meson)"
-    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dintrospection=disabled -Dman=false -Dtests=false -Dpng=enabled -Dtiff=disabled -Djpeg=disabled -Dothers=disabled -Dglycin=disabled -Drelocatable=false"
+    # gio_sniffing=false : évite la dépendance shared-mime-info (base MIME
+    # complète + libxml2) pour un bureau minimal ; la détection se fait par
+    # magic bytes, suffisante pour les chargeurs d'images de la session.
+    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dintrospection=disabled -Dman=false -Dtests=false -Dpng=enabled -Dtiff=enabled -Djpeg=enabled -Dothers=disabled -Dglycin=disabled -Drelocatable=false -Dgio_sniffing=false"
     log "compilation gdk-pixbuf"
     run chroot_run "cd '$d' && ninja -C build7"
     log "installation gdk-pixbuf"

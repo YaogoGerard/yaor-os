@@ -154,3 +154,6 @@ base	tllist	1.1.0	https://deb.debian.org/debian/pool/main/t/tllist/tllist_1.1.0.
 base	jetbrains-mono	2.304	https://github.com/google/fonts/raw/main/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf	48715a42ec242c21e9f02692891e147d022299a52e48d5e413e1a942193ffeda	jetbrains-mono-variable.ttf
 base	jetbrains-mono-italic	2.304	https://github.com/google/fonts/raw/main/ofl/jetbrainsmono/JetBrainsMono-Italic%5Bwght%5D.ttf	85ae2a5cd3f56baf1ce1c21a851322c58e3d8fbe8e8ad4a4d090a820dd7fe558	jetbrains-mono-variable-italic.ttf
 base	foot	1.21.0	https://deb.debian.org/debian/pool/main/f/foot/foot_1.21.0.orig.tar.gz	5af8d028ddcf33129fa0c38e0d4eaf4d24b695650522cac49d88a8d41366588f	foot-1.21.0.tar.gz
+base	libjpeg-turbo	3.1.0	https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.0/libjpeg-turbo-3.1.0.tar.gz	9564c72b1dfd1d6fe6274c5f95a8d989b59854575d4bbee44ade7bc17aa9bc93	libjpeg-turbo-3.1.0.tar.gz
+base	libtiff	4.7.0	https://download.osgeo.org/libtiff/tiff-4.7.0.tar.gz	67160e3457365ab96c5b3286a0903aa6e78bdc44c4bc737d2e486bcecb6ba976	tiff-4.7.0.tar.gz
+base	cmake	3.31.6	https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6.tar.gz	653427f0f5014750aafff22727fb2aa60c6c732ca91808cfb78ce22ddd9e55f0	cmake-3.31.6.tar.gz
