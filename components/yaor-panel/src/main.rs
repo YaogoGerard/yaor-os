@@ -563,14 +563,17 @@ struct Panel {
 
 /// Rendu du volet menu dans un canvas `cw`×`ch` (pur : aucune dépendance
 /// Wayland — testé et rendu en image hors session).
-fn paint_menu(canvas: &mut [u8], cw: i32, ch: i32) {
-    // Volet ancré bas-gauche : marge gauche 20, marge basse MENU_GAP.
+fn paint_menu(canvas: &mut [u8], cw: i32, ch: i32, taskbar_visible: bool) {
+    // Volet ancré bas-gauche : marge gauche 20, marge basse MENU_GAP au-dessus
+    // de la taskbar lorsqu'elle est visible (zone exclusive TASKBAR_H), ou du
+    // bas de l'écran sinon (E-02).
     let (_, sh) = screen();
+    let tb = if taskbar_visible { TASKBAR_H as i32 } else { 0 };
     paint_bg(
         canvas,
         cw,
         ch,
-        (20, sh - TASKBAR_H as i32 - MENU_GAP - ch),
+        (20, sh - tb - MENU_GAP - ch),
         th_radius(),
     );
 
@@ -1051,7 +1054,7 @@ impl Panel {
             .pool
             .create_buffer(w as i32, h as i32, stride, wl_shm::Format::Argb8888)
             .expect("création du buffer de menu");
-        paint_menu(canvas, w as i32, h as i32);
+        paint_menu(canvas, w as i32, h as i32, self.taskbar_visible);
         layer
             .wl_surface()
             .damage_buffer(0, 0, w as i32, h as i32);
@@ -2386,9 +2389,13 @@ mod tests {
         // menu
         let (mw, mh) = (MENU_W as i32, MENU_H as i32);
         let mut menu = vec![0u8; (mw * mh * 4) as usize];
-        paint_menu(&mut menu, mw, mh);
+        paint_menu(&mut menu, mw, mh, true);
         assert!(menu[((mh / 2 * mw + mw / 2) * 4 + 3) as usize] == 255, "menu opaque au centre");
         yaor_ui::blit(&mut desk, sw, sh, 20, sh - TASKBAR_H as i32 - MENU_GAP - mh, &menu, mw, mh);
+
+        let mut menu_no_tb = vec![0u8; (mw * mh * 4) as usize];
+        paint_menu(&mut menu_no_tb, mw, mh, false);
+        assert_ne!(menu, menu_no_tb, "le flou du menu suit la présence de la taskbar");
 
         // taskbar
         let (tw, th_) = (sw, TASKBAR_H as i32);
@@ -2448,7 +2455,7 @@ mod tests {
                 let mut d = yaor_assets::wallpaper_argb(&wall_path, true, sw as u32, sh as u32)
                     .unwrap_or_else(|| vec![24u8; (sw * sh * 4) as usize]);
                 let mut menu = vec![0u8; (mw * mh * 4) as usize];
-                paint_menu(&mut menu, mw, mh);
+                paint_menu(&mut menu, mw, mh, true);
                 yaor_ui::blit(&mut d, sw, sh, 20, sh - TASKBAR_H as i32 - MENU_GAP - mh, &menu, mw, mh);
                 let mut tb = vec![0u8; (tw * th_ * 4) as usize];
                 paint_taskbar(&mut tb, tw, th_, &items);

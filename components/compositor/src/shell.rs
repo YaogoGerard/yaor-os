@@ -106,8 +106,10 @@ impl smithay::wayland::compositor::CompositorHandler for Yaor {
                 .layer_for_surface(surface, WindowSurfaceType::TOPLEVEL)
                 .cloned();
             if let Some(layer) = found {
-                let mut map = layer_map_for_output(&output);
-                map.arrange();
+                {
+                    let mut map = layer_map_for_output(&output);
+                    map.arrange();
+                }
                 let initial_configure_sent = with_states(surface, |states| {
                     states
                         .data_map
@@ -119,6 +121,22 @@ impl smithay::wayland::compositor::CompositorHandler for Yaor {
                 });
                 if !initial_configure_sent {
                     layer.layer_surface().send_configure();
+                } else if let Some(excl) = self.exclusive_layer_surface() {
+                    if excl.wl_surface() == surface {
+                        if let Some(keyboard) = self.seat.get_keyboard() {
+                            let already = keyboard
+                                .current_focus()
+                                .and_then(|f| f.wl_surface().map(|s| s.as_ref() == surface))
+                                .unwrap_or(false);
+                            if !already {
+                                keyboard.set_focus(
+                                    self,
+                                    Some(crate::focus::FocusTarget::Wl(surface.clone())),
+                                    smithay::utils::SERIAL_COUNTER.next_serial(),
+                                );
+                            }
+                        }
+                    }
                 }
                 break;
             }
@@ -168,6 +186,7 @@ impl WlrLayerShellHandler for Yaor {
     }
 
     fn layer_destroyed(&mut self, surface: smithay::wayland::shell::wlr_layer::LayerSurface) {
+        let destroyed_wl = surface.wl_surface().clone();
         for output in self.space.outputs().cloned().collect::<Vec<_>>() {
             let mut map = layer_map_for_output(&output);
             let layer = map
@@ -176,6 +195,36 @@ impl WlrLayerShellHandler for Yaor {
                 .cloned();
             if let Some(layer) = layer {
                 map.unmap_layer(&layer);
+            }
+        }
+        // Si ce calque détenait le focus clavier (ex. overlay fermé par
+        // Échap ou Alt+Tab annulé), rendre le focus au calque exclusif
+        // restant ou à la fenêtre au sommet de pile.
+        if let Some(keyboard) = self.seat.get_keyboard() {
+            let had_focus = keyboard
+                .current_focus()
+                .and_then(|f| f.wl_surface().map(|s| s.as_ref() == &destroyed_wl))
+                .unwrap_or(false);
+            if had_focus {
+                let next_focus = if let Some(excl) = self.exclusive_layer_surface() {
+                    Some(crate::focus::FocusTarget::Wl(excl.wl_surface().clone()))
+                } else {
+                    let top = self.space.elements().last().cloned();
+                    crate::element::update_focused_decoration(self, top.as_ref());
+                    top.and_then(|w| {
+                        if let Some(xs) = w.x11_surface().cloned() {
+                            Some(crate::focus::FocusTarget::X11(xs))
+                        } else {
+                            w.wl_surface()
+                                .map(|s| crate::focus::FocusTarget::Wl(s.into_owned()))
+                        }
+                    })
+                };
+                keyboard.set_focus(
+                    self,
+                    next_focus,
+                    smithay::utils::SERIAL_COUNTER.next_serial(),
+                );
             }
         }
     }

@@ -272,7 +272,12 @@ impl KeyboardHandler for App {
         self.draw();
     }
 
-    fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: KeyEvent) {}
+    fn release_key(&mut self, conn: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, event: KeyEvent) {
+        if self.mode == Mode::AltTab && matches!(event.keysym, Keysym::Alt_L | Keysym::Alt_R) {
+            let o = self.switcher.commit();
+            self.run(conn, o);
+        }
+    }
 
     fn update_modifiers(&mut self, conn: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, m: Modifiers, _: u32) {
         self.shift = m.shift;
