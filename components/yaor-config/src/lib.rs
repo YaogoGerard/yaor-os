@@ -220,6 +220,7 @@ pub struct ClientOverride {
     pub notifications: Option<String>,
     pub dock: Option<String>,
     pub launcher: Option<String>,
+    pub terminal: Option<String>,
 }
 
 /// Section `[clients]` (v0.8) : les programmes qui composent le bureau.
@@ -243,6 +244,8 @@ pub struct ClientsConfig {
     pub dock: String,
     /// Lanceur d'applications (raccourci Mod+Space).
     pub launcher: String,
+    /// Émulateur de terminal (tuile « Terminal » du menu).
+    pub terminal: String,
     /// Surcharges par profil : clés « classic », « macos », « tiling ».
     #[serde(flatten)]
     pub by_profile: HashMap<String, ClientOverride>,
@@ -255,6 +258,7 @@ impl Default for ClientsConfig {
             notifications: "yaor-notifyd".to_string(),
             dock: "yaor-dock".to_string(),
             launcher: "fuzzel".to_string(),
+            terminal: "foot".to_string(),
             by_profile: HashMap::new(),
         }
     }
@@ -267,6 +271,7 @@ pub struct ResolvedClients {
     pub notifications: String,
     pub dock: String,
     pub launcher: String,
+    pub terminal: String,
 }
 
 impl ClientsConfig {
@@ -281,6 +286,7 @@ impl ClientsConfig {
             notifications: pick(over.and_then(|o| o.notifications.as_ref()), &self.notifications),
             dock: pick(over.and_then(|o| o.dock.as_ref()), &self.dock),
             launcher: pick(over.and_then(|o| o.launcher.as_ref()), &self.launcher),
+            terminal: pick(over.and_then(|o| o.terminal.as_ref()), &self.terminal),
         }
     }
 }
@@ -869,5 +875,28 @@ mod tests {
         assert_eq!(cfg.clients.for_profile(None).launcher, "yaor-launcher");
         let cfg = DesktopConfig::parse_str("[clients]\nlauncher = \"\"\n").unwrap();
         assert!(cfg.clients.for_profile(None).launcher.is_empty());
+    }
+
+    #[test]
+    fn clients_terminal_defaut_et_surcharge() {
+        // Défaut : foot (client tiers, rôle terminal) ; surcharge possible
+        // par profil, chaîne vide = tuile Terminal inerte.
+        let cfg = DesktopConfig::parse_str("").unwrap();
+        assert_eq!(cfg.clients.for_profile(None).terminal, "foot");
+        let cfg =
+            DesktopConfig::parse_str("[clients]\nterminal = \"yaor-term\"\n").unwrap();
+        assert_eq!(cfg.clients.for_profile(None).terminal, "yaor-term");
+        let cfg = DesktopConfig::parse_str(
+            "[clients]\nterminal = \"foot\"\n[clients.tiling]\nterminal = \"/usr/bin/foot\"\n",
+        )
+        .unwrap();
+        assert_eq!(cfg.clients.for_profile(Some(Profile::Classic)).terminal, "foot");
+        assert_eq!(
+            cfg.clients.for_profile(Some(Profile::Tiling)).terminal,
+            "/usr/bin/foot",
+            "la surcharge de profil prime sur le défaut"
+        );
+        let cfg = DesktopConfig::parse_str("[clients]\nterminal = \"\"\n").unwrap();
+        assert!(cfg.clients.for_profile(None).terminal.is_empty());
     }
 }

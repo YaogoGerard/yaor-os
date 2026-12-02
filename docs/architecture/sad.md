@@ -142,7 +142,7 @@ responsable.
 
 | Risque / dette | Effet | Réponse |
 |---|---|---|
-| `yaor-term` reste un tampon de lignes (pas d'émulateur VT) | `vim`/`htop` inutilisables | Chantier suivant (PASSATION v0.7 § 6) |
+| `yaor-term` (tampon de lignes) ne savait pas émuler un VT | `vim`/`htop` inutilisables | **Écarté** : `yaor-term` retiré, `foot` 1.21.0 tient le rôle `terminal` (ADR-030) |
 | Flou du verre limité au fond d'écran | Pas de flou des fenêtres derrière une barre | GL dynamique prévu v0.8 ([`préparation GL`](../testing/gl-preparation-v07.md)) |
 | Sondes pixel historiques obsolètes | QA visuelle à ré-étalonner | `qa/qa-glass.sh`, `qa/qa-components.sh` |
 | Build LFS long et fragile | Cycle de livraison lent | Vendor + scripts ; rootfs reconstruit à partir de l'EROFS |

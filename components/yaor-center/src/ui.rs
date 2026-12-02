@@ -539,7 +539,7 @@ mod tests {
         let wall = yaor_assets::wallpaper_argb(&format!("{assets}/fond_ecran.png"), true, sw as u32, sh as u32);
         let kit = yaor_ui::GlassKit::build(&cfg, (sw, sh), wall.clone()).expect("verre");
         let mut m = model(3);
-        m.history[1].app = "yaor-term".into();
+        m.history[1].app = "foot".into();
         m.history[2].app = String::new();
         let mut buf = vec![0u8; (sw * sh * 4) as usize];
         m.paint(&mut CpuPainter::new_premul(&mut buf, sw, sh).with_glass(Some(&kit), (0, 0)), &th, sw);

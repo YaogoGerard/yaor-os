@@ -127,7 +127,7 @@ fn pin_style(label: &str) -> (yaor_ui::icons::AppStyle, bool) {
     use yaor_ui::Icon;
     match label {
         "Fichiers" => (app_style("yaor-files"), true),
-        "Terminal" => (app_style("yaor-term"), true),
+        "Terminal" => (app_style("foot"), true),
         "Réglages" => (app_style("yaor-settings"), true),
         "Profils" => (AppStyle { icon: Icon::Layers, top: 0xFF2DD4BF, bottom: 0xFF0D9488 }, true),
         "Web" => (AppStyle { icon: Icon::Globe, top: 0xFF4FA3FF, bottom: 0xFF2563EB }, false),
@@ -1963,7 +1963,15 @@ impl PointerHandler for Panel {
                                         );
                                         match *label {
                                             "Fichiers" => self.launch("yaor-files"),
-                                            "Terminal" => self.launch("yaor-term"),
+                                            "Terminal" => {
+                                                // Le terminal est un rôle de [clients] :
+                                                // un client open source (foot) le tient sans
+                                                // recompiler le panel.
+                                                let (cfg, _) = yaor_config::DesktopConfig::load();
+                                                let term =
+                                                    cfg.clients.for_profile(cfg.profile.name).terminal;
+                                                self.launch(&term)
+                                            }
                                             // v0.7 : Réglages (thème, verre) — la tuile
                                             // garde son style sombre (conformité PNG).
                                             "Réglages" => self.launch("yaor-settings"),
@@ -2402,7 +2410,7 @@ mod tests {
         let mut tb = vec![0u8; (tw * th_ * 4) as usize];
         let items = vec![
             TbItem { title: "Fichiers".into(), app_id: "yaor-files".into(), activated: true, minimized: false },
-            TbItem { title: "Terminal — yaor@bop".into(), app_id: "yaor-term".into(), activated: false, minimized: false },
+            TbItem { title: "Terminal — yaor@bop".into(), app_id: "foot".into(), activated: false, minimized: false },
             TbItem { title: "Réglages".into(), app_id: "yaor-settings".into(), activated: false, minimized: false },
             TbItem { title: "Firefox".into(), app_id: "firefox".into(), activated: false, minimized: true },
         ];

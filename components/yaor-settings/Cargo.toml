@@ -4,7 +4,7 @@
 # ombre, animations). Aucune logique propre : chaque geste appelle les mêmes
 # fonctions que `yaor-ctl theme` (yaor_config::presets / ::edit) puis envoie
 # SIGHUP au compositor. Rendu logiciel yaor-ui, client xdg-shell comme
-# yaor-files / yaor-term.
+# yaor-files / yaor-panel.
 [package]
 name = "yaor-settings"
 version.workspace = true

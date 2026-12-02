@@ -16,7 +16,7 @@ fn le_cli_envoie_une_notification_decodable() {
     let listener = UnixListener::bind(yaor_notify::socket_path(&rt.join("yaor"))).unwrap();
     let st = Command::new(env!("CARGO_BIN_EXE_yaor-notify"))
         .env("XDG_RUNTIME_DIR", &rt)
-        .args(["-a", "yaor-term", "-u", "critique", "-t", "8000", "Compilation échouée", "3 erreurs", "dans main.rs"])
+        .args(["-a", "foot", "-u", "critique", "-t", "8000", "Compilation échouée", "3 erreurs", "dans main.rs"])
         .status()
         .unwrap();
     assert!(st.success());
@@ -24,7 +24,7 @@ fn le_cli_envoie_une_notification_decodable() {
     let mut buf = String::new();
     s.read_to_string(&mut buf).unwrap();
     let n = yaor_notify::decode(buf.trim_end()).unwrap();
-    assert_eq!(n.app, "yaor-term");
+    assert_eq!(n.app, "foot");
     assert_eq!(n.title, "Compilation échouée");
     assert_eq!(n.body, "3 erreurs dans main.rs");
     assert_eq!(n.urgency, yaor_notify::Urgency::Critical);

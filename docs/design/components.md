@@ -49,7 +49,7 @@ Ce document est l'**index** des composants internes (crates et binaires de
 |---|---|---|
 | Installateur | `yaor-install` | GPT (systemd-repart), écriture de l'image, noyau sur l'ESP, Limine |
 | Slots | `yaor-slot` | État A/B, sélection, retour arrière ; piloté par `yaor-slot.service` et `yaor-slot-confirm.service` |
-| Terminal | `yaor-term` | Tampon de lignes (pas d'émulateur VT complet en v0.7) |
+| Terminal | `foot` (client tiers) | Émulateur VT complet ; rôle `terminal` de `[clients]` (ADR-030). `yaor-term` retiré |
 | Fichiers | `yaor-files` | Explorateur simple |
 
 ## 4. Préparation GPU

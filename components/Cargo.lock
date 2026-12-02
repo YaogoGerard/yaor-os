@@ -1924,18 +1924,6 @@ name = "yaor-sys"
 version = "0.2.0"
 
 [[package]]
-name = "yaor-term"
-version = "0.2.0"
-dependencies = [
- "libc",
- "smithay-client-toolkit",
- "wayland-client",
- "wayland-protocols",
- "yaor-config",
- "yaor-ui",
-]
-
-[[package]]
 name = "yaor-ui"
 version = "0.2.0"
 dependencies = [

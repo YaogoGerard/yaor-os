@@ -134,7 +134,7 @@ mod tests {
         let rec = Recorder::new(1, 1);
         let ts = toasts(vec![
             Notification::new("yaor-files", "Court", ""),
-            Notification::new("yaor-term", "Long", "Un corps qui prend plusieurs lignes parce qu'il est vraiment très long et détaillé pour la démonstration."),
+            Notification::new("foot", "Long", "Un corps qui prend plusieurs lignes parce qu'il est vraiment très long et détaillé pour la démonstration."),
         ]);
         let l = layout(&rec, &ts);
         assert_eq!(l.rects.len(), 2);
@@ -206,7 +206,7 @@ mod tests {
         let now = 1_700_000_000_000u64;
         let mut a = Notification::new("yaor-files", "Copie terminée", "12 fichiers copiés vers Documents/Burkina.");
         a.created_ms = now - 5_000;
-        let mut b = Notification::new("yaor-term", "Compilation réussie", "cargo build --release : 0 avertissement, 3 crates compilées en 12,4 s. Le binaire est prêt dans target/release.");
+        let mut b = Notification::new("foot", "Compilation réussie", "cargo build --release : 0 avertissement, 3 crates compilées en 12,4 s. Le binaire est prêt dans target/release.");
         b.created_ms = now - 130_000;
         let mut c = Notification::new("", "Batterie faible", "Il reste 9 %. Branchez le chargeur.");
         c.urgency = Urgency::Critical;

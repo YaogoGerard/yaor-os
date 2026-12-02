@@ -53,10 +53,12 @@ vérifiée avec la même règle.
 | Interface | Inter | Regular 400 | Libellés, corps, menus |
 | Interface forte | Inter | SemiBold 600 | Titres, boutons, focus |
 | Chiffres | Inter (chiffres tabulaires) | 400/600 | Horloge, jauges, pourcentages |
-| Terminal | monospace | 400 | `yaor-term` |
+| Terminal | JetBrains Mono | 400 | texte du terminal (`foot`) |
 
 Inter est incorporée (OFL, `components/yaor-ui/assets/Inter-LICENSE.txt`), sans
-dépendance externe. Les tailles et interlignes sont dans `design-tokens.json`.
+dépendance externe. Le terminal utilise **JetBrains Mono** (OFL, `sources/
+jetbrains-mono-variable*.ttf`) : inter est proportionnelle et produirait des
+colonnes désalignées dans une grille de caractères. Les tailles et interlignes sont dans `design-tokens.json`.
 
 ## 4. Espacements et géométrie
 

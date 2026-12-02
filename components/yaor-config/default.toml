@@ -142,6 +142,10 @@ dock = "yaor-dock"
 # rôle — Wayland natif, lit les .desktop, rendu cairo/pango. Chaîne vide
 # désactive le raccourci.
 launcher = "fuzzel"
+# Émulateur de terminal (tuile « Terminal » du menu) : foot (codeberg/dnkl,
+# MIT) tient le rôle — Wayland natif, client léger. Chaîne vide laisse la
+# tuile inerte.
+terminal = "foot"
 
 # Dock du profil macOS-like (v0.6 étape 2, `yaor-dock`) : barre
 # flottante centrée en bas, sans zone exclusive (les fenêtres gardent

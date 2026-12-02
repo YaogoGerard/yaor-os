@@ -33,7 +33,7 @@ rm -f "$rt/dnd"
 yaor-notify >/dev/null 2>&1; [ "$?" = 2 ] && ok "CLI sans titre : code 2" || ko "CLI sans titre"
 
 # --- outils superposés : se configurent, restent vivants, se ferment
-for tool in "yaor-launcher" "yaor-center" "yaor-switcher --overview"; do
+for tool in "yaor-center" "yaor-switcher --overview"; do
   name=$(echo "$tool" | cut -d' ' -f1)
   $tool 2>/tmp/qa-$name.err &
   pid=$!
@@ -44,10 +44,12 @@ for tool in "yaor-launcher" "yaor-center" "yaor-switcher --overview"; do
 done
 
 # --- instance unique : un second lancement rend la main tout de suite
-yaor-launcher 2>/dev/null & p1=$!
+# (le lanceur est désormais un client tiers — fuzzel — qui exige une
+# session Wayland ; le banc hors session ne peut pas l'exercer.)
+yaor-center 2>/dev/null & p1=$!
 sleep 1
-yaor-launcher 2>/tmp/qa-single.err; r=$?
-grep -q "déjà lancé" /tmp/qa-single.err && [ "$r" = 0 ] && ok "instance unique (launcher)" || ko "instance unique : rc=$r"
+yaor-center 2>/tmp/qa-single.err; r=$?
+grep -q "déjà lancé" /tmp/qa-single.err && [ "$r" = 0 ] && ok "instance unique (centre)" || ko "instance unique : rc=$r"
 kill "$p1" 2>/dev/null; wait "$p1" 2>/dev/null
 
 [ $fail -eq 0 ] && echo "QA-COMPONENTS: TOUT PASSE" || echo "QA-COMPONENTS: ECHECS"

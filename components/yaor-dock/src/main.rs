@@ -258,7 +258,7 @@ fn paint_dock(
                     tx,
                     ty + lift,
                     tile,
-                    yaor_ui::app_style("yaor-launcher"),
+                    yaor_ui::app_style("fuzzel"),
                     0xFFFFFFFF,
                 ),
             }
@@ -1112,7 +1112,7 @@ mod tests {
             .map(|img| yaor_assets::resize(&img, emblem_px as u32, emblem_px as u32).to_argb8888());
         let items = vec![
             DockItem { app_id: "yaor-files".into(), activated: true, minimized: false },
-            DockItem { app_id: "yaor-term".into(), activated: false, minimized: false },
+            DockItem { app_id: "foot".into(), activated: false, minimized: false },
             DockItem { app_id: "yaor-settings".into(), activated: false, minimized: false },
             DockItem { app_id: "firefox".into(), activated: false, minimized: false },
             DockItem { app_id: "vlc".into(), activated: false, minimized: true },

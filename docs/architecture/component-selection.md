@@ -73,13 +73,17 @@ capacités/visibilités de workspace suivent le profil effectif.
 | Lanceur riche | [Vicinae](https://github.com/vicinaehq/vicinae) | Command palette, extensions, calcul, fichiers, presse-papiers ; release 0.31 du 30/11/2026 ; option layer-shell Qt activée par défaut | C++/Qt6 + Node/TypeScript ; fonctionnalités fenêtres/espaces et empreinte à valider ; risque de coût supérieur au lanceur minimal | Option riche si Fuzzel ne suffit pas ; non sélectionnée |
 | Lanceur en grille | [nwg-drawer](https://github.com/nwg-piotr/nwg-drawer) | Grille, catégories, épinglage et barre d'alimentation ; MIT | GTK3 + Go ; intégration surtout Sway/Hyprland, adaptation YAOR non démontrée | À évaluer seulement si besoin de grille |
 | Lanceur unifié | [Walker](https://github.com/abenz1267/walker) + [Elephant](https://github.com/abenz1267/elephant) | Rust côté Walker ; apps, calcul, commandes, fichiers, fenêtres et WirePlumber | GTK4/gtk4-layer-shell, daemon Elephant et Protobuf ; README Elephant dit explicitement « development is on hold » | **Ne pas retenir actuellement** tant que le backend reste en pause |
+| Terminal | [foot](https://codeberg.org/dnkl/foot) | Wayland natif, MIT, release 1.21.0 ; émulateur VT complet (scrollback, sélection, OSC 52, sixel) ; rendu fcft + pixman, aucune boîte à outils graphique | Interface volontairement minimale ; IME coupé (`xx-text-input` non exposé par YAOR) ; dépendances C à épingler hors ligne (fcft, tllist) | **Sélectionné** (rôle `terminal`, défaut) ; `yaor-term` retiré, écart E-07 clos |
 | Sélecteur / Alt+Tab | Aucun remplaçant retenu | Waybar taskbar peut activer des fenêtres via foreign-toplevel | Aucun client testé ne remplace la politique YAOR (Alt+Tab au relâchement, overview, espaces) | Garder le client actuel jusqu'à preuve d'équivalence |
 | Réglages YAOR | Aucun remplaçant direct établi | `yaor-ctl` donne déjà une voie CLI à la configuration YAOR | Réglages profile/theme et validation TOML sont spécifiques ; ne pas choisir un panneau générique qui écrit un second format | Garder le chemin de configuration unique ; réévaluer après PoC |
 
 ## Shortlist et premier pilote (à valider)
 
-La recherche du 01/12/2026 a conduit à un premier remplacement effectif : le **lanceur**
-passe à Fuzzel (rôle `launcher` de `[clients]`), `yaor-launcher` est retiré du dépôt.
+La recherche du 01/12/2026 a conduit à deux remplacements effectifs : le **lanceur**
+passe à Fuzzel (rôle `launcher` de `[clients]`), et le **terminal** passe à foot (rôle
+`terminal`) — `yaor-launcher` et `yaor-term` sont retirés du dépôt. Le second solde
+l'écart E-07 du rapport de test (« `yaor-term` = tampon de lignes, `vim`/`htop`
+inutilisables ») : foot est un émulateur VT complet.
 Les autres fonctions YAOR (barre, dock, notifications, sélecteur, réglages) restent en place :
 la cohérence avec les maquettes et la signature de profil demeure un critère fort, et les
 candidats restants n'ont pas encore démontré leur équivalence. La shortlist ci-dessous classe
@@ -90,6 +94,7 @@ les candidats par risque d'intégration, pas par popularité.
 | 1 | **Ashell** (barre) | Rust, backend Wayland générique documenté sur `ext-workspace-v1` + foreign-toplevel, donc directement testable depuis le pilote v0.8 ; client isolé, retrait trivial | GPL-3.0 ; ne couvre que la barre ; pile GTK4/WGPU à chiffrer ; thème Braise à réécrire |
 | 2 | **Wayle** (shell) | MIT, Rust, barre + notifications + OSD + contrôles dans un seul processus | Duplique des fonctions YAOR déjà livrées ; modules orientés Hyprland/Niri/Mango ; dépendances NM/UPower/BlueZ hors choix YAOR |
 | 3 | **Fuzzel** (lanceur) | Wayland natif, MIT, très léger, remplacement direct du lanceur — **retenu**, `yaor-launcher` supprimé | Perd calculatrice, recherche d'apps YAOR et intégration au profil ; dépendances C (fcft, tllist, utf8proc) |
+| — | **foot** (terminal) | Émulateur VT complet, Wayland natif, MIT — **retenu**, `yaor-term` supprimé | Dépendances C (fcft, tllist) ; IME à couvrir quand la couche texte sera exposée |
 | — | SwayNotificationCenter / mako | Solutions matures de notifications | Doublon avec `yaor-notifyd` : la règle « un besoin, un fournisseur » impose de retirer l'un des deux. mako est retenu comme alternative ; `yaor-notifyd` reste défaut car `yaor-panel` et `yaor-center` lisent l'historique `yaor_notify` qu'il seul alimente |
 | — | Vicinae | Palette riche | Qt6 + Node/TypeScript : coût de build hors-ligne et empreinte élevés pour un besoin déjà couvert |
 | — | Walker + Elephant | Fonctions proches | Elephant est explicitement en pause amont |
@@ -116,6 +121,7 @@ porteur du projet. Aucun composant YAOR n'est retiré avant cette validation.
 Sources amont consultées le 01/12/2026 : Waybar README + `waybar-wlr-taskbar(5)` ;
 Ashell README, protocole générique et release 0.12.1 ; Wayle guide/README et release 0.7.1 ;
 SwayNotificationCenter README/release ; mako README/release ; Fuzzel README/release ;
+foot README + `foot.ini(5)` + `meson_options.txt` (release 1.21.0) ;
 Vicinae README/CMake/release ; nwg-drawer README ; Walker/Elephant README. Les versions
 et capacités doivent être revalidées au moment d'épingler les sources. Ce relevé est un
 pré-tri, pas une décision d'adoption.

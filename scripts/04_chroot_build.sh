@@ -155,7 +155,7 @@ ALL_PHASES=(
     # wayland/libxkbcommon/pixman ; le backend X11 de GTK reste coupé.
     freetype libpng fontconfig harfbuzz fribidi cairo pango gdk_pixbuf \
     graphene libepoxy gtk gtk4-layer-shell \
-    fonts mako-notify fuzzel
+    fonts mako-notify fuzzel foot
     # Chaîne X pour XWayland (v0.4 étape 4) : le serveur autonome exige
     # pkg-config('x11') — tout l'arbre Xlib/XCB — plus libxcvt, libxkbfile
     # et libxfont2 ; xkbcomp est l'outil runtime XKB. Après xkeyboard-config
@@ -526,7 +526,12 @@ phase_gcc() {
     local d; d="$(ci_work gcc)"
     local b="$d/build7"
     log "configure gcc (final, C/C++, --with-system-zlib)"
-    run chroot_run "rm -rf '$b' && mkdir -p '$b' && cd '$b' && ../configure --prefix=/usr LD=ld --enable-languages=c,c++ --enable-default-pie --enable-default-ssp --enable-host-pie --disable-multilib --disable-bootstrap --disable-fixincludes --with-system-zlib"
+    # Reprise : configure n'est rejoué que s'il n'a jamais abouti. autoconf
+    # clôt un configure réussi par « configure: exit 0 » dans config.log —
+    # une interruption laisse donc un build7 jeté, tandis qu'un arbre
+    # configuré est conservé et les « make » reprennent où ils s'étaient
+    # arrêtés (le bâti complet de gcc reste long).
+    run chroot_run "cd '$d' && if [ -f '$b/Makefile' ] && grep -q '^configure: exit 0$' '$b/config.log' 2>/dev/null; then echo 'configure gcc déjà fait — reprise'; else rm -rf '$b' && mkdir -p '$b' && cd '$b' && ../configure --prefix=/usr LD=ld --enable-languages=c,c++ --enable-default-pie --enable-default-ssp --enable-host-pie --disable-multilib --disable-bootstrap --disable-fixincludes --with-system-zlib; fi"
     log "compilation gcc (final)"
     run chroot_run "cd '$b' && make"
     log "installation gcc (final)"
@@ -1904,10 +1909,16 @@ phase_gtk4_layer_shell() {
 phase_fonts() {
     require_archive inter
     require_archive inter-italic
-    log "installation de la police Inter (variable + italique)"
-    run chroot_run "install -d /usr/share/fonts/inter"
+    require_archive jetbrains-mono
+    require_archive jetbrains-mono-italic
+    log "installation des polices Inter (interface) et JetBrains Mono (terminal)"
+    run chroot_run "install -d /usr/share/fonts/inter /usr/share/fonts/jetbrains-mono"
     run install -Dm0644 "$(source_archive inter)" "$LFS/usr/share/fonts/inter/InterVariable.ttf"
     run install -Dm0644 "$(source_archive inter-italic)" "$LFS/usr/share/fonts/inter/InterVariable-Italic.ttf"
+    # Monospace du terminal : foot/fcft compose une grille de caractères,
+    # Inter (proportionnelle) y produirait des colonnes désalignées.
+    run install -Dm0644 "$(source_archive jetbrains-mono)" "$LFS/usr/share/fonts/jetbrains-mono/JetBrainsMonoVariable.ttf"
+    run install -Dm0644 "$(source_archive jetbrains-mono-italic)" "$LFS/usr/share/fonts/jetbrains-mono/JetBrainsMonoVariable-Italic.ttf"
     log "reconstruction du cache fontconfig"
     run chroot_run "fc-cache -f >/dev/null 2>&1 || true"
 }
@@ -1959,6 +1970,36 @@ phase_fuzzel() {
     log "installation fuzzel"
     run chroot_run "cd '$d' && ninja -C build7 install"
     run chroot_run "test -x /usr/bin/fuzzel && /usr/bin/fuzzel --version && echo 'fuzzel opérationnel'"
+}
+
+# --- Phase : client open source — foot (ADR-030) -----------------------------
+# Émulateur de terminal : rôle `terminal` de [clients], défaut depuis le
+# retrait de yaor-term. foot 1.21.0 (codeberg/dnkl, MIT) est un client
+# Wayland natif — rendu fcft + pixman, aucune boîte à outils graphique.
+#
+# Même politique d'épinglage que fuzzel : le wrap amont de foot pointe sur
+# codeberg « master », donc fcft 3.3.1 et tllist 1.1.0 sont posés dans
+# subprojects/ pour un build hors-ligne et reproductible (ADR-016).
+# IME et grapheme-clustering sont coupés (libutf8proc absent de l'image) ;
+# la documentation l'est aussi (scdoc absent). La terminfo, elle, est
+# générée : « tic » est dans le chroot et sans elle TERM=foot ne résout pas.
+phase_foot() {
+    require_archive foot
+    require_archive fcft
+    require_archive tllist
+    local d; d="$(ci_work foot)"
+    local w="$WORK/$(basename "$d")"
+    log "sous-projets épinglés : fcft 3.3.1, tllist 1.1.0"
+    run rm -rf "$w/subprojects/fcft" "$w/subprojects/tllist"
+    run cp -a "$(src_dir fcft)" "$w/subprojects/fcft"
+    run cp -a "$(src_dir tllist)" "$w/subprojects/tllist"
+    log "configure foot (meson)"
+    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --buildtype=release --wrap-mode=nodownload -Ddocs=disabled -Dime=false -Dgrapheme-clustering=disabled -Dtests=false -Dterminfo=enabled -Dutmp-backend=none -Dfcft:docs=disabled -Dfcft:grapheme-shaping=disabled -Dfcft:run-shaping=disabled -Dfcft:examples=false -Dfcft:test-text-shaping=false"
+    log "compilation foot"
+    run chroot_run "cd '$d' && ninja -C build7"
+    log "installation foot"
+    run chroot_run "cd '$d' && ninja -C build7 install"
+    run chroot_run "test -x /usr/bin/foot && /usr/bin/foot --version && echo 'foot opérationnel'"
 }
 
 # --- Phase : noyau ----------------------------------------------------------
@@ -2159,11 +2200,14 @@ phase_yaor_components() {
     cargover="$(awk -F'"' '/^version[[:space:]]*=/{print $2; exit}' "$COMPONENTS_DIR/Cargo.toml")"
     [[ "$cargover" == "$prodver" ]] \
         || die "version des composants ($cargover) ≠ VERSION ($prodver) — ADR-022"
-    log "compilation des composants internes YAOR (yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-ctl, yaor-config, yaor-term, yaor-files, yaor-settings, yaor-notifyd, yaor-center, yaor-launcher, yaor-switcher) version $prodver"
+    log "compilation des composants internes YAOR (yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-ctl, yaor-config, yaor-files, yaor-settings, yaor-notifyd, yaor-center, yaor-switcher) version $prodver"
     run chroot_rust "cd /build/components && CARGO_TARGET_DIR=/build/work/yaor-target cargo build --release --locked"
-    log "installation de yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-ctl, yaor-term, yaor-files, yaor-settings, yaor-notifyd, yaor-notify, yaor-center, yaor-launcher et yaor-switcher dans /usr/bin"
-    run chroot_run "install -m 0755 /build/work/yaor-target/release/yaor-install /build/work/yaor-target/release/yaor-slot /build/work/yaor-target/release/yaor-compositor /build/work/yaor-target/release/yaor-panel /build/work/yaor-target/release/yaor-dock /build/work/yaor-target/release/yaor-ctl /build/work/yaor-target/release/yaor-term /build/work/yaor-target/release/yaor-files /build/work/yaor-target/release/yaor-settings /build/work/yaor-target/release/yaor-notifyd /build/work/yaor-target/release/yaor-notify /build/work/yaor-target/release/yaor-center /build/work/yaor-target/release/yaor-launcher /build/work/yaor-target/release/yaor-switcher /usr/bin/"
-    run chroot_run "yaor-slot --help >/dev/null && yaor-install --help >/dev/null && yaor-compositor --help >/dev/null && yaor-panel --version >/dev/null && yaor-dock --version >/dev/null && yaor-term --version >/dev/null && yaor-files --version >/dev/null && yaor-settings --version >/dev/null && test -x /usr/bin/yaor-ctl && echo 'composants YAOR opérationnels'"
+    log "installation de yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-ctl, yaor-files, yaor-settings, yaor-notifyd, yaor-notify, yaor-center et yaor-switcher dans /usr/bin"
+    run chroot_run "install -m 0755 /build/work/yaor-target/release/yaor-install /build/work/yaor-target/release/yaor-slot /build/work/yaor-target/release/yaor-compositor /build/work/yaor-target/release/yaor-panel /build/work/yaor-target/release/yaor-dock /build/work/yaor-target/release/yaor-ctl /build/work/yaor-target/release/yaor-files /build/work/yaor-target/release/yaor-settings /build/work/yaor-target/release/yaor-notifyd /build/work/yaor-target/release/yaor-notify /build/work/yaor-target/release/yaor-center /build/work/yaor-target/release/yaor-switcher /usr/bin/"
+    # Les rôles « launcher » et « terminal » de [clients] sont tenus par des
+    # clients tiers (fuzzel, foot) : on vérifie qu'ils sont bien là, sinon
+    # le bureau aurait un raccourci et une tuile inertes.
+    run chroot_run "yaor-slot --help >/dev/null && yaor-install --help >/dev/null && yaor-compositor --help >/dev/null && yaor-panel --version >/dev/null && yaor-dock --version >/dev/null && yaor-files --version >/dev/null && yaor-settings --version >/dev/null && test -x /usr/bin/yaor-ctl && test -x /usr/bin/fuzzel && test -x /usr/bin/foot && echo 'composants YAOR opérationnels'"
     # Configuration du bureau par défaut (v0.5, REQ-SW-006/015) : la
     # valeur d'usine vit dans l'image (/etc/yaor/desktop.toml) — l'écran
     # de cascade historique reste le comportement par défaut du produit ;

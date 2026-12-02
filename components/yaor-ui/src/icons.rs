@@ -407,7 +407,7 @@ pub fn app_style(app_id: &str) -> AppStyle {
     let known = |icon, top, bottom| AppStyle { icon, top, bottom };
     match id.as_str() {
         "yaor-files" => known(Icon::Folder, 0xFFFFA24A, 0xFFE8600A),
-        "yaor-term" => known(Icon::Terminal, 0xFF2A3142, 0xFF141821),
+        "foot" => known(Icon::Terminal, 0xFF2A3142, 0xFF141821),
         "yaor-settings" => known(Icon::Gear, 0xFF6B7488, 0xFF3A4152),
         "yaor-center" => known(Icon::Sliders, 0xFF5B8DEF, 0xFF2F57C4),
         "fuzzel" => known(Icon::Search, 0xFF8B7CF6, 0xFF5B47D6),

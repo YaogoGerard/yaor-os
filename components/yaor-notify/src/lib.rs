@@ -353,7 +353,7 @@ mod tests {
 
     #[test]
     fn protocole_aller_retour_avec_accents_sauts_et_barres() {
-        let mut a = Notification::new("yaor-term", "Téléchargé : 100 % ✓", "ligne 1\nligne 2 \\ fin");
+        let mut a = Notification::new("foot", "Téléchargé : 100 % ✓", "ligne 1\nligne 2 \\ fin");
         a.urgency = Urgency::Critical;
         a.timeout_ms = 7000;
         a.created_ms = 1_700_000_000_123;

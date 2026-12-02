@@ -3,7 +3,7 @@
 # Membre du workspace des composants internes (components/), bâti avec la
 # toolchain Rust de l'hôte dans le chroot (ADR-019). Client xdg-shell
 # régulier (fenêtre flottante décorée par le SSD du compositor) rendu
-# wl_shm — même socle que yaor-term (sctk). Listing std::fs du répertoire
+# wl_shm — même socle que les autres clients (sctk). Listing std::fs du répertoire
 # courant, clic navigation dossiers, lecture texte lecture seule.
 #
 # Journal : stderr préfixé « yaor-files: » (jetons QA courts).

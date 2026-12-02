@@ -94,7 +94,7 @@ les contrôles bloquants de clôture.
 | E-04 | Volume masqué sans `amixer` | Contrôle absent du centre | Comportement voulu (pas de repli silencieux) ; documenter | Mainteneur | Fait (documenté) |
 | E-05 | Sondes pixel historiques obsolètes | Faux négatifs QA | Ré-étalonner avec `anim_ms = 0` | Mainteneur | v0.8 |
 | E-06 | Flou limité au fond d'écran | Pas de flou des fenêtres derrière une barre | `GlPainter` prévu (`gl-preparation-v07.md`) | Mainteneur | v0.8 |
-| E-07 | `yaor-term` = tampon de lignes | `vim`/`htop` inutilisables | Chantier émulateur VT | Mainteneur | À DÉFINIR |
+| E-07 | `yaor-term` = tampon de lignes | `vim`/`htop` inutilisables | `yaor-term` retiré : `foot` 1.21.0 (émulateur VT complet) tient le rôle `terminal` | Mainteneur | Fait (code) — à confirmer en QEMU |
 | E-08 | Validation matérielle réelle absente | Compatibilité non prouvée hors QEMU | Campagne matérielle à planifier | Mainteneur | Avant v1.0 |
 
 ## 6. Ce qui n'a pas été testé
