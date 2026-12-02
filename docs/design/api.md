@@ -71,7 +71,8 @@ décodage invalide renvoie une erreur explicite, jamais une panique.
 | `zwlr_layer_shell_v1` | Panel, dock, notifications, outils superposés |
 | `zwlr_foreign_toplevel_management_v1` | Liste des fenêtres (taskbar, dock, sélecteur) |
 | `wp_viewporter` | Bouchon 1×1 étiré et cartes (ADR-029) |
-| `yaor_workspace_v1` | Protocole privé : espaces de travail (compositor ↔ `yaor-ctl`) |
+| `ext-workspace-v1` | Protocole public (staging) : énumération et activation des espaces (compositor ↔ panel et clients Wayland génériques) |
+| `yaor_workspace_v1` | Protocole privé de compatibilité : espaces (compositor ↔ `yaor-ctl` uniquement) |
 | X11 via XWayland | Compatibilité des clients X11 |
 
 ## 5. Interfaces internes

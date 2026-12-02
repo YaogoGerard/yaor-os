@@ -69,7 +69,9 @@ n'importe quelle implémentation, y compris en Rust.
    handles du standard, déduit l'actif de l'état `active` et active par
    `activate` + `commit`. Il ne dépend plus d'aucun canal privé pour une
    capacité standard ; n'importe quelle barre `ext-workspace` peut le
-   remplacer, et `yaor_workspace_v1` ne sert plus qu'à `yaor-ctl`.
+   remplacer, et `yaor_workspace_v1` reste réservé à `yaor-ctl` comme
+   compatibilité tant que son interface `send_focused` n'a pas un équivalent
+   public approprié.
 2. **Capture d'écran** : `ext-image-copy-capture-v1` débloque grim, les
    portails, l'enregistrement et la visio — c'est le plus gros manque
    fonctionnel du bureau.

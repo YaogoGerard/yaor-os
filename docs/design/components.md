@@ -25,7 +25,7 @@ Ce document est l'**index** des composants internes (crates et binaires de
 | Compositor | `yaor-compositor` | Smithay 0.7 : DRM/KMS, composition, fenêtrage (master-stack, cascade, flottant), couches layer-shell, raccourcis, lancement des outils, décorations serveur, XWayland, verre des barres de titre, journal du renderer |
 | Configuration | `yaor-config` | Lecture/écriture de `desktop.toml`, présets `[theme]`, bornes, édition ligne à ligne (commentaires conservés) |
 | Interface | `yaor-ui` | `Painter` (couture CPU/GL), matériau verre, icônes vectorielles, typographie Inter, flou, widgets |
-| Protocoles | `yaor-protocol` | Protocole privé `yaor_workspace_v1` (espaces de travail) |
+| Protocoles | `wayland-protocols` + `yaor-protocol` | `ext-workspace-v1` public pour les clients de session ; `yaor_workspace_v1` privé conservé pour compatibilité CLI (`yaor-ctl`) |
 | Système | `yaor-sys` | Instance unique (`NOM.pid`), utilitaires |
 | Commun | `yaor-common` | Types partagés |
 

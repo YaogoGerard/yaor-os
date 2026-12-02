@@ -105,6 +105,9 @@ ALL_PHASES=(
     # Lot stockage (1/3) : socle GLib et moteurs requis par polkit, libblockdev
     # et udisks. gettext fournit les outils (msgfmt) qu'ils exigent.
     gettext libffi glib libgudev duktape
+    # GTK4's fallback librsvg requires libxml2; build it from source so the
+    # graphical stack remains reproducible and offline.
+    libxml2
     libelf
     # Le kconfig du noyau régénère lexer.lex.c (et parser.tab.c) depuis
     # lexer.l/parser.y : flex est donc requis. L'archive flex fournit ses
@@ -154,6 +157,7 @@ ALL_PHASES=(
     # (barres, notifications, lanceurs) et les applications tierces. Après
     # wayland/libxkbcommon/pixman ; le backend X11 de GTK reste coupé.
     freetype libpng libjpeg libtiff fontconfig harfbuzz fribidi cairo pango gdk_pixbuf \
+    libcroco librsvg \
     graphene libepoxy gtk gtk4-layer-shell \
     fonts mako-notify fuzzel foot
     # Chaîne X pour XWayland (v0.4 étape 4) : le serveur autonome exige
@@ -935,6 +939,20 @@ phase_glib() {
     run chroot_run "cd '$d' && ninja -C build7"
     log "installation glib"
     run chroot_run "cd '$d' && ninja -C build7 install"
+}
+
+# libxml2 : analyseur XML utilisé par librsvg. Seule la bibliothèque C
+# est requise ; bindings Python, modules dynamiques, shell de debug, ICU et
+# readline sont exclus pour garder une dépendance de build compacte.
+phase_libxml2() {
+    require_archive libxml2
+    local d; d="$(ci_work libxml2)"
+    log "configure libxml2 (autotools)"
+    run chroot_run "cd '$d' && rm -rf build7 && mkdir build7 && cd build7 && ../configure --prefix=/usr --libdir=/usr/lib --without-python --without-modules --without-debug --with-zlib"
+    log "compilation libxml2"
+    run chroot_run "cd '$d'/build7 && make -j\$(nproc)"
+    log "installation libxml2"
+    run chroot_run "cd '$d'/build7 && make install"
 }
 
 # libgudev : passerelle GObject au-dessus de libudev (gudev-1.0), requise par
@@ -1899,6 +1917,35 @@ phase_gdk_pixbuf() {
     run chroot_run "cd '$d' && ninja -C build7 install"
     log "mise à jour du cache des chargeurs gdk-pixbuf"
     run chroot_run "gdk-pixbuf-query-loaders --update-cache || true"
+}
+
+# libcroco : dépendance CSS de librsvg, que GTK4 utilise pour ses icônes SVG.
+# Archive amont autotools ; documentation désactivée et build partagé afin
+# que GTK puisse utiliser le .pc installé.
+phase_libcroco() {
+    require_archive libcroco
+    local d; d="$(ci_work libcroco)"
+    log "configure libcroco (autotools)"
+    run chroot_run "cd '$d' && rm -rf build7 && mkdir build7 && cd build7 && ../configure --prefix=/usr --libdir=/usr/lib --disable-static --disable-gtk-doc"
+    log "compilation libcroco"
+    run chroot_run "cd '$d'/build7 && make -j\$(nproc)"
+    log "installation libcroco"
+    run chroot_run "cd '$d'/build7 && make install"
+}
+
+# librsvg 2.40.23 est la version explicitement compatible acceptée par GTK
+# 4.20.4 en repli. Cette branche C est légère et évite Rust + crates réseau;
+# génération du tarball GitLab épinglée par SHA-256. Elle requiert libxml2,
+# libcroco, cairo, pango et gdk-pixbuf, tous construits avant elle.
+phase_librsvg() {
+    require_archive librsvg
+    local d; d="$(ci_work librsvg)"
+    log "configure librsvg 2.40.23 (meson)"
+    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Ddefault_library=shared -Dtests=disabled -Drsvg-convert=disabled -Drsvg-view-3=disabled"
+    log "compilation librsvg"
+    run chroot_run "cd '$d' && ninja -C build7"
+    log "installation librsvg"
+    run chroot_run "cd '$d' && ninja -C build7 install"
 }
 
 phase_graphene() {

@@ -351,8 +351,9 @@ sans recompiler le compositor.
 ## v0.8 — projection interopérable des espaces (pilote)
 
 `ext_workspace_manager_v1` (protocole staging `ext-workspace-v1`) expose le modèle
-`LayoutState` de YAOR aux clients Wayland génériques. Il complète le protocole privé
-`yaor_workspace_v1` ; il ne le remplace pas pendant la transition.
+`LayoutState` de YAOR aux clients Wayland génériques. `yaor-panel` consomme ce standard
+depuis le 2 décembre 2026 ; `yaor_workspace_v1` est conservé comme alias de compatibilité
+pour `yaor-ctl` et les anciens binaires.
 
 - Un groupe unique couvre toutes les sorties, car le modèle courant garde un index
   d'espace global partagé entre sorties.

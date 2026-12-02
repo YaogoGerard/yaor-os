@@ -58,7 +58,9 @@ Existe-t-il une solution ?
 aux dépôts et guides officiels consultés le 01/12/2026. La compatibilité avec Smithay/YAOR
 doit être prouvée en QEMU. YAOR expose `wlr-layer-shell`,
 `wlr-foreign-toplevel-management` et, depuis le pilote v0.8, le protocole staging public
-`ext-workspace-v1`. Le protocole privé `yaor_workspace_v1` reste actif pour compatibilité.
+`ext-workspace-v1`. `yaor-panel` consomme maintenant ce protocole public ; le protocole
+privé `yaor_workspace_v1` reste servi pour compatibilité avec `yaor-ctl` et les anciens
+binaires, mais n'est plus requis par le panel.
 Le profil YAOR demeure l'autorité : les clients ne redémarrent pas le compositor et les
 capacités/visibilités de workspace suivent le profil effectif.
 

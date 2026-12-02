@@ -157,3 +157,6 @@ base	foot	1.21.0	https://deb.debian.org/debian/pool/main/f/foot/foot_1.21.0.orig
 base	libjpeg-turbo	3.1.0	https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.0/libjpeg-turbo-3.1.0.tar.gz	9564c72b1dfd1d6fe6274c5f95a8d989b59854575d4bbee44ade7bc17aa9bc93	libjpeg-turbo-3.1.0.tar.gz
 base	libtiff	4.7.0	https://download.osgeo.org/libtiff/tiff-4.7.0.tar.gz	67160e3457365ab96c5b3286a0903aa6e78bdc44c4bc737d2e486bcecb6ba976	tiff-4.7.0.tar.gz
 base	cmake	3.31.6	https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6.tar.gz	653427f0f5014750aafff22727fb2aa60c6c732ca91808cfb78ce22ddd9e55f0	cmake-3.31.6.tar.gz
+base	libxml2	2.13.6	https://download.gnome.org/sources/libxml2/2.13/libxml2-2.13.6.tar.xz	f453480307524968f7a04ec65e64f2a83a825973bcd260a2e7691be82ae70c96	libxml2-2.13.6.tar.xz
+base	libcroco	0.6.13	https://download.gnome.org/sources/libcroco/0.6/libcroco-0.6.13.tar.xz	767ec234ae7aa684695b3a735548224888132e063f92db585759b422570621d4	libcroco-0.6.13.tar.xz
+base	librsvg	2.40.23	https://gitlab.gnome.org/GNOME/librsvg/-/archive/librsvg-gtk-2.40.23/librsvg-librsvg-gtk-2.40.23.tar.gz	103e407bf99bceac90f39a04aa7b1599bdb98d220cc2aff75454d74230fe2905	librsvg-gtk-2.40.23.tar.gz
