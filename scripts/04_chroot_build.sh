@@ -105,8 +105,8 @@ ALL_PHASES=(
     # Lot stockage (1/3) : socle GLib et moteurs requis par polkit, libblockdev
     # et udisks. gettext fournit les outils (msgfmt) qu'ils exigent.
     gettext libffi glib libgudev duktape
-    # GTK4's fallback librsvg requires libxml2; build it from source so the
-    # graphical stack remains reproducible and offline.
+    # GTK4's pinned librsvg fallback requires libxml2; build it from source
+    # so the graphical stack remains reproducible and offline.
     libxml2
     libelf
     # Le kconfig du noyau régénère lexer.lex.c (et parser.tab.c) depuis
@@ -157,7 +157,7 @@ ALL_PHASES=(
     # (barres, notifications, lanceurs) et les applications tierces. Après
     # wayland/libxkbcommon/pixman ; le backend X11 de GTK reste coupé.
     freetype libpng libjpeg libtiff fontconfig harfbuzz fribidi cairo pango gdk_pixbuf \
-    libcroco librsvg \
+    libcroco \
     graphene libepoxy gtk gtk4-layer-shell \
     fonts mako-notify fuzzel foot
     # Chaîne X pour XWayland (v0.4 étape 4) : le serveur autonome exige
@@ -1933,21 +1933,6 @@ phase_libcroco() {
     run chroot_run "cd '$d'/build7 && make install"
 }
 
-# librsvg 2.40.23 est la version explicitement compatible acceptée par GTK
-# 4.20.4 en repli. Cette branche C est légère et évite Rust + crates réseau;
-# génération du tarball GitLab épinglée par SHA-256. Elle requiert libxml2,
-# libcroco, cairo, pango et gdk-pixbuf, tous construits avant elle.
-phase_librsvg() {
-    require_archive librsvg
-    local d; d="$(ci_work librsvg)"
-    log "configure librsvg 2.40.23 (meson)"
-    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Ddefault_library=shared -Dtests=disabled -Drsvg-convert=disabled -Drsvg-view-3=disabled"
-    log "compilation librsvg"
-    run chroot_run "cd '$d' && ninja -C build7"
-    log "installation librsvg"
-    run chroot_run "cd '$d' && ninja -C build7 install"
-}
-
 phase_graphene() {
     require_archive graphene
     local d; d="$(ci_work graphene)"
@@ -1973,6 +1958,13 @@ phase_libepoxy() {
 phase_gtk() {
     require_archive gtk
     local d; d="$(ci_work gtk)"
+    require_archive librsvg
+    local rsvg; rsvg="$(ci_work librsvg)"
+    # GTK 4.20 hard-requires librsvg but its supported 2.40.23 fallback is
+    # a Meson subproject (it intentionally has no standalone .pc/install
+    # target). Vendor its pinned source into GTK so Meson can wire the
+    # dependency and headers directly, with --wrap-mode=nodownload intact.
+    run chroot_run "rm -rf '$d/subprojects/librsvg' && cp -a '$rsvg' '$d/subprojects/librsvg'"
     log "configure gtk4 (meson, backend Wayland seul)"
     run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dintrospection=disabled -Ddocumentation=false -Dman-pages=false -Dbuild-tests=false -Dbuild-testsuite=false -Dbuild-examples=false -Dbuild-demos=false -Dmedia-gstreamer=disabled -Dprint-cups=disabled -Dvulkan=disabled -Dcloudproviders=disabled -Dtracker=disabled -Dcolord=disabled -Daccesskit=disabled -Dx11-backend=false -Dwayland-backend=true -Dsysprof=disabled"
     log "compilation gtk4"
