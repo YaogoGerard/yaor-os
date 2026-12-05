@@ -350,10 +350,17 @@ sans recompiler le compositor.
 
 ## v0.8 — projection interopérable des espaces (pilote)
 
-`ext_workspace_manager_v1` (protocole staging `ext-workspace-v1`) expose le modèle
-`LayoutState` de YAOR aux clients Wayland génériques. `yaor-panel` consomme ce standard
-depuis le 2 décembre 2026 ; `yaor_workspace_v1` est conservé comme alias de compatibilité
-pour `yaor-ctl` et les anciens binaires.
+`ext_workspace_manager_v1` (protocole Wayland staging `ext-workspace-v1`) expose le modèle
+d'espace de YAOR aux clients Wayland génériques. Le compositor l'expose et `yaor-panel`
+le consomme depuis le 2 décembre 2026 ; `yaor_workspace_v1` reste le canal privé de
+compatibilité de `yaor-ctl` (commandes d'espace et `send_focused`).
+
+Le même jour, le compositor expose trois protocoles de session supplémentaires :
+`ext-idle-notify-v1` (inactivité par siège, synchronisé avec `idle-inhibit-v1`),
+`ext-session-lock-v1` (verrouillage, surfaces plein écran sur fond noir) et
+`ext-data-control-v1` (gestionnaires de presse-papiers). Ces globals sont compilés et
+testés unitairement ; **aucun client de verrouillage ou de veille n'est encore livré** et
+l'interopérabilité en session QEMU reste à valider.
 
 - Un groupe unique couvre toutes les sorties, car le modèle courant garde un index
   d'espace global partagé entre sorties.

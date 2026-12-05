@@ -1,6 +1,6 @@
 # Revue de conformité documentaire : RECIPE v4.0
 
-> **Version** 0.3 · **Statut** En relecture · **Date** 01/12/2026
+> **Version** 0.4 · **Statut** En relecture · **Date** 05/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** référent technique et référent protection des données à désigner
 
 ## 1. Portée
@@ -27,13 +27,14 @@ certification normative.
 
 ## 3. Contrôles automatisés / reproductibles
 
-Contrôles effectués le 01/12/2026 : 0 lien Markdown relatif mort ; JSON des tokens et du
-catalogue sonore parsables ; 12/12 documents socle présents ; 53 exigences logicielles,
-qualité et matérielles reliées à 53 lignes de traçabilité ; 46 identifiants de test dans le
-résumé, chacun avec une section détaillée. `cargo check --workspace --all-targets --offline`
-PASS et `cargo test --workspace --offline` PASS (226 tests, 0 échec). Sept avertissements
-viennent de Smithay vendored, aucun des crates YAOR. Ces résultats ne remplacent pas les
-tests QEMU ni ne transforment un résultat historique en résultat courant.
+Contrôles effectués le 05/12/2026 : 0 lien Markdown relatif mort ; JSON des tokens et du
+catalogue sonore parsables ; 12/12 documents socle présents. `cargo check --workspace
+--all-targets --offline` PASS et `cargo test --workspace --offline` PASS (206 tests,
+32 suites, 0 échec), sur le commit `bca618d` avec le rootfs cible construit localement.
+Sept avertissements viennent de Smithay vendored, aucun des crates YAOR. Les comptages
+d'exigences et d'identifiants de test de la revue du 01/12 n'ont pas été refaits. Ces
+résultats ne remplacent pas les tests QEMU ni ne transforment un résultat historique en
+résultat courant.
 
 ## 4. Écarts à ne pas masquer
 
@@ -45,6 +46,9 @@ tests QEMU ni ne transforment un résultat historique en résultat courant.
 6. L'ISO v0.7 et le démarrage du bureau doivent être revalidés après les derniers commits.
 7. Les caractéristiques du logo sont des spécifications de travail ; antériorité, droits et
    validation graphique indépendante restent ouverts.
+8. `ext-idle-notify-v1`, `ext-session-lock-v1` et `ext-data-control-v1` sont exposés par le
+   compositor, mais aucun client de verrouillage ou de veille n'est livré et leur
+   interopérabilité n'a pas été validée en QEMU.
 
 ## 5. Actions de clôture
 

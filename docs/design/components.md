@@ -1,6 +1,6 @@
 # Composants logiciels : YAOR OS
 
-> **Version** 0.3 · **Statut** Brouillon · **Date** 01/12/2026
+> **Version** 0.4 · **Statut** Brouillon · **Date** 05/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 Ce document est l'**index** des composants internes (crates et binaires de
@@ -25,9 +25,13 @@ Ce document est l'**index** des composants internes (crates et binaires de
 | Compositor | `yaor-compositor` | Smithay 0.7 : DRM/KMS, composition, fenêtrage (master-stack, cascade, flottant), couches layer-shell, raccourcis, lancement des outils, décorations serveur, XWayland, verre des barres de titre, journal du renderer |
 | Configuration | `yaor-config` | Lecture/écriture de `desktop.toml`, présets `[theme]`, bornes, édition ligne à ligne (commentaires conservés) |
 | Interface | `yaor-ui` | `Painter` (couture CPU/GL), matériau verre, icônes vectorielles, typographie Inter, flou, widgets |
-| Protocoles | `wayland-protocols` + `yaor-protocol` | `ext-workspace-v1` public pour les clients de session ; `yaor_workspace_v1` privé conservé pour compatibilité CLI (`yaor-ctl`) |
+| Protocoles | `wayland-protocols` + `yaor-protocol` | `ext-workspace-v1` public pour les clients de session ; `ext-idle-notify-v1`, `ext-session-lock-v1` et `ext-data-control-v1` exposés par le compositor ; `yaor_workspace_v1` privé conservé pour compatibilité CLI (`yaor-ctl`) |
 | Système | `yaor-sys` | Instance unique (`NOM.pid`), utilitaires |
 | Commun | `yaor-common` | Types partagés |
+
+Les protocoles `ext-idle-notify-v1`, `ext-session-lock-v1` et `ext-data-control-v1` sont
+exposés depuis le 02/12/2026. Aucun client de verrouillage ou de veille n'est encore
+livré : la capacité existe côté compositor, sans parcours utilisateur encore validé.
 
 ## 2. Bureau
 
@@ -35,7 +39,7 @@ Ce document est l'**index** des composants internes (crates et binaires de
 |---|---|---|
 | Panel | `yaor-panel` | Barre supérieure, menu, taskbar, tray ; point d'entrée des applications internes |
 | Dock | `yaor-dock` | Dock flottant centré du profil macOS-like, sans zone exclusive |
-| Notifications | `yaor-notifyd`, `yaor-notify` | Démon YN1 (socket, historique, DND) et CLI d'envoi |
+| Notifications | `yaor-notifyd`, `yaor-notify` ; `mako` (rôle `notifications`) | Démon YN1 (socket, historique, DND) et CLI d'envoi ; `mako` est sélectionnable par `[clients]` mais n'alimente pas l'historique |
 | Centre de contrôle | `yaor-center` | Réseau, volume, luminosité, batterie, silence, bascule verre, historique, alimentation |
 | Lanceur | `fuzzel` (client tiers) | Recherche d'applications et exécution ; rôle `launcher` de `[clients]` (ADR-030). `yaor-launcher` retiré — ni calculatrice ni `> commande` |
 | Sélecteur | `yaor-switcher` | Alt+Tab (validation au relâchement) et vue d'ensemble |

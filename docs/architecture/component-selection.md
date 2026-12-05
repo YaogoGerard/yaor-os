@@ -54,9 +54,9 @@ Existe-t-il une solution ?
 
 ## Bureau complet : candidats open source (ADR-030)
 
-**Aucun candidat ci-dessous n'est encore sélectionné.** Vérification documentaire limitée
-aux dépôts et guides officiels consultés le 01/12/2026. La compatibilité avec Smithay/YAOR
-doit être prouvée en QEMU. YAOR expose `wlr-layer-shell`,
+**Les candidats non marqués « Sélectionné » ne sont pas adoptés.** Vérification documentaire
+limitée aux dépôts et guides officiels consultés les 01–02/12/2026. La compatibilité avec
+Smithay/YAOR doit être prouvée en QEMU. YAOR expose `wlr-layer-shell`,
 `wlr-foreign-toplevel-management` et, depuis le pilote v0.8, le protocole staging public
 `ext-workspace-v1`. `yaor-panel` consomme maintenant ce protocole public ; le protocole
 privé `yaor_workspace_v1` reste servi pour compatibilité avec `yaor-ctl` et les anciens
@@ -120,7 +120,7 @@ porteur du projet. Aucun composant YAOR n'est retiré avant cette validation.
 5. Faire valider les captures et parcours par le porteur du projet ; ne retirer l'ancien
    composant qu'après parité fonctionnelle et critère UX accepté.
 
-Sources amont consultées le 01/12/2026 : Waybar README + `waybar-wlr-taskbar(5)` ;
+Sources amont consultées les 01–02/12/2026 : Waybar README + `waybar-wlr-taskbar(5)` ;
 Ashell README, protocole générique et release 0.12.1 ; Wayle guide/README et release 0.7.1 ;
 SwayNotificationCenter README/release ; mako README/release ; Fuzzel README/release ;
 foot README + `foot.ini(5)` + `meson_options.txt` (release 1.21.0) ;

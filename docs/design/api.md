@@ -1,6 +1,6 @@
 # API et interfaces : YAOR OS
 
-> **Version** 0.1 · **Statut** Brouillon · **Date** 29/11/2026
+> **Version** 0.2 · **Statut** Brouillon · **Date** 02/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 YAOR n'expose pas d'API HTTP. Ses interfaces sont des **lignes de commande**, un
@@ -71,9 +71,17 @@ décodage invalide renvoie une erreur explicite, jamais une panique.
 | `zwlr_layer_shell_v1` | Panel, dock, notifications, outils superposés |
 | `zwlr_foreign_toplevel_management_v1` | Liste des fenêtres (taskbar, dock, sélecteur) |
 | `wp_viewporter` | Bouchon 1×1 étiré et cartes (ADR-029) |
-| `ext-workspace-v1` | Protocole public (staging) : énumération et activation des espaces (compositor ↔ panel et clients Wayland génériques) |
-| `yaor_workspace_v1` | Protocole privé de compatibilité : espaces (compositor ↔ `yaor-ctl` uniquement) |
+| `ext-workspace-v1` | Protocole Wayland public staging : énumération et activation des espaces (compositor ↔ `yaor-panel` et clients génériques) |
+| `ext-idle-notify-v1` | Notifications d'inactivité par siège (compositor ↔ clients de veille) |
+| `ext-session-lock-v1` | Verrouillage de session ; surfaces plein écran sur fond noir pendant la session verrouillée (compositor ↔ client de verrou) |
+| `ext-data-control-v1` | Accès clipboard aux gestionnaires de presse-papiers ; couvre aussi la sélection primaire |
+| `yaor_workspace_v1` | Protocole privé de compatibilité : commandes d'espace et `send_focused` (compositor ↔ `yaor-ctl`) |
 | X11 via XWayland | Compatibilité des clients X11 |
+
+Les globals `ext-idle-notify-v1`, `ext-session-lock-v1` et `ext-data-control-v1` sont
+implémentés côté compositor. Le dépôt ne fournit encore ni client de verrouillage ni
+client de veille ; le support compilé ne constitue pas une validation d'interopérabilité
+en session QEMU.
 
 ## 5. Interfaces internes
 
@@ -92,3 +100,10 @@ décodage invalide renvoie une erreur explicite, jamais une panique.
 - Un préset est un jeu complet de champs `[theme]` ; `tune` passe le nom à `custom`.
 - Aucune interface n'est stable avant v1.0 ; tout changement cassant est consigné dans un
   ADR et dans l'historique du présent document.
+
+## 7. Historique
+
+- v0.2 (02/12/2026) : état des protocoles publics aligné sur ADR-032 et sur la migration de
+  `yaor-panel` vers `ext-workspace-v1` ; ajout de `ext-idle-notify-v1`,
+  `ext-session-lock-v1` et `ext-data-control-v1` ; compatibilité privée `yaor-ctl` explicitée.
+- v0.1 (29/11/2026) : première description des interfaces du système.

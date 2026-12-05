@@ -48,7 +48,7 @@ n'importe quelle implémentation, y compris en Rust.
 | Barre, dock, panneaux, superpositions | `zwlr_layer_shell_v1` | Exposé |
 | Liste des fenêtres, activation, minimisation | `zwlr_foreign_toplevel_management_v1` | Exposé |
 | Espaces de travail (lecture + activation) | `ext-workspace-v1` | Exposé — **panel migré** (2026-12-02) |
-| Espaces — canal historique | `yaor_workspace_v1` (privé) | **Alias de compat** : plus consommé que par `yaor-ctl` |
+| Espaces — canal historique | `yaor_workspace_v1` (privé) | **Alias de compat** : n'est plus consommé que par `yaor-ctl` |
 | Focus motivé (lanceur, notification, lien) | `xdg-activation-v1` | Exposé |
 | Verrouillage de session | `ext-session-lock-v1` | Exposé (ADR-031) |
 | Inactivité / veille | `ext-idle-notify-v1` | Exposé (ADR-031) |

@@ -40,8 +40,8 @@ fournit un environnement de bureau complet ; il ne fournit pas de suite applicat
 ## 4. Stratégie de solution
 
 1. **Réutiliser** l'écosystème Linux (noyau, systemd, Mesa, PipeWire, libinput).
-2. **Un seul fournisseur par besoin** : un composant Rust retenu remplace son homologue
-   C/GNU (RG-001, ADR-017).
+2. **Un seul fournisseur par besoin** : un composant retenu remplace son homologue
+   seulement après décision et validation de son périmètre (RG-001, ADR-017, ADR-030).
 3. **Un seul Desktop Core** : profils et thèmes sont des configurations relues à chaud.
 4. **Une couture de rendu** (`Painter`) : le CPU est la référence et le repli ; le GPU
    s'y branchera sans réécrire les widgets (ADR-026, [`préparation GL`](../testing/gl-preparation-v07.md)).
@@ -82,7 +82,7 @@ Matériel
 | Rendu | Mesa + libdrm, CPU de référence | ADR-024 |
 | Audio | PipeWire + wireplumber | ADR-024 |
 | Entrée | libinput + libevdev | ADR-024 |
-| Bureau | composants Rust YAOR | ADR-028 |
+| Bureau | composants YAOR et clients tiers configurés par rôle | ADR-028, ADR-030, ADR-031 |
 
 Détail et justification : `architecture/component-selection.md`.
 
@@ -128,7 +128,7 @@ reproductibilité, sauvegarde et retour arrière.
 
 ## 9. Décisions d'architecture
 
-Les décisions sont consignées dans `docs/adr/` (ADR-000 à ADR-030). Le registre
+Les décisions sont consignées dans `docs/adr/` (ADR-000 à ADR-032). Le registre
 `ADR-000-registre-des-decisions.md` en donne l'index. Toute nouvelle décision remplace
 l'ancienne ; elle ne la réécrit pas.
 

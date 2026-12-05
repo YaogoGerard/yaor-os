@@ -3,7 +3,7 @@
 **Statut :** Accepté
 **Date :** 2026-10-13
 **Décisionnaire(s) :** Équipe YAOR
-**Décisions liées :** ADR-001 à ADR-030
+**Décisions liées :** ADR-001 à ADR-032
 
 ## Contexte
 
@@ -72,6 +72,8 @@ ADR dédié.
 | 51 | Identité « Braise » | **palette graphite/braise, Inter, icônes vectorielles, `Painter` CPU étalon** — voir ADR-028 |
 | 52 | Surfaces superposées et mémoire | **bouchon 1×1 + carte, fond ÷8, `malloc_trim` ; coût mémoire proportionnel à la carte** — voir ADR-029 |
 | 53 | Stratégie du desktop | **conserver le compositor YAOR ; réutiliser des clients open source maintenus ; Rust quand mature ; mémoire mesurée** — voir ADR-030 |
+| 54 | Remplacement des clients | **remplacer le maximum de clients par des solutions Rust/open source, sous contrainte de RAM ; mesurer avant d'adopter** — voir ADR-031 |
+| 55 | Contrats inter-composants | **protocoles publics d'abord ; les canaux privés restent des alias de compatibilité** — voir ADR-032 |
 
 ## Conséquences
 

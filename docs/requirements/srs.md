@@ -2,7 +2,7 @@
 
 > **Version** 0.6 · **Statut** Brouillon · **Date** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
-> **Décisions liées** ADR-000 à ADR-030
+> **Décisions liées** ADR-000 à ADR-032
 
 Les mots-clés **DOIT**, **NE DOIT PAS**, **DEVRAIT**, **NE DEVRAIT PAS** et **PEUT** ont
 le sens de la RFC 2119 / RFC 8174. Les exigences ont le statut **Proposée** jusqu'à leur

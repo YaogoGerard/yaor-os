@@ -1,6 +1,6 @@
 # Rapport de test : YAOR OS v0.7
 
-> **Version** 0.5 · **Statut** En relecture · **Date** 01/12/2026
+> **Version** 0.6 · **Statut** En relecture · **Date** 05/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 
 Ce rapport consigne les résultats **mesurés** de la version 0.7 (« Verre » + identité
@@ -8,9 +8,10 @@ Ce rapport consigne les résultats **mesurés** de la version 0.7 (« Verre » +
 détaillées (`testing/evidence-graphics.md`, `testing/handover-v07-verre.md`,
 `testing/handover-v07-glowup.md`).
 
-**Verdict** : vérifications Rust (`cargo check`, `cargo test`) et build de livraison
-**PASS** le 01/12 ; validation graphique de l'image courante **en cours** (VM relancée). Le
-rapport reste en relecture jusqu'à la confirmation visuelle de la session QEMU.
+**Verdict** : vérifications Rust (`cargo check`, `cargo test`) **PASS** le 05/12/2026 sur le
+commit `bca618d` ; le build de livraison et la validation graphique de l'image courante ne
+sont pas rejoués dans cette révision. Le rapport reste en relecture jusqu'à la confirmation
+visuelle de la session QEMU.
 
 ## 1. Objet et périmètre
 
@@ -18,7 +19,7 @@ rapport reste en relecture jusqu'à la confirmation visuelle de la session QEMU.
 |---|---|
 | Version produit | 0.7 |
 | Image | `yaor-desktop-x86_64-0.2.0.iso` (version d'image 0.2.0, ADR-022) |
-| Commit du code testé | `2ac465a` (source inchangée depuis ; modifications de documentation hors commit pendant la revue) |
+| Commit du code testé | `bca618d` (05/12/2026 ; seules des modifications de documentation hors commit pendant la revue) |
 | Environnement hôte | Linux x86_64, Rust épinglé, build hors ligne |
 | Environnement invité | QEMU, 2 Go, 4 vCPU, `virtio-vga-gl` |
 | Auteur du rapport | mainteneur du dépôt |
@@ -27,11 +28,11 @@ rapport reste en relecture jusqu'à la confirmation visuelle de la session QEMU.
 
 | Contrôle | Commande | Résultat |
 |---|---|---|
-| Analyse statique | `PKG_CONFIG_PATH=/tmp/opencode/rootfs-live/usr/lib/pkgconfig PKG_CONFIG_SYSROOT_DIR=/tmp/opencode/rootfs-live cargo check --workspace --all-targets --offline` | **PASS** le 01/12/2026 — 0 erreur ; 7 avertissements dans Smithay vendored, aucun avertissement dans les crates YAOR |
-| Tests unitaires et composants | `PKG_CONFIG_PATH=/tmp/opencode/rootfs-live/usr/lib/pkgconfig PKG_CONFIG_SYSROOT_DIR=/tmp/opencode/rootfs-live cargo test --workspace --offline` | **PASS** le 01/12/2026 — 231 tests, 0 échec (dont 3 pour le contrat `ext-workspace-v1`) ; 7 avertissements dans Smithay vendored |
-| Build de livraison | `cargo build --release --workspace --offline` | **PASS** le 01/12/2026 — 1 min 56 s, 0 erreur |
+| Analyse statique | `PKG_CONFIG_PATH=../build/rootfs/usr/lib/pkgconfig PKG_CONFIG_SYSROOT_DIR=../build/rootfs cargo check --workspace --all-targets --offline` | **PASS** le 05/12/2026 — 0 erreur ; 7 avertissements dans Smithay vendored, aucun avertissement dans les crates YAOR |
+| Tests unitaires et composants | `PKG_CONFIG_PATH=../build/rootfs/usr/lib/pkgconfig PKG_CONFIG_SYSROOT_DIR=../build/rootfs cargo test --workspace --offline` | **PASS** le 05/12/2026 — 206 tests répartis sur 32 suites, 0 échec (dont 3 pour le contrat `ext-workspace-v1`) ; 7 avertissements dans Smithay vendored |
+| Build de livraison | `cargo build --release --workspace --offline` | **PASS historique** le 01/12/2026 — 1 min 56 s, 0 erreur ; non relancé pour cette revue |
 | Fermeture des dépendances | `readelf -d` contre le rootfs cible | **PASS historique** sur l'ensemble testé ; non relancé pour cette revue |
-| Résolution hors ligne | `cargo check` et `cargo test` avec `--offline` ; métadonnées workspace | **PASS** — 21 packages résolus avec le lockfile |
+| Résolution hors ligne | `cargo check` et `cargo test` avec `--offline` ; métadonnées workspace | **PASS** — 19 packages du workspace résolus avec le lockfile |
 | Encodage | scan U+FFFD / CRLF / cyrillique | **PASS historique** — non relancé pendant cette revue |
 
 **Condition de build** : les bibliothèques de référence sont celles du rootfs cible, pas
@@ -39,10 +40,13 @@ celles de l'hôte :
 
 ```sh
 cd components
-PKG_CONFIG_PATH=/tmp/opencode/rootfs-live/usr/lib/pkgconfig \
-PKG_CONFIG_SYSROOT_DIR=/tmp/opencode/rootfs-live \
+PKG_CONFIG_PATH=../build/rootfs/usr/lib/pkgconfig \
+PKG_CONFIG_SYSROOT_DIR=../build/rootfs \
 cargo build --release --workspace --offline
 ```
+
+La revue du 05/12/2026 a utilisé le rootfs construit localement dans `build/rootfs`, qui
+tient lieu de rootfs cible de référence pour cette vérification.
 
 Sans `PKG_CONFIG_SYSROOT_DIR`, le linker prend les bibliothèques de l'hôte et produit un
 binaire non exécutable dans l'image (voir § 6, écart E-01).
@@ -56,6 +60,7 @@ binaire non exécutable dans l'image (voir § 6, écart E-01).
 | Audio PipeWire/WirePlumber | TEST-AUD-001 | PASS historique (QEMU HDA ; pas revalidé après les derniers commits) | `evidence-graphics.md` |
 | Compositor | TEST-GFX-003/004 | PASS | `evidence-graphics.md` |
 | Espaces interopérables (`ext-workspace-v1`) | TEST-WS-002 | **PARTIEL** — implémentation compilée, 3 tests unitaires PASS ; client indépendant sous QEMU non exécuté | `design/compositor.md` § v0.8 |
+| Verrouillage, inactivité, presse-papiers (`ext-session-lock-v1`, `ext-idle-notify-v1`, `ext-data-control-v1`) | — | **PARTIEL** — globals implémentés dans le compositor, `cargo check` PASS ; aucun client de verrou/veille, aucune validation QEMU | `adr/ADR-031`, `adr/ADR-032` |
 | Desktop Core, tiling, multi-écrans | TEST-DESK-001 | PASS | `evidence-graphics.md` |
 | Profils classique / macOS / tiling | TEST-UI-001/002/003/004 | PASS | `evidence-graphics.md` |
 | Matière verre et Braise | TEST-UI-005 | PASS (26 contrôles `qa-glass` ; tiling non capturé) | `handover-v07-verre.md` |
@@ -100,6 +105,9 @@ les contrôles bloquants de clôture.
 ## 6. Ce qui n'a pas été testé
 
 - Session graphique de l'ISO corrigée (contrôle bloquant, § 4).
+- Interopérabilité des protocoles `ext-idle-notify-v1`, `ext-session-lock-v1` et
+  `ext-data-control-v1` : aucun client de verrouillage ou de veille n'est livré.
+- Parcours de verrouillage/déverrouillage et reprise après veille (aucun essai).
 - Parité GPU sur matériel réel (seul VirGL/llvmpipe a été exercé).
 - Accessibilité et sortie vocale Mooré (v0.8).
 - Lecture des sons dans le système et écoute utilisateur (les assets seuls ont été testés statiquement).
@@ -116,6 +124,11 @@ les contrôles bloquants de clôture.
 
 ## 8. Historique
 
+- v0.6 (05/12/2026) : revue sur le commit `bca618d` — `cargo check` et `cargo test`
+  PASS (206 tests, 32 suites), avec le rootfs construit localement ; protocoles
+  `ext-idle-notify-v1`, `ext-session-lock-v1` et `ext-data-control-v1` consignés comme
+  implémentés sans client ni validation QEMU ; build release non relancé. Le décompte de
+  206 tests remplace celui de 231 utilisé le 01/12.
 - v0.5 (01/12/2026) : pilote `ext-workspace-v1` implémenté et testé (231 tests PASS), build
   release PASS, ISO de test reconstruite et VM relancée ; confirmation visuelle en attente.
 - v0.4 (01/12/2026) : revue documentaire RECIPE, traçabilité HRS et exigences audio
