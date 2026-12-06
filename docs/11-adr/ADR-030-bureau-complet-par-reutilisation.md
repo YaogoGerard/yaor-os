@@ -1,7 +1,7 @@
 # ADR-030 — Bureau complet par réutilisation, compositor YAOR conservé
 
 **Statut :** Accepté
-**Date :** 2026-12-01
+**Date :** 01/12/2026
 **Décisionnaire(s) :** Porteur du projet
 **Décisions liées :** ADR-002, ADR-005, ADR-017, ADR-024, ADR-026, ADR-028, ADR-029
 

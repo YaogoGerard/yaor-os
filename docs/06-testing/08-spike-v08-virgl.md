@@ -1,7 +1,8 @@
 # Spike VirGL v0.8 : YAOR OS
 
-> **Version** 0.2 · **Statut** En relecture · **Date** 05/12/2026
+> **Version** 0.2 · **Statut** En relecture · **Dernière mise à jour** 05/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 > **Note de lecture (05/12/2026).** Les chiffres RAM de ce spike (« +89 Mo »,
 > `MemAv 1919→1803 Mo`, compositor 15,4 → 104 Mo RSS) proviennent d'une analyse

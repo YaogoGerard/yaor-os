@@ -1,7 +1,7 @@
 # ADR-024 — Base graphique v0.3 : mesa, libinput, Wayland, PipeWire
 
 **Statut :** Accepté
-**Date :** 2026-10-21
+**Date :** 21/10/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-002, ADR-004, ADR-005, ADR-009, ADR-012, ADR-014
 

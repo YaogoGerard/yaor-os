@@ -1,7 +1,7 @@
 # ADR-017 — Lot Rust : findutils et non-duplication des outils
 
 **Statut :** Accepté
-**Date :** 2026-10-14
+**Date :** 14/10/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-000, ADR-002, ADR-009, ADR-012
 

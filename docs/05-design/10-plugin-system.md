@@ -1,7 +1,8 @@
 # Système de plugins : YAOR OS
 
-> **Version** 0.2 · **Statut** Brouillon · **Date** 01/12/2026
+> **Version** 0.2 · **Statut** Brouillon · **Dernière mise à jour** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 ## Statut
 

@@ -1,7 +1,8 @@
 # Revue de conformité documentaire : RECIPE v4.0
 
-> **Version** 0.7 · **Statut** En relecture · **Date** 06/12/2026
+> **Version** 0.8 · **Statut** En relecture · **Dernière mise à jour** 06/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** référent technique et référent protection des données à désigner
+> **Vérifié le** — · **Périmètre** —
 
 ## 1. Portée
 
@@ -15,7 +16,7 @@ certification normative.
 | Domaine | État | Éléments de preuve / blocage |
 |---|---|---|
 | Socle : product, requirements, architecture, security, design, testing | Présent | 12 documents socle recensés ; exigences et traçabilité dans SRS + matrice |
-| En-têtes et statut | **Incomplets au sens de l'outil officiel** : « Version », « Statut », « Responsable », « Relecteurs » présents, mais « Dernière mise à jour », « Vérifié le » et « Périmètre » absents des 112 documents ; dates d'ADR en `AAAA-MM-JJ` au lieu de `JJ/MM/AAAA` | Aucun statut **Validé** tant qu'un relecteur distinct n'a pas approuvé |
+| En-têtes et statut | **Complets au sens de l'outil officiel** : les 111 documents portent l'en-tête attendu (7 champs standard, ou format ADR `Statut`/`Date`) ; le gabarit `00-template.md` conserve ses placeholders ; « Vérifié le — » et « Périmètre — » restent admis pour un Brouillon ; dates d'ADR en `JJ/MM/AAAA` | Aucun statut **Validé** tant qu'un relecteur distinct n'a pas approuvé |
 | Identifiants | Présents | REQ-SW, REQ-NF, RG et TEST ; contrôle croisé à refaire à chaque changement |
 | Marque | Documents et SVG présents | Recherche d'antériorité, titularité, tests d'impression et lisibilité encore ouverts |
 | UI/UX | Documents de conception présents | Recherche utilisateur et tests non réalisés ; les nouveaux fichiers sont protocoles/hypothèses |
@@ -29,7 +30,7 @@ certification normative.
 
 Contrôles documentaires effectués le 06/12/2026 : 0 lien Markdown relatif mort ; JSON des
 tokens et du catalogue sonore parsables ; 12/12 documents socle présents. Nommage partie 12
-conforme depuis la renumérotation du 06/12/2026 (dossiers `01-` à `10-`, annexes
+conforme depuis la renumérotation du 06/12/2026 (dossiers `01-` à `08-` et `10-`, annexes
 `11-adr/`, `12-contributing/`, `99-review.md`, index `00-index.md`, gabarit
 `00-template.md` ; noms `ADR-xxx-…` conservés) ; 0 chemin ancien restant dans `docs/` et
 le `README.md` racine. Les comptages ont été refaits :
@@ -42,14 +43,14 @@ le rootfs cible construit localement. Sept avertissements viennent de Smithay ve
 aucun des crates YAOR. Ces résultats ne remplacent pas les tests QEMU ni ne transforment
 un résultat historique en résultat courant.
 
-`python3 tools/check_docs.py docs/` (outillage RECIPE) : **327 erreurs** après renumérotation,
-contre **1 126** avant celle-ci — la conformité de nommage (partie 12) élimine la majorité
-des erreurs. Les 327 restantes ne relèvent pas du nommage : en-têtes sans « Dernière mise
-à jour », « Vérifié le », « Périmètre » (112 documents), dates d'ADR au format ISO (34 ADR),
-statut non canonique d'ADR-012, identifiants `TEST` comptés « définis 2 fois » (tableau
-récapitulatif + sections détaillées de `02-test-cases.md`) et un identifiant de test
-inexistant cité dans `02-commits.md` (corrigé dans la foulée : renvoyé vers
-`TEST-SEC-001`, étape 1).
+`python3 tools/check_docs.py docs/` (outillage RECIPE) : **50 erreurs**, toutes des
+identifiants `TEST` comptés « définis 2 fois » dans `02-test-cases.md` (tableau
+récapitulatif + sections détaillées ; certains identifiants y apparaissent trois fois).
+La passe d'en-têtes du 06/12/2026 a ajouté « Dernière mise à jour », « Vérifié le » et
+« Périmètre » aux 111 documents (le gabarit `11-adr/00-template.md` garde ses
+placeholders), converti les dates des 33 ADR en `JJ/MM/AAAA` et canonisé le statut
+d'ADR-012 ; la renumérotation avait déjà ramené le total de 1 126 à 327 erreurs. L'identifiant de test inexistant cité dans `02-commits.md` a été corrigé
+dans la foulée (renvoi vers `TEST-SEC-001`, étape 1).
 
 ## 4. Écarts à ne pas masquer
 
@@ -79,21 +80,21 @@ inexistant cité dans `02-commits.md` (corrigé dans la foulée : renvoyé vers
     mêmes inexactitudes que celles relevées dans la doc — `components/yaor-config/default.toml`
     (commentaire obsolète) et `config/rootfs/etc/sysupdate.d/*.transfer` (« SHA256SUMS.asc »
     alors que sysupdate 262 attend `SHA256SUMS.gpg`). À corriger dans une passe code.
-12. En-têtes incomplets au sens de `tools/check_docs.py` : « Dernière mise à jour »,
-    « Vérifié le » et « Périmètre » absents des 112 documents (le champ « Date » existant
-    doit être renommé « Dernière mise à jour ») ; dates des 34 ADR en `AAAA-MM-JJ` au lieu
-    de `JJ/MM/AAAA` ; statut d'ADR-012 (« Accepté — remplacé en partie par ADR-019 »)
-    hors valeurs canoniques ; les 47 cas `TEST` sont comptés « définis 2 fois » car le
-    tableau récapitulatif et les sections détaillées de `02-test-cases.md` définissent
-    chacun les identifiants. Aucune de ces erreurs ne bloque un statut Brouillon/En
-    relecture, mais la checklist RECIPE exige un checker sans erreur.
+12. En-têtes conformes depuis le 06/12/2026 : les 111 documents portent l'en-tête attendu
+    (7 champs standard, ou format ADR `Statut`/`Date`), le gabarit garde ses placeholders,
+    les dates des 33 ADR sont en `JJ/MM/AAAA` et le statut d'ADR-012 est canonique. Les
+    documents encore « En relecture » portent aussi `Vérifié le —` faute de vérification
+    de contenu indépendante. Reste la double définition des 47 identifiants `TEST` (tableau
+    récapitulatif + sections détaillées), qui produit 50 erreurs du checker. Aucune de
+    ces erreurs ne bloque un statut Brouillon/En relecture, mais la checklist RECIPE exige
+    un checker sans erreur.
 
 ## 5. Actions de clôture
 
 | Action | Responsable | Échéance |
 |---|---|---|
 | Relecture indépendante du socle et des ADR | Référent technique | Avant déclaration « documentation validée » |
-| Passe d'en-têtes : ajouter « Dernière mise à jour », « Vérifié le », « Périmètre » aux 112 documents, convertir les dates d'ADR en `JJ/MM/AAAA`, statut canonique d'ADR-012, arbitrer la double définition des `TEST` | Mainteneur | Avant de viser un checker sans erreur |
+| Arbitrer la double définition des identifiants `TEST` (tableau récapitulatif + sections détaillées de `02-test-cases.md`) | Mainteneur | Avant de viser un checker sans erreur |
 | Relecture protection des données et sources légales officielles | Juriste/référent dédié | Avant distribution publique |
 | Définir la clé et la garde de publication, puis vérifier une ISO signée | Mainteneur | Avant toute distribution |
 | Provisionner le trousseau `import-pubring` et tester la vérification de bout en bout (`Verify=yes`, défaut sysupdate 262) ; prévoir la vérification par signature dans `yaor-install` (refuse `Verify=signature` en v0.2) | Mainteneur | Avant activation de la vérification des mises à jour |

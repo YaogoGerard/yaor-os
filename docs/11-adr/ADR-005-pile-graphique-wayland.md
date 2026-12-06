@@ -1,7 +1,7 @@
 # ADR-005 — Pile graphique Wayland
 
 **Statut :** Accepté
-**Date :** 2026-10-13
+**Date :** 13/10/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-002, ADR-004, ADR-006
 

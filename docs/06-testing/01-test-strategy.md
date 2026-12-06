@@ -1,7 +1,8 @@
 # Stratégie de test : YAOR OS
 
-> **Version** 0.5 · **Statut** Brouillon · **Date** 05/12/2026
+> **Version** 0.5 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 Ce document définit les niveaux de test, les environnements, les critères d'entrée et de
 sortie, et la politique de non-régression. Les cas sont dans `06-testing/02-test-cases.md` ; les

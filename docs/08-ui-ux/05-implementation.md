@@ -1,7 +1,8 @@
 # Implémentation de l'interface : YAOR OS
 
-> **Version** 0.3 · **Statut** Brouillon · **Date** 05/12/2026
+> **Version** 0.3 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 Ce document relie la conception d'interface au code. Il ne remplace ni
 `08-ui-ux/02-system/01-design-system.md` ni `05-design/02-components.md`.

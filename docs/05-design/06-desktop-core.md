@@ -1,7 +1,8 @@
 # Desktop Core : YAOR OS
 
-> **Version** 0.3 · **Statut** En relecture · **Date** 05/12/2026
+> **Version** 0.3 · **Statut** En relecture · **Dernière mise à jour** 05/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 > **Note de lecture (05/12/2026).** Ce LLD décrit la réalisation **v0.5**. Depuis, v0.6
 > et v0.7 ont ajouté les profils, les espaces de travail, les fenêtres flottantes et les

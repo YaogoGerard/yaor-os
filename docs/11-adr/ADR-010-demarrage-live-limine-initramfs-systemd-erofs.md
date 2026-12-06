@@ -1,7 +1,7 @@
 # ADR-010 — Démarrage live : Limine, initramfs systemd, EROFS
 
 **Statut :** Remplacé par ADR-011
-**Date :** 2026-10-13
+**Date :** 13/10/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-000, ADR-003, ADR-004, ADR-007, ADR-009
 

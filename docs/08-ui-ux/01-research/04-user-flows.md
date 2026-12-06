@@ -1,7 +1,8 @@
 # Flux utilisateurs : YAOR OS
 
-> **Version** 0.4 · **Statut** En relecture · **Date** 05/12/2026
+> **Version** 0.4 · **Statut** En relecture · **Dernière mise à jour** 05/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 Les écrans de référence sont dans `maquettes/ui-ux/screens/` (hors `docs/`) ; les
 composants dans `08-ui-ux/02-system/01-design-system.md`. Chaque flux se termine par un état

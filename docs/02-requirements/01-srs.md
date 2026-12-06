@@ -1,7 +1,8 @@
 # SRS : spécification des exigences logicielles
 
-> **Version** 0.6 · **Statut** Brouillon · **Date** 01/12/2026
+> **Version** 0.6 · **Statut** Brouillon · **Dernière mise à jour** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 > **Décisions liées** ADR-000 à ADR-032
 
 Les mots-clés **DOIT**, **NE DOIT PAS**, **DEVRAIT**, **NE DEVRAIT PAS** et **PEUT** ont

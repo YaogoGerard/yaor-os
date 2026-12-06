@@ -1,7 +1,8 @@
 # Matrice de traçabilité des exigences
 
-> **Version** 0.6 · **Statut** Brouillon · **Date** 05/12/2026
+> **Version** 0.6 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 Chaque exigence remonte à une source et descend vers au moins une vérification.
 Les identifiants d'exigence sont définis dans `02-requirements/01-srs.md` ; les tests dans

@@ -1,7 +1,8 @@
 # Grille et espacements : YAOR OS
 
-> **Version** 0.1 · **Statut** Brouillon · **Date** 30/11/2026
+> **Version** 0.1 · **Statut** Brouillon · **Dernière mise à jour** 30/11/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 ## 1. Grille de base
 

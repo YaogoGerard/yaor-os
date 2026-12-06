@@ -1,7 +1,7 @@
 # ADR-014 — Sessions, comptes et services de session
 
 **Statut :** Accepté
-**Date :** 2026-10-14
+**Date :** 14/10/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-000, ADR-002, ADR-004, ADR-006, ADR-012
 

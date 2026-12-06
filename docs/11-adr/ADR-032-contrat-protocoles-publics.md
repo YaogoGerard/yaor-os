@@ -1,7 +1,7 @@
 # ADR-032 — Le compositor comme contrat : protocoles publics d'abord
 
 - **Statut** : Accepté
-- **Date** : 2026-12-02
+- **Date** : 02/12/2026
 - **Décideurs** : porteur du projet, mainteneur
 - **Complète** : ADR-030 (réutilisation), ADR-031 (remplacement en Rust)
 
@@ -56,17 +56,19 @@ n'importe quelle implémentation, y compris en Rust.
 | Capture pointeur (jeux, VM) | `pointer-constraints-v1`, `relative-pointer-v1` | Exposé |
 | Presse-papiers | `wl_data_device`, `primary-selection-v1` | Exposé |
 | Gestionnaires de presse-papiers | `ext-data-control-v1` | Exposé (ce jour) |
-| Notifications | D-Bus `org.freedesktop.Notifications` | Déjà (daemon) |
+| Notifications — démon standard | D-Bus `org.freedesktop.Notifications` | Exposé par `mako` (sélectionnable par `[clients]`) |
+| Notifications — défaut YAOR et historique | YN1 (socket) + `history.log` | **Privé** — prochaine migration (service d'historique à définir) |
 | Capture d'écran / partage | `ext-image-copy-capture-v1` | **Manquant** |
 | Saisie complexe (IME) | `text-input-v3` + `input-method-v2` | **Manquant** |
 | Configuration des sorties | `wlr-output-management-v1` / `ext-output-management-v1` | **Manquant** |
 | Décorations négociées | `xdg-decoration-v1` | **Manquant** (absent de Smithay 0.7) |
 | Applications sandboxées | `xdg-desktop-portal` + backend | **Manquant** |
 
-> **Précision (05/12/2026).** La ligne « Notifications » décrit le rôle lorsqu'il est
-> tenu par `mako`, qui implémente `org.freedesktop.Notifications`. Le démon par défaut
-> `yaor-notifyd` utilise le protocole YN1 sur socket Unix et **ne parle pas D-Bus**
-> (REQ-SW-029) ; `mako` est compilé dans l'image et sélectionnable par `[clients]`.
+> **Précision (06/12/2026).** Les deux lignes « Notifications » distinguent le rôle
+> tenu par `mako`, qui implémente `org.freedesktop.Notifications`, du démon par défaut
+> `yaor-notifyd` : YN1 sur socket Unix, **sans D-Bus** (REQ-SW-029). Le remplacement
+> complet suppose aussi de sortir l'historique et le compteur lus par `yaor-panel` et
+> `yaor-center` du fichier privé, via un service documenté à définir.
 
 ## Ordre de migration
 

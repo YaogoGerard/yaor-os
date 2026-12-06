@@ -1,7 +1,8 @@
 # Zone de protection de la marque : YAOR OS
 
-> **Version** 0.1 · **Statut** Brouillon · **Date** 01/12/2026
+> **Version** 0.1 · **Statut** Brouillon · **Dernière mise à jour** 01/12/2026
 > **Responsable** porteur du projet · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 ## 1. Unité
 

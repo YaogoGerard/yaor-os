@@ -1,7 +1,8 @@
 # Installateur et mises à jour : YAOR OS
 
-> **Version** 0.4 · **Statut** En relecture · **Date** 06/12/2026
+> **Version** 0.4 · **Statut** En relecture · **Dernière mise à jour** 06/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 
 Ce document précise la **forme de l'installateur**, le **schéma de partitionnement** et le

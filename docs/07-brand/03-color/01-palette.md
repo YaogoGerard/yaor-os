@@ -1,7 +1,8 @@
 # Palette de marque : YAOR OS
 
-> **Version** 0.1 · **Statut** Brouillon · **Date** 30/11/2026
+> **Version** 0.1 · **Statut** Brouillon · **Dernière mise à jour** 30/11/2026
 > **Responsable** porteur du projet · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 La palette de marque fixe les couleurs **canoniques**. L'interface les consomme via le
 thème ; ce document ne remplace pas `08-ui-ux/02-system/04-color.md`.

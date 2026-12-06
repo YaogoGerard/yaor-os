@@ -1,7 +1,8 @@
 # Guide de marque : YAOR OS
 
-> **Version** 0.4 · **Statut** Brouillon · **Date** 05/12/2026
+> **Version** 0.4 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
 > **Responsable** porteur du projet · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 ## 1. L'emblème
 

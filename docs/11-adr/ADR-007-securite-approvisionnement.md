@@ -1,7 +1,7 @@
 # ADR-007 — Sécurité de la chaîne d'approvisionnement
 
 **Statut :** Accepté
-**Date :** 2026-10-13
+**Date :** 13/10/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-001, ADR-003
 

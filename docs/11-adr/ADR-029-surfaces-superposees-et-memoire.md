@@ -1,7 +1,7 @@
 # ADR-029 — Surfaces superposées légères et mémoire
 
 **Statut :** Proposé
-**Date :** 2026-11-25
+**Date :** 25/11/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-025, ADR-027, ADR-028
 

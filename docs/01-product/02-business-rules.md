@@ -1,7 +1,8 @@
 # Règles métier : YAOR OS
 
-> **Version** 0.3 · **Statut** Brouillon · **Date** 30/11/2026
+> **Version** 0.3 · **Statut** Brouillon · **Dernière mise à jour** 30/11/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 Une règle est soit un **invariant** (le système empêche toute violation), soit une
 **politique** (un événement réel peut la violer ; la conséquence est décrite). Ces règles

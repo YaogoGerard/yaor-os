@@ -1,7 +1,8 @@
 # Thèmes : YAOR OS
 
-> **Version** 0.2 · **Statut** En relecture · **Date** 30/11/2026
+> **Version** 0.2 · **Statut** En relecture · **Dernière mise à jour** 30/11/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 Un thème est un **jeu de valeurs de configuration visuelle**, pas du code. Il ne modifie
 jamais la logique du Desktop Core (REQ-SW-015) : le compositor et les clients relisent le

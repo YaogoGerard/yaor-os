@@ -1,7 +1,8 @@
 # Feuille de route : YAOR OS
 
-> **Version** 0.4 · **Statut** Brouillon · **Date** 05/12/2026
+> **Version** 0.4 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
 > **Responsable** porteur du projet · **Relecteurs** référent technique et référent UX à désigner
+> **Vérifié le** — · **Périmètre** —
 > **Décision d'architecture** ADR-030
 
 ## 1. Direction

@@ -1,7 +1,8 @@
 # Architecture harmonique : YAOR OS
 
-> **Version** 0.1 · **Statut** Brouillon · **Date** 01/12/2026
+> **Version** 0.1 · **Statut** Brouillon · **Dernière mise à jour** 01/12/2026
 > **Responsable** concepteur sonore · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 ## 1. Intention
 

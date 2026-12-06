@@ -1,7 +1,8 @@
 # Composants logiciels : YAOR OS
 
-> **Version** 0.4 · **Statut** Brouillon · **Date** 05/12/2026
+> **Version** 0.4 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 Ce document est l'**index** des composants internes (crates et binaires de
 `components/`) et de leur conception détaillée. L'architecture d'ensemble est dans

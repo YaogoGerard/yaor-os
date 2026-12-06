@@ -1,7 +1,7 @@
 # ADR-027 — Thème « Verre » : jetons `[theme]` + matériau CPU partagé
 
 **Statut :** Proposé
-**Date :** 2026-11-25
+**Date :** 25/11/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-025, ADR-026, ADR-028
 

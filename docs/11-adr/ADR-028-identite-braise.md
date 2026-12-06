@@ -1,7 +1,7 @@
 # ADR-028 — Identité « Braise » et composants de bureau v0.7
 
 **Statut :** Proposé
-**Date :** 2026-11-25
+**Date :** 25/11/2026
 **Décisionnaire(s) :** Porteur du projet, équipe YAOR
 **Décisions liées :** ADR-025, ADR-027
 **Remplace :** la contrainte « conformité aux PNG du design » du brief v0.7

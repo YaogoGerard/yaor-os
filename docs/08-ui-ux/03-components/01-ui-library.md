@@ -1,7 +1,8 @@
 # Bibliothèque de composants : YAOR OS
 
-> **Version** 0.2 · **Statut** Brouillon · **Date** 05/12/2026
+> **Version** 0.2 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 Cette bibliothèque décrit le comportement attendu des composants d'interface. Le détail
 d'implémentation est dans `05-design/02-components.md` ; les primitives visuelles dans

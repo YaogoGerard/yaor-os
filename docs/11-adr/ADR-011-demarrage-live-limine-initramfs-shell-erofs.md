@@ -1,7 +1,7 @@
 # ADR-011 — Démarrage live : Limine, initramfs shell, EROFS
 
 **Statut :** Accepté
-**Date :** 2026-10-14
+**Date :** 14/10/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-000, ADR-003, ADR-004, ADR-007, ADR-009, ADR-010 (remplacé)
 

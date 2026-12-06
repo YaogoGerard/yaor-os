@@ -1,7 +1,7 @@
 # ADR-023 — Limine embarqué dans le média live
 
 **Statut :** Accepté
-**Date :** 2026-10-17
+**Date :** 17/10/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-000, ADR-001, ADR-003, ADR-010, ADR-011, ADR-015
 

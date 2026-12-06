@@ -1,7 +1,8 @@
 # Notes de construction : YAOR OS
 
-> **Version** 0.25 · **Statut** En relecture · **Date** 05/12/2026
+> **Version** 0.25 · **Statut** En relecture · **Dernière mise à jour** 05/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 
 ## Modèle de construction

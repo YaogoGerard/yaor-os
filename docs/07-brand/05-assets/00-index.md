@@ -1,7 +1,8 @@
 # Fichiers de marque : YAOR OS
 
-> **Version** 0.3 · **Statut** Brouillon · **Date** 05/12/2026
+> **Version** 0.3 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
 > **Responsable** porteur du projet · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 Les livrables binaires ne sont pas de la documentation : ils vivent dans
 `maquettes/brand/exports/`, à la racine du projet.

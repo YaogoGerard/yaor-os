@@ -1,7 +1,8 @@
 # Principes de conception : YAOR OS
 
-> **Version** 0.1 · **Statut** Brouillon · **Date** 29/11/2026
+> **Version** 0.1 · **Statut** Brouillon · **Dernière mise à jour** 29/11/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 Ces principes arbitrent les désaccords de conception. Chacun permet de **refuser** au
 moins une proposition. Aucun ne prime sur la sécurité, la loi ou une exigence validée.

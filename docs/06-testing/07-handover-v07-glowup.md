@@ -1,7 +1,8 @@
 # Passation v0.7 « Braise » : YAOR OS
 
-> **Version** 0.1 · **Statut** En relecture · **Date** 30/11/2026
+> **Version** 0.1 · **Statut** En relecture · **Dernière mise à jour** 30/11/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 > **Note de lecture (05/12/2026).** Ce document est un **instantané du 30/11/2026**. Depuis,
 > `yaor-launcher` et `yaor-term` ont été retirés au profit de `fuzzel` et `foot`

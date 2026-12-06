@@ -1,7 +1,7 @@
 # ADR-020 — Wi-Fi : cfg80211 sans registre réglementaire signé
 
 **Statut :** Accepté
-**Date :** 2026-10-15
+**Date :** 15/10/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-000, ADR-002, ADR-004, ADR-007, ADR-009, ADR-013
 

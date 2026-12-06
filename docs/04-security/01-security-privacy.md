@@ -1,7 +1,8 @@
 # Sécurité et données personnelles : YAOR OS
 
-> **Version** 0.6 · **Statut** Brouillon · **Date** 06/12/2026
+> **Version** 0.6 · **Statut** Brouillon · **Dernière mise à jour** 06/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner (référent technique, référent protection des données)
+> **Vérifié le** — · **Périmètre** —
 
 ## 1. Périmètre
 

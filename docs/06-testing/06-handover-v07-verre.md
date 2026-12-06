@@ -1,7 +1,8 @@
 # Passation v0.7 « Verre » : YAOR OS
 
-> **Version** 0.2 · **Statut** En relecture · **Date** 01/12/2026
+> **Version** 0.2 · **Statut** En relecture · **Dernière mise à jour** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 Intégration de la livraison du collaborateur (`yaor-v07-verre/`, cf. son
 `LISEZMOI.md` et son `docs/PASSATION-v07-verre.md`, hors de ce dépôt) dans le dépôt, build ISO,

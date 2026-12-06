@@ -1,7 +1,7 @@
 # ADR-000 — Registre des décisions fondatrices
 
 **Statut :** Accepté
-**Date :** 2026-10-13
+**Date :** 13/10/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-001 à ADR-032
 

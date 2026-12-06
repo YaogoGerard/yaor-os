@@ -1,7 +1,8 @@
 # Couleurs : YAOR OS
 
-> **Version** 0.3 · **Statut** Brouillon · **Date** 01/12/2026
+> **Version** 0.3 · **Statut** Brouillon · **Dernière mise à jour** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 La palette « Braise » est définie par ADR-028 et implémentée dans le bloc `[theme]` de
 `components/yaor-config/default.toml`. Ce document explique les rôles ; les valeurs

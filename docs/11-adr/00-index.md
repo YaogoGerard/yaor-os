@@ -1,5 +1,9 @@
 # Architecture Decision Records (ADR) — YAOR OS
 
+> **Version** 0.1 · **Statut** Brouillon · **Dernière mise à jour** 06/12/2026
+> **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
+
 Ce dossier consigne les **décisions structurantes** du projet : pourquoi un choix a
 été fait, quelles options ont été écartées et quelles en sont les conséquences.
 

@@ -1,7 +1,7 @@
 # ADR-025 — Durcissement de la session graphique
 
 **Statut :** Proposé
-**Date :** 2026-11-08
+**Date :** 08/11/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-007, ADR-014, ADR-024
 

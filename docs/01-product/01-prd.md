@@ -1,7 +1,8 @@
 # PRD : YAOR OS
 
-> **Version** 0.5 · **Statut** Brouillon · **Date** 05/12/2026
+> **Version** 0.5 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner (référent technique, référent protection des données)
+> **Vérifié le** — · **Périmètre** —
 
 ## 1. Vision
 

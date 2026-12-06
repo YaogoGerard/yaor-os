@@ -1,5 +1,9 @@
 # Documentation : YAOR OS
 
+> **Version** 0.1 · **Statut** Brouillon · **Dernière mise à jour** 06/12/2026
+> **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
+
 Documentation industrielle du projet YAOR OS. Elle suit le guide `RECIPE.md` (v4.0) :
 documents courts, statuts explicites, exigences identifiées et traçables.
 

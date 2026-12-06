@@ -1,7 +1,8 @@
 # Liste de contrôle d'audit UI : YAOR OS
 
-> **Version** 0.2 · **Statut** Brouillon · **Date** 05/12/2026
+> **Version** 0.2 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 À utiliser avant de déclarer un écran ou un composant terminé. Chaque case est vérifiée
 sur une capture ou en session ; une case non vérifiée n'est pas cochée.

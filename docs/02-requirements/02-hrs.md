@@ -1,7 +1,8 @@
 # HRS : spécification des exigences matérielles
 
-> **Version** 0.3 · **Statut** Brouillon · **Date** 01/12/2026
+> **Version** 0.3 · **Statut** Brouillon · **Dernière mise à jour** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 Ces exigences bornent la première cible logicielle de YAOR ; elles ne certifient pas un
 modèle d'ordinateur donné. « Vérif. » désigne la méthode ; les résultats actuels sont dans

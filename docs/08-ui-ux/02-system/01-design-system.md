@@ -1,7 +1,8 @@
 # Design system : YAOR OS
 
-> **Version** 0.5 · **Statut** Brouillon · **Date** 05/12/2026
+> **Version** 0.5 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 Le design system définit les primitives visuelles communes à tous les profils : couleurs,
 typographie, espacements, élévation, icônes, composants et états. Les profils modifient la

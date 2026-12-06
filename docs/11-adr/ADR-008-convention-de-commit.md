@@ -1,7 +1,7 @@
 # ADR-008 — Convention de commit
 
 **Statut :** Accepté
-**Date :** 2026-10-13
+**Date :** 13/10/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-000
 

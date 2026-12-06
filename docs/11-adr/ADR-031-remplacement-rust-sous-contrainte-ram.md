@@ -1,7 +1,7 @@
 # ADR-031 — Remplacement maximal des clients, en Rust, sous contrainte de RAM
 
 - **Statut** : Accepté
-- **Date** : 2026-12-02
+- **Date** : 02/12/2026
 - **Décideurs** : porteur du projet, mainteneur
 - **Complète** : ADR-030 (bureau complet par réutilisation)
 

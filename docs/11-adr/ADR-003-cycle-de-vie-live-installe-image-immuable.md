@@ -1,7 +1,7 @@
 # ADR-003 — Cycle de vie : live + installé, image immuable
 
 **Statut :** Accepté
-**Date :** 2026-10-13
+**Date :** 13/10/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-001, ADR-004, ADR-007
 

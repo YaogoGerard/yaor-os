@@ -1,7 +1,7 @@
 # ADR-021 — OpenSSL et curl dans le socle v0.2 (mode installé)
 
 **Statut :** Accepté
-**Date :** 2026-10-17
+**Date :** 17/10/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-000, ADR-002, ADR-004, ADR-007, ADR-009, ADR-013, ADR-015, ADR-020
 

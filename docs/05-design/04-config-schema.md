@@ -1,7 +1,8 @@
 # Schéma de configuration : YAOR OS
 
-> **Version** 0.3 · **Statut** En relecture · **Date** 05/12/2026
+> **Version** 0.3 · **Statut** En relecture · **Dernière mise à jour** 05/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 Schéma effectif (serde `DesktopConfig`, crate `components/yaor-config`,
 Rust 0.2.0) — toute clé absente prend la valeur compilée par défaut ;

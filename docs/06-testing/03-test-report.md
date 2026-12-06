@@ -1,7 +1,8 @@
 # Rapport de test : YAOR OS v0.7
 
-> **Version** 0.8 · **Statut** En relecture · **Date** 06/12/2026
+> **Version** 0.8 · **Statut** En relecture · **Dernière mise à jour** 06/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 Ce rapport consigne les résultats **mesurés** de la version 0.7 (« Verre » + identité
 « Braise »). Il ne remplace pas les cas de test (`06-testing/02-test-cases.md`) ni les preuves

@@ -1,7 +1,8 @@
 # Cas de test : YAOR OS
 
-> **Version** 0.8 · **Statut** Brouillon · **Date** 06/12/2026
+> **Version** 0.8 · **Statut** Brouillon · **Dernière mise à jour** 06/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 Chaque cas est détaillé (préconditions, étapes, résultat attendu) avant exécution. Le
 résumé ci-dessous donne la couverture ; la matrice complète est dans

@@ -1,7 +1,8 @@
 # Sélection des composants : YAOR OS
 
-> **Version** 0.3 · **Statut** En relecture · **Date** 01/12/2026
+> **Version** 0.3 · **Statut** En relecture · **Dernière mise à jour** 01/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 ## Principe
 

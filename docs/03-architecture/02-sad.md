@@ -1,7 +1,8 @@
 # SAD : document d'architecture logicielle
 
-> **Version** 0.5 · **Statut** Brouillon · **Date** 05/12/2026
+> **Version** 0.5 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
 
 Ce document suit les 12 sections d'arc42. Une section sans objet l'indique en une phrase.
 

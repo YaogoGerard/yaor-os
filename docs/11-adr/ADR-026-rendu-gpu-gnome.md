@@ -1,7 +1,7 @@
 # ADR-026 — Rendu GPU du bureau « à la GNOME »
 
 **Statut :** Proposé
-**Date :** 2026-11-11
+**Date :** 11/11/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-024, ADR-027
 

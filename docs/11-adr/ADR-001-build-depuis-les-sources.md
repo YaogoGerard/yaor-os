@@ -1,7 +1,7 @@
 # ADR-001 — Build depuis les sources (LFS)
 
 **Statut :** Accepté
-**Date :** 2026-10-13
+**Date :** 13/10/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-007, ADR-003
 
