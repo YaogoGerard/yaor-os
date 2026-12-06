@@ -1,0 +1,110 @@
+# Revue de conformité documentaire : RECIPE v4.0
+
+> **Version** 0.7 · **Statut** En relecture · **Date** 06/12/2026
+> **Responsable** mainteneur du dépôt · **Relecteurs** référent technique et référent protection des données à désigner
+
+## 1. Portée
+
+Revue du dépôt `docs/` par rapport à `Idea_To_Doc/RECIPE.md` v4.0 (29/11/2026), consulté
+le 01/12/2026. Cette revue vérifie la présence, la cohérence interne et les liens ; elle ne
+vaut ni validation par une personne indépendante, ni audit de conformité juridique, ni
+certification normative.
+
+## 2. Résumé
+
+| Domaine | État | Éléments de preuve / blocage |
+|---|---|---|
+| Socle : product, requirements, architecture, security, design, testing | Présent | 12 documents socle recensés ; exigences et traçabilité dans SRS + matrice |
+| En-têtes et statut | **Incomplets au sens de l'outil officiel** : « Version », « Statut », « Responsable », « Relecteurs » présents, mais « Dernière mise à jour », « Vérifié le » et « Périmètre » absents des 112 documents ; dates d'ADR en `AAAA-MM-JJ` au lieu de `JJ/MM/AAAA` | Aucun statut **Validé** tant qu'un relecteur distinct n'a pas approuvé |
+| Identifiants | Présents | REQ-SW, REQ-NF, RG et TEST ; contrôle croisé à refaire à chaque changement |
+| Marque | Documents et SVG présents | Recherche d'antériorité, titularité, tests d'impression et lisibilité encore ouverts |
+| UI/UX | Documents de conception présents | Recherche utilisateur et tests non réalisés ; les nouveaux fichiers sont protocoles/hypothèses |
+| Son | 5 WAV + catalogue présents | Pas de moteur audio ; pas d'écoute comparative ni validation utilisateur |
+| Objet physique / firmware | Non applicable | YAOR est un OS logiciel généraliste, sans matériel propre ni firmware produit |
+| API HTTP / OpenAPI | Non applicable à la version actuelle | Pas d'API HTTP publique documentée ; API plugin non encore stabilisée |
+| Sécurité juridique et approvisionnement | Partielle | Cadre légal à confirmer ; REQ-SW-022 exige une ISO distribuée signée mais la clé et la garde de publication ne sont pas opérationnelles |
+| Tests / décision de livraison | Partielle | Rapport contient des PASS historiques et contrôles non exécutés ; QEMU v0.7 reste à confirmer |
+
+## 3. Contrôles automatisés / reproductibles
+
+Contrôles documentaires effectués le 06/12/2026 : 0 lien Markdown relatif mort ; JSON des
+tokens et du catalogue sonore parsables ; 12/12 documents socle présents. Nommage partie 12
+conforme depuis la renumérotation du 06/12/2026 (dossiers `01-` à `10-`, annexes
+`11-adr/`, `12-contributing/`, `99-review.md`, index `00-index.md`, gabarit
+`00-template.md` ; noms `ADR-xxx-…` conservés) ; 0 chemin ancien restant dans `docs/` et
+le `README.md` racine. Les comptages ont été refaits :
+47 exigences `REQ-SW`/`REQ-NF`, 7 exigences `HRS-HW` et 47 cas `TEST` définis par titre.
+Chaque exigence est reliée à au moins un test dans `traceability.md` ; les identifiants
+REQ/HRS de la matrice et les identifiants TEST cités par celle-ci ont tous une définition.
+`cargo check --workspace --all-targets --offline` PASS et `cargo test
+--workspace --offline` PASS le 05/12/2026 (206 tests, 32 suites, 0 échec), sur le commit `bca618d` avec
+le rootfs cible construit localement. Sept avertissements viennent de Smithay vendored,
+aucun des crates YAOR. Ces résultats ne remplacent pas les tests QEMU ni ne transforment
+un résultat historique en résultat courant.
+
+`python3 tools/check_docs.py docs/` (outillage RECIPE) : **327 erreurs** après renumérotation,
+contre **1 126** avant celle-ci — la conformité de nommage (partie 12) élimine la majorité
+des erreurs. Les 327 restantes ne relèvent pas du nommage : en-têtes sans « Dernière mise
+à jour », « Vérifié le », « Périmètre » (112 documents), dates d'ADR au format ISO (34 ADR),
+statut non canonique d'ADR-012, identifiants `TEST` comptés « définis 2 fois » (tableau
+récapitulatif + sections détaillées de `02-test-cases.md`) et un identifiant de test
+inexistant cité dans `02-commits.md` (corrigé dans la foulée : renvoyé vers
+`TEST-SEC-001`, étape 1).
+
+## 4. Écarts à ne pas masquer
+
+1. Le statut des documents reste Brouillon/En relecture jusqu'à revue extérieure.
+2. Les données légales du Burkina Faso ne sont pas encore confirmées sur les textes officiels.
+3. La restauration n'a pas fait l'objet d'un essai documenté.
+4. Aucun test utilisateur réel ni test d'écoute n'a été mené.
+5. Les assets sonores sont livrés mais pas intégrés à un moteur.
+6. L'ISO v0.7 et le démarrage du bureau doivent être revalidés après les derniers commits.
+7. Les caractéristiques du logo sont des spécifications de travail ; antériorité, droits et
+   validation graphique indépendante restent ouverts.
+8. `ext-idle-notify-v1`, `ext-session-lock-v1` et `ext-data-control-v1` sont exposés par le
+   compositor, mais aucun client de verrouillage ou de veille n'est livré et leur
+   interopérabilité n'a pas été validée en QEMU.
+9. `REQ-SW-030` exige un lanceur couvrant applications, calcul et `> commande` ; le lanceur
+   retenu, `fuzzel`, ne fournit que la recherche d'applications (et le mode dmenu). L'écart
+   doit être tranché : réviser l'exigence ou adopter un lanceur extensible (ADR-031 cite
+   anyrun comme candidat).
+10. `REQ-SW-022` exige la signature des ISO distribuées, mais `scripts/06_make_iso.sh` signe
+    seulement si `YAOR_GPG_KEY` est défini et ne bloque pas une publication sans signature.
+    La clé et la garde de release ne sont pas définies ; `TEST-SEC-001` ne peut pas être
+    déclaré PASS pour la signature tant que la chaîne n'est pas configurée et vérifiée.
+    Les images sysupdate ont en plus `Verify=no` : leur digest est contrôlé, pas la
+    signature GPG du manifeste. La clé publique n'est pas provisionnée et la vérification
+    de signature n'a donc pas été activée ni validée (ADR-007).
+11. Hors périmètre documentaire (code, non corrigé ici) : des commentaires contiennent les
+    mêmes inexactitudes que celles relevées dans la doc — `components/yaor-config/default.toml`
+    (commentaire obsolète) et `config/rootfs/etc/sysupdate.d/*.transfer` (« SHA256SUMS.asc »
+    alors que sysupdate 262 attend `SHA256SUMS.gpg`). À corriger dans une passe code.
+12. En-têtes incomplets au sens de `tools/check_docs.py` : « Dernière mise à jour »,
+    « Vérifié le » et « Périmètre » absents des 112 documents (le champ « Date » existant
+    doit être renommé « Dernière mise à jour ») ; dates des 34 ADR en `AAAA-MM-JJ` au lieu
+    de `JJ/MM/AAAA` ; statut d'ADR-012 (« Accepté — remplacé en partie par ADR-019 »)
+    hors valeurs canoniques ; les 47 cas `TEST` sont comptés « définis 2 fois » car le
+    tableau récapitulatif et les sections détaillées de `02-test-cases.md` définissent
+    chacun les identifiants. Aucune de ces erreurs ne bloque un statut Brouillon/En
+    relecture, mais la checklist RECIPE exige un checker sans erreur.
+
+## 5. Actions de clôture
+
+| Action | Responsable | Échéance |
+|---|---|---|
+| Relecture indépendante du socle et des ADR | Référent technique | Avant déclaration « documentation validée » |
+| Passe d'en-têtes : ajouter « Dernière mise à jour », « Vérifié le », « Périmètre » aux 112 documents, convertir les dates d'ADR en `JJ/MM/AAAA`, statut canonique d'ADR-012, arbitrer la double définition des `TEST` | Mainteneur | Avant de viser un checker sans erreur |
+| Relecture protection des données et sources légales officielles | Juriste/référent dédié | Avant distribution publique |
+| Définir la clé et la garde de publication, puis vérifier une ISO signée | Mainteneur | Avant toute distribution |
+| Provisionner le trousseau `import-pubring` et tester la vérification de bout en bout (`Verify=yes`, défaut sysupdate 262) ; prévoir la vérification par signature dans `yaor-install` (refuse `Verify=signature` en v0.2) | Mainteneur | Avant activation de la vérification des mises à jour |
+| Essai de restauration de `/var` et des données utilisateur | Mainteneur | Avant v1.0 |
+| Campagne QEMU de l'ISO correspondant au commit courant | Mainteneur | Avant annonce de livraison |
+| Tests UX avec consentement ; tests d'écoute avant intégration audio | Porteur du projet | Avant validation des modules concernés |
+| Clarifier licence du dépôt et droits d'exploitation du logo | Porteur du projet | Avant publication des assets |
+
+## 6. Décision de revue
+
+**Conclusion :** la documentation est structurée selon RECIPE v4.0 et les lacunes rédactionnelles
+connues ont été complétées lorsque les faits disponibles le permettaient. Elle n'est pas
+« entièrement validée » : les actions du § 5 et les tests non exécutés demeurent des
+conditions externes, à réaliser et consigner avant clôture formelle.

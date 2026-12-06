@@ -162,7 +162,7 @@ manifeste `sources/manifest.tsv` l'est.
 ```text
 components/      composants internes Rust (yaor-install, yaor-slot)
 config/          option fragment du noyau live (config/kernel-live.fragment)
-docs/            documentation industrielle (voir docs/README.md)
+docs/            documentation industrielle (voir docs/00-index.md)
 patches/         correctifs appliqués aux sources amont
 scripts/         pipeline de construction (00 → 07) + lib/ + build.sh
 sources/         manifeste des sources (versions + empreintes épinglées)
@@ -171,13 +171,13 @@ VERSION          version produit (ADR-022)
 
 ## Documentation
 
-- `docs/README.md` — index de la documentation.
+- `docs/00-index.md` — index de la documentation.
 - `docs/01-product/` — vision, glossaire, feuille de route.
 - `docs/02-requirements/` — exigences.
-- `docs/03-architecture-hld/deployment-ops.md` — modèle de construction et
+- `docs/12-contributing/01-build-notes.md` — modèle de construction et
   chaîne de démarrage live.
-- `docs/adr/` — décisions d'architecture (ADR).
-- `docs/07-contributing/commits.md` — convention de commit.
+- `docs/11-adr/` — décisions d'architecture (ADR).
+- `docs/12-contributing/02-commits.md` — convention de commit.
 
 ## Conventions
 
@@ -185,4 +185,4 @@ VERSION          version produit (ADR-022)
 - Toute décision structurante fait l'objet d'un **ADR** ; un ADR accepté est
   remplacé (jamais réécrit) par un nouvel ADR.
 - Commits atomiques, format `<type>(<zone>): <sujet>` avec les trailers
-  `Jalon:`, `Feature:` et, le cas échéant, `Refs:` (voir `docs/07-contributing/commits.md`).
+  `Jalon:`, `Feature:` et, le cas échéant, `Refs:` (voir `docs/12-contributing/02-commits.md`).

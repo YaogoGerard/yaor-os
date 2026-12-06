@@ -1,0 +1,80 @@
+# Composants logiciels : YAOR OS
+
+> **Version** 0.4 · **Statut** Brouillon · **Date** 05/12/2026
+> **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+
+Ce document est l'**index** des composants internes (crates et binaires de
+`components/`) et de leur conception détaillée. L'architecture d'ensemble est dans
+`03-architecture/02-sad.md`.
+
+| Sujet | Document détaillé |
+|---|---|
+| Compositor (modules, fenêtrage, XWayland, couches) | `05-design/07-compositor.md` |
+| Desktop Core (tiling, raccourcis, politique) | `05-design/06-desktop-core.md` |
+| Moteur de configuration | `05-design/05-config-engine.md` |
+| Schéma de `desktop.toml` | `05-design/04-config-schema.md` |
+| Installateur, slots A/B, mises à jour | `05-design/09-installer.md` |
+| Services système | `05-design/08-system-services.md` |
+| Moteur d'accessibilité | `05-design/11-accessibility-engine.md` |
+| Système de plugins | `05-design/10-plugin-system.md` |
+
+## 1. Compositor et socle
+
+| Composant | Binaire / crate | Responsabilité |
+|---|---|---|
+| Compositor | `yaor-compositor` | Smithay 0.7 : DRM/KMS, composition, fenêtrage (master-stack, cascade, flottant), couches layer-shell, raccourcis, lancement des outils, décorations serveur, XWayland, verre des barres de titre, journal du renderer |
+| Configuration | `yaor-config` | Lecture/écriture de `desktop.toml`, présets `[theme]`, bornes, édition ligne à ligne (commentaires conservés) |
+| Interface | `yaor-ui` | `Painter` (couture CPU/GL), matériau verre, icônes vectorielles, typographie Inter, flou, widgets |
+| Protocoles | `wayland-protocols` + `yaor-protocol` | `ext-workspace-v1` public pour les clients de session ; `ext-idle-notify-v1`, `ext-session-lock-v1` et `ext-data-control-v1` exposés par le compositor ; `yaor_workspace_v1` privé conservé pour compatibilité CLI (`yaor-ctl`) |
+| Système | `yaor-sys` | Instance unique (`NOM.pid`), utilitaires |
+| Commun | `yaor-common` | Types partagés |
+
+Les protocoles `ext-idle-notify-v1`, `ext-session-lock-v1` et `ext-data-control-v1` sont
+exposés depuis le 02/12/2026. Aucun client de verrouillage ou de veille n'est encore
+livré : la capacité existe côté compositor, sans parcours utilisateur encore validé.
+
+## 2. Bureau
+
+| Composant | Binaire | Responsabilité |
+|---|---|---|
+| Panel | `yaor-panel` | Barre supérieure, menu, taskbar, tray ; point d'entrée des applications internes |
+| Dock | `yaor-dock` | Dock flottant centré du profil macOS-like, sans zone exclusive |
+| Notifications | `yaor-notifyd`, `yaor-notify` ; `mako` (rôle `notifications`) | Démon YN1 (socket, historique, DND) et CLI d'envoi ; `mako` est sélectionnable par `[clients]` mais n'alimente pas l'historique |
+| Centre de contrôle | `yaor-center` | Réseau, volume, luminosité, batterie, silence, bascule verre, historique, alimentation |
+| Lanceur | `fuzzel` (client tiers) | Recherche d'applications et exécution ; rôle `launcher` de `[clients]` (ADR-030). `yaor-launcher` retiré — ni calculatrice ni `> commande` |
+| Sélecteur | `yaor-switcher` | Alt+Tab (validation au relâchement) et vue d'ensemble |
+| Réglages | `yaor-settings` | Application de réglage du thème et du bureau (mêmes fonctions que `yaor-ctl`) |
+| Surfaces superposées | `yaor-overlay` | Bouchon 1×1 + carte (ADR-029), sans tampon plein écran |
+| Contrôle | `yaor-ctl` | CLI : espaces, profil, thème |
+
+## 3. Système et installation
+
+| Composant | Binaire | Responsabilité |
+|---|---|---|
+| Installateur | `yaor-install` | GPT (systemd-repart), écriture de l'image, noyau sur l'ESP, Limine |
+| Slots | `yaor-slot` | État A/B, sélection, retour arrière ; piloté par `yaor-slot.service` et `yaor-slot-confirm.service` |
+| Terminal | `foot` (client tiers) | Émulateur VT complet ; rôle `terminal` de `[clients]` (ADR-030). `yaor-term` retiré |
+| Fichiers | `yaor-files` | Explorateur simple |
+
+## 4. Préparation GPU
+
+| Composant | Crate | Statut |
+|---|---|---|
+| `yaor-gpu` | bibliothèque | Shaders et passes prêtes, banc de parité ; **non branché** dans le bureau (décision v0.8, [`préparation GL`](../06-testing/05-gl-preparation-v07.md)) |
+
+## 5. Interactions principales
+
+**Changement de thème.** `yaor-ctl theme set` ou Réglages → `yaor-config::edit` écrit
+`desktop.toml` → SIGHUP → compositor, panel et dock relisent → le fond flouté est
+recalculé une fois → les surfaces se redessinent.
+
+**Notification.** `yaor-notify` encode en YN1 → socket → `yaor-notifyd` → carte
+layer-shell + ligne dans `history.log` (sauf si `dnd` et urgence non critique).
+
+**Outil superposé.** Raccourci `[keys]` → le compositor lance le binaire → l'outil crée
+bouchon et carte, demande le clavier exclusif si nécessaire → fermeture sur Échap ou clic
+hors carte.
+
+**Mise à jour.** `yaor-slot` écrit le slot inactif → vérification → bascule de l'entrée
+Limine (noyau et racine ensemble) → confirmation au démarrage suivant, sinon retour
+arrière.
