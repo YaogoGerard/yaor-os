@@ -80,7 +80,7 @@ flowchart LR
         XWAY["Xwayland"]
         PANEL["yaor-panel\n(layer-shell Top + Overlay)"]
         DOCK["yaor-dock\n(layer-shell Top, centré)"]
-        NOTIF["yaor-notifyd"]
+        NOTIF["yaor-notifyd\n(org.freedesktop.Notifications)"]
         TOOLS["yaor-center / fuzzel (lanceur) /\nyaor-switcher / yaor-settings"]
         WT["waytest (C, xdg-shell)"]
         XWT["xwtest (C, client X11)"]

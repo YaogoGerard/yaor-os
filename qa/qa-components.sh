@@ -17,7 +17,7 @@ running yaor-notifyd && ok "yaor-notifyd tourne" || ko "yaor-notifyd absent"
 
 # --- aller-retour : le jeton CALCULÉ doit arriver dans l'historique
 t="QA$((1234 * 7))x"
-yaor-notify -a yaor-files -t 1500 "$t" "corps de test" ; rc=$?
+yaor-notify -a yazi -t 1500 "$t" "corps de test" ; rc=$?
 [ "$rc" = 0 ] && ok "yaor-notify code 0" || ko "yaor-notify code $rc"
 sleep 1
 grep -q "$t" "$rt/history.log" 2>/dev/null && ok "historique contient le jeton" || ko "historique sans le jeton"
@@ -51,6 +51,44 @@ sleep 1
 yaor-center 2>/tmp/qa-single.err; r=$?
 grep -q "déjà lancé" /tmp/qa-single.err && [ "$r" = 0 ] && ok "instance unique (centre)" || ko "instance unique : rc=$r"
 kill "$p1" 2>/dev/null; wait "$p1" 2>/dev/null
+
+# --- contrat D-Bus standard (ADR-032) : le démon parle la spécification
+# Freedesktop, pas seulement YN1. busctl est présent dans l'image.
+if [ -S "${XDG_RUNTIME_DIR:-/run/user/0}/bus" ] || [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=${XDG_RUNTIME_DIR:-/run/user/0}/bus}"
+    busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications \
+        org.freedesktop.Notifications GetServerInformation >/tmp/qa-dbus-info 2>/dev/null
+    if grep -q YAOR /tmp/qa-dbus-info; then
+        ok "D-Bus GetServerInformation (YAOR)"
+    else
+        ko "D-Bus GetServerInformation : $(cat /tmp/qa-dbus-info 2>/dev/null | head -1)"
+    fi
+    busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications \
+        org.freedesktop.Notifications GetCapabilities >/tmp/qa-dbus-caps 2>/dev/null
+    if grep -q '"body"' /tmp/qa-dbus-caps && grep -q '"actions"' /tmp/qa-dbus-caps; then
+        ok "D-Bus capabilities body+actions"
+    else
+        ko "D-Bus capabilities : $(cat /tmp/qa-dbus-caps 2>/dev/null | head -1)"
+    fi
+    t3="QA$((2468 * 2))b"
+    id=$(busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications \
+        org.freedesktop.Notifications Notify 'susssasa{sv}i' \
+        "qa-dbus" 0 "" "$t3" "corps D-Bus" 0 0 3000 2>/dev/null | awk '{print $2}')
+    if [ -n "$id" ]; then
+        ok "D-Bus Notify rend un identifiant ($id)"
+        sleep 1
+        grep -q "$t3" "$rt/history.log" 2>/dev/null \
+            && ok "D-Bus : historique contient le jeton" \
+            || ko "D-Bus : historique sans le jeton"
+        busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications \
+            org.freedesktop.Notifications CloseNotification u "$id" >/dev/null 2>&1 \
+            && ok "D-Bus CloseNotification" || ko "D-Bus CloseNotification"
+    else
+        ko "D-Bus Notify n'a pas rendu d'identifiant"
+    fi
+else
+    ko "D-Bus : aucun bus de session (GetServerInformation impossible)"
+fi
 
 [ $fail -eq 0 ] && echo "QA-COMPONENTS: TOUT PASSE" || echo "QA-COMPONENTS: ECHECS"
 exit $fail

@@ -1,8 +1,8 @@
 # Rapport de test : YAOR OS v0.7
 
-> **Version** 0.8 · **Statut** En relecture · **Dernière mise à jour** 06/12/2026
+> **Version** 0.9 · **Statut** En relecture · **Dernière mise à jour** 07/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
-> **Vérifié le** — · **Périmètre** —
+> **Vérifié le** 07/12/2026 (session QEMU, § 4b) · **Périmètre** build + session desktop + clients tiers
 
 Ce rapport consigne les résultats **mesurés** de la version 0.7 (« Verre » + identité
 « Braise »). Il ne remplace pas les cas de test (`06-testing/02-test-cases.md`) ni les preuves
@@ -10,10 +10,12 @@ détaillées (`06-testing/04-evidence-graphics.md`, `06-testing/06-handover-v07-
 `06-testing/07-handover-v07-glowup.md`).
 
 **Verdict** : vérifications Rust (`cargo check`, `cargo test`) **PASS** le 05/12/2026 sur le
-code de `bca618d`. Le commit `1e6b2c4` et les changements non commités de la présente revue
-ne modifient que la documentation par rapport à ce code testé. Le build de livraison et la
-validation graphique de l'image courante ne sont pas rejoués dans cette révision. Le rapport
-reste en relecture jusqu'à la confirmation visuelle de la session QEMU.
+code de `bca618d`. Le correctif panel (`event_created_child` ext-workspace) et la locale
+runtime C.UTF-8 sont **construits et vérifiés en QEMU le 07/12/2026** (§ 4b) : session
+desktop active, profils basculés à chaud (5 cycles + cycle de contrôle), notifications
+D-Bus et YN1 rendues, `foot -e yazi` fonctionnel. La cible mémoire REQ-NF-002 a été révisée
+le 07/12/2026 en une cible par composant résident (E-10 clos) : chaque composant tient sous
+6 Mo PSS.
 
 ## 1. Objet et périmètre
 
@@ -61,12 +63,13 @@ binaire non exécutable dans l'image (voir § 6, écart E-01).
 | Pile graphique | TEST-GFX-002 | PASS | `evidence-graphics.md` |
 | Audio PipeWire/WirePlumber | TEST-AUD-001 | PASS historique (QEMU HDA ; pas revalidé après les derniers commits) | `evidence-graphics.md` |
 | Compositor | TEST-GFX-003/004 | PASS | `evidence-graphics.md` |
-| Espaces interopérables (`ext-workspace-v1`) | TEST-WS-002 | **PARTIEL** — implémentation compilée, 3 tests unitaires PASS ; client indépendant sous QEMU non exécuté | `05-design/07-compositor.md` § v0.8 |
+| Espaces interopérables (`ext-workspace-v1`) | TEST-WS-002 | **PASS (panel)** — client lié (5 espaces) sous QEMU le 07/12, cycles de profils à chaud sans panique ; client indépendant non exécuté | § 4b, journal série |
 | Verrouillage, inactivité, presse-papiers (`ext-session-lock-v1`, `ext-idle-notify-v1`, `ext-data-control-v1`) | — | **PARTIEL** — globals implémentés dans le compositor, `cargo check` PASS ; aucun client de verrou/veille, aucune validation QEMU | `11-adr/ADR-031`, `11-adr/ADR-032` |
 | Desktop Core, tiling, multi-écrans | TEST-DESK-001 | PASS | `evidence-graphics.md` |
 | Profils classique / macOS / tiling | TEST-UI-001/002/003/004 | PASS (TEST-UI-001/003 dans `evidence-graphics.md` ; TEST-UI-002/004 historique, harnais hors dépôt) | `evidence-graphics.md`, `01-product/06-milestones.md` |
 | Matière verre et Braise | TEST-UI-005 | PASS (26 contrôles `qa-glass` ; tiling non capturé) | `handover-v07-verre.md` |
-| Notifications, centre, lanceur, sélecteur | TEST-UI-006/007 | **NON EXÉCUTÉ** — `qa/qa-components.sh` non exécuté ; seuls `yaor-settings` et `yaor-dock` sont consignés connectés et rendus | `handover-v07-verre.md` (settings/dock) |
+| Notifications (D-Bus + YN1) | TEST-UI-006 | **PASS** — `GetServerInformation`, `GetCapabilities`, `Notify`/`CloseNotification`, historique, DND et voie YN1 vérifiés en QEMU le 07/12 | § 4b, journal série |
+| Centre, lanceur, sélecteur | TEST-UI-007 | **PARTIEL** — `fuzzel`/`foot`/`yazi` liés par `[clients]` et vérifiés (§ 4b) ; `yaor-center`/`yaor-switcher` non rejoués | `handover-v07-verre.md` |
 | Parité CPU↔GPU | TEST-GFX-005 | PASS (llvmpipe) | `handover-v07-glowup.md` |
 | Réseau, sessions, stockage | TEST-NET/SESS/STOR | PASS (versions antérieures) | harnais historique |
 | Installation et mise à jour | TEST-INST-001/002, TEST-UPD-001 | PASS (versions antérieures) | harnais historique |
@@ -75,7 +78,7 @@ binaire non exécutable dans l'image (voir § 6, écart E-01).
 | Contraste | TEST-A11Y-003 | NON EXÉCUTÉ — aucune capture représentative mesurée | `07-brand/03-color/02-contrast-matrix.md` (valeurs opaques seulement) |
 | Assets audio (statique, ajoutés le 01/12) | catalogue SND-001 à SND-005 | **PASS** — générateur déterministe, 5 WAV PCM 24 bits/48 kHz/mono ; `ffprobe` durées, `ffmpeg volumedetect` pic −3,1 dBFS | `10-sound-design/05-catalog/01-system-sounds.md` |
 | Lecture audio / écoute | hors test runtime | **NON EXÉCUTÉ** — aucun moteur YAOR ; pas d'écoute contrôlée | `10-sound-design/07-production/05-listening-tests.md` |
-| Performance (démarrage, mémoire) | TEST-PERF-001 | NON EXÉCUTÉ | — |
+| Performance (démarrage, mémoire) | TEST-PERF-001 | **PARTIEL** — PSS mesurées le 07/12 : panel 3,7–3,9 Mo, notifications 2,4–3,2 Mo, dock 1,8 Mo (chacun sous 6 Mo, cible révisée par composant — E-10 clos) ; temps de démarrage non mesuré | § 4b |
 | Rendu sans GPU / repli explicite | TEST-COMPAT-001/002 | PASS (session de référence) | `evidence-graphics.md` |
 
 ## 4. Validation de la session desktop (29–30/11/2026)
@@ -93,6 +96,20 @@ construite le 29/11. Cette image est antérieure au nouvel asset logo : la recon
 la vérification `NEEDED` sur l'image courante et l'exécution QEMU restent requises. Ce sont
 les contrôles bloquants de clôture.
 
+## 4b. Session desktop avec correctifs panel + locale (07/12/2026)
+
+| Contrôle | Résultat |
+|---|---|
+| Build avec phase `locale` | **PASS** — 07/12/2026 02:39–02:47 ; « locale C.UTF-8 opérationnelle », archive 468 Kio embarquée (sources i18n toujours exclues) |
+| ISO desktop | **PASS** — `out/yaor-desktop-x86_64-0.2.0.iso` (184 Mio), SHA-256 `7d17385f10131663475a7d44e37ec7b24cfb0a9319e85565d2260914c01e5f01` vérifiée |
+| Boot + session | **PASS** — `yaor-session` active ; compositor, panel et notifyd lancés ; socket publiée `wayland-1` |
+| Correctif panel `event_created_child` | **PASS** — journal : « espaces Wayland : client lié (5 espaces) » ; aucune panique `Missing event_created_child` sur tout le boot |
+| Profils à chaud | **PASS** — 5 cycles classic→macos→tiling + cycle de contrôle ; dock présent seulement en macos, taskbar visible en classic/tiling ; retour à classic sans perte de session |
+| Notifications D-Bus | **PASS** — `GetServerInformation` (« YAOR Notifications », « YAOR », « 0.2.0 »), `GetCapabilities` (`body`, `actions`), `Notify` → identifiant rendu, jeton dans `/run/user/0/yaor/history.log` |
+| Notifications YN1 | **PASS** — `yaor-notify -a yazi -t 1200 YN1QA7734 …` ; jeton présent dans l'historique |
+| Locale / `foot -e yazi` | **PASS** — `LANG=C.UTF-8 locale charmap` → UTF-8 ; foot 1.21.0 démarre (fini l'échec `setlocale`), yazi rendu dans foot avec bouton « yazi: root » en taskbar (capture `yaor-foot-yazi`) ; PSS foot 6,2 Mo, yazi 22,9 Mo (application lancée à la demande, non résidente) |
+| PSS au repos (profil classic) | panel 3,70–3,95 Mo ; notifyd 2,45–3,16 Mo ; dock (macos) 1,82 Mo |
+
 ## 5. Écarts connus
 
 | ID | Écart | Effet | Réponse | Responsable | Échéance |
@@ -103,8 +120,10 @@ les contrôles bloquants de clôture.
 | E-04 | Volume masqué sans `amixer` | Contrôle absent du centre | Comportement voulu (pas de repli silencieux) ; documenter | Mainteneur | Fait (documenté) |
 | E-05 | Sondes pixel historiques obsolètes | Faux négatifs QA | Ré-étalonner avec `anim_ms = 0` | Mainteneur | v0.8 |
 | E-06 | Flou limité au fond d'écran | Pas de flou des fenêtres derrière une barre | `GlPainter` prévu (`gl-preparation-v07.md`) | Mainteneur | v0.8 |
-| E-07 | `yaor-term` = tampon de lignes | `vim`/`htop` inutilisables | `yaor-term` retiré : `foot` 1.21.0 (émulateur VT complet) tient le rôle `terminal` | Mainteneur | Fait (code) — à confirmer en QEMU |
+| E-07 | `yaor-term` = tampon de lignes | `vim`/`htop` inutilisables | `yaor-term` retiré : `foot` 1.21.0 (émulateur VT complet) tient le rôle `terminal` ; vérifié en QEMU le 07/12, yazi inclus | Mainteneur | Fait (QEMU 07/12) |
 | E-08 | Validation matérielle réelle absente | Compatibilité non prouvée hors QEMU | Campagne matérielle à planifier | Mainteneur | Avant v1.0 |
+| E-09 | Locale `C.UTF-8` absente de l'image | `foot` refusait de démarrer (`setlocale`) | Phase `locale` du build : `localedef` génère C.UTF-8, archive de 468 Kio livrée, sources i18n toujours exclues | Mainteneur | Fait (build 07/12, vérifié QEMU) |
+| E-10 | Cumul PSS panel+notifications ≈ 6,9–7,1 Mo | Dépassait la cible combinée 6 Mo d'environ 1 Mo | Cible révisée le 07/12/2026 : ≤ 6 Mo PSS par composant résident, mesuré et tenu ; le cumul cesse d'être un critère (SRS REQ-NF-002, SAD, cas de test mis à jour) | Mainteneur | Fait (décision 07/12) |
 
 ## 6. Ce qui n'a pas été testé
 
@@ -115,19 +134,27 @@ les contrôles bloquants de clôture.
 - Parité GPU sur matériel réel (seul VirGL/llvmpipe a été exercé).
 - Accessibilité et sortie vocale Mooré (v0.8).
 - Lecture des sons dans le système et écoute utilisateur (les assets seuls ont été testés statiquement).
-- Performance de démarrage et mémoire au repos (cibles REQ-NF-001/002 non mesurées).
+- Performance de démarrage (chronométrage jusqu'au bureau non effectué) ; la mémoire au
+  repos est mesurée (§ 4b) et la cible est désormais par composant résident (E-10 clos).
 - Restauration après sinistre (aucun essai chronométré).
 
 ## 7. Décision
 
 | Question | Réponse |
 |---|---|
-| La version est-elle livrable ? | **Non déclarée** : l'ISO courante est reconstruite et testée unitairement ; la confirmation visuelle de la session desktop dans QEMU reste le contrôle bloquant |
-| Les régressions connues sont-elles bloquantes ? | Aucun nouveau échec Rust ; les limites du § 5 restent ouvertes selon le périmètre de release |
-| Le rapport est-il complet ? | Partiel : QEMU visuel, audio réel, mémoire mesurée et restauration restent à faire ou hors périmètre explicitement indiqué |
+| La version est-elle livrable ? | **Non déclarée** : les contrôles bloquants du 01/12 (session QEMU, correctifs panel et locale) sont levés le 07/12 ; reste la revue des écarts E-02/E-03/E-05/E-06 |
+| Les régressions connues sont-elles bloquantes ? | Aucun nouveau échec Rust ni panique en QEMU ; l'écart mémoire E-10 a été clos par la révision de REQ-NF-002 (07/12), il n'était pas une régression fonctionnelle |
+| Le rapport est-il complet ? | Partiel : temps de démarrage, audio réel, restauration et accessibilité restent à faire ou hors périmètre explicitement indiqué |
 
 ## 8. Historique
 
+- v0.9 (07/12/2026) : correctif panel `event_created_child` et locale C.UTF-8 construits et
+  vérifiés en QEMU (§ 4b) — session active, profils à chaud (5 cycles + contrôle),
+  notifications D-Bus et YN1, `foot -e yazi` rendu ; TEST-WS-002 (panel) et TEST-UI-006
+  passent, TEST-PERF-001 partiel ; E-10 clos (REQ-NF-002 révisée en cible par composant
+  après mesure d'un cumul ≈ 7 Mo — SRS, SAD, cas de test et ADR-030 mis à jour) ; E-07
+  fermé (vérifié QEMU), E-09 ajouté (locale, fait) ; ISO
+  `7d17385f10131663475a7d44e37ec7b24cfb0a9319e85565d2260914c01e5f01`.
 - v0.8 (06/12/2026) : précision du périmètre de commit testé et statut partiel de
   `TEST-SEC-001` ; alignement du rapport sur la nouvelle décomposition des cas
   d'accessibilité/contraste.

@@ -1,6 +1,6 @@
 # Composants logiciels : YAOR OS
 
-> **Version** 0.4 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
+> **Version** 0.5 · **Statut** Brouillon · **Dernière mise à jour** 06/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -55,7 +55,7 @@ livré : la capacité existe côté compositor, sans parcours utilisateur encore
 | Installateur | `yaor-install` | GPT (systemd-repart), écriture de l'image, noyau sur l'ESP, Limine |
 | Slots | `yaor-slot` | État A/B, sélection, retour arrière ; piloté par `yaor-slot.service` et `yaor-slot-confirm.service` |
 | Terminal | `foot` (client tiers) | Émulateur VT complet ; rôle `terminal` de `[clients]` (ADR-030). `yaor-term` retiré |
-| Fichiers | `yaor-files` | Explorateur simple |
+| Fichiers | `yazi` (client tiers) | Gestionnaire de fichiers terminal complet ; rôle `files` de `[clients]`, lancé dans `foot` (ADR-031, amendement 06/12/2026). `yaor-files` retiré |
 
 ## 4. Préparation GPU
 

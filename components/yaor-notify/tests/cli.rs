@@ -1,7 +1,14 @@
-//! Le CLI `yaor-notify` parle bien au socket du démon (protocole YN1).
+//! Le CLI `yaor-notify` parle bien au socket du démon (protocole YN1) quand
+//! aucun service ne tient `org.freedesktop.Notifications`. Le bus de session
+//! de l'hôte est neutralisé : sinon les tests enverraient de vraies
+//! notifications au bureau, ou bloqueraient sur son démon.
 use std::io::Read;
 use std::os::unix::net::UnixListener;
 use std::process::Command;
+
+/// Adresse de bus volontairement injoignable : `sd_bus_open_user` échoue,
+/// le CLI doit retomber sur YN1.
+const NO_BUS: &str = "unix:path=/nonexistent/yaor-test-bus";
 
 fn run_dir(name: &str) -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!("yaor-cli-{}-{}", std::process::id(), name));
@@ -16,6 +23,7 @@ fn le_cli_envoie_une_notification_decodable() {
     let listener = UnixListener::bind(yaor_notify::socket_path(&rt.join("yaor"))).unwrap();
     let st = Command::new(env!("CARGO_BIN_EXE_yaor-notify"))
         .env("XDG_RUNTIME_DIR", &rt)
+        .env("DBUS_SESSION_BUS_ADDRESS", NO_BUS)
         .args(["-a", "foot", "-u", "critique", "-t", "8000", "Compilation échouée", "3 erreurs", "dans main.rs"])
         .status()
         .unwrap();
@@ -35,10 +43,25 @@ fn le_cli_envoie_une_notification_decodable() {
 fn codes_de_sortie_usage_et_demon_absent() {
     let rt = run_dir("ko");
     let bin = env!("CARGO_BIN_EXE_yaor-notify");
-    let sans_titre = Command::new(bin).env("XDG_RUNTIME_DIR", &rt).status().unwrap();
+    let bus = ("DBUS_SESSION_BUS_ADDRESS", NO_BUS);
+    let sans_titre = Command::new(bin)
+        .env("XDG_RUNTIME_DIR", &rt)
+        .env(bus.0, bus.1)
+        .status()
+        .unwrap();
     assert_eq!(sans_titre.code(), Some(2), "titre manquant : usage");
-    let urg_ko = Command::new(bin).env("XDG_RUNTIME_DIR", &rt).args(["-u", "enorme", "x"]).status().unwrap();
+    let urg_ko = Command::new(bin)
+        .env("XDG_RUNTIME_DIR", &rt)
+        .env(bus.0, bus.1)
+        .args(["-u", "enorme", "x"])
+        .status()
+        .unwrap();
     assert_eq!(urg_ko.code(), Some(2));
-    let sans_demon = Command::new(bin).env("XDG_RUNTIME_DIR", &rt).arg("Bonjour").status().unwrap();
+    let sans_demon = Command::new(bin)
+        .env("XDG_RUNTIME_DIR", &rt)
+        .env(bus.0, bus.1)
+        .arg("Bonjour")
+        .status()
+        .unwrap();
     assert_eq!(sans_demon.code(), Some(1), "démon injoignable");
 }

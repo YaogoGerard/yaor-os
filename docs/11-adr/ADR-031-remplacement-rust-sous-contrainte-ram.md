@@ -44,6 +44,7 @@ que s'il apporte une fonction qui manque.** La règle appliquée ici est donc :
 | Notifications | swaync | Vala/GTK4 | MIT | 1 334 (SwayOSD) | 0.12.7 | **Écarté** : json-glib + libadwaita + vala + blueprint-compiler |
 | Fichiers | strata | Rust/GTK4 | MIT | 1 740 | v1.2.2 (2026-11-24) | **Écarté** : tire gstreamer, poppler-rs, sourceview5, ashpd, resvg, ureq — des dizaines de Mio de dépendances pour un explorateur |
 | Fichiers | flux | Rust/GTK4 | — | 57 | v0.8.0 | **Écarté** : trop jeune, licence à clarifier |
+| Fichiers | yazi | Rust/TUI | MIT | 43 932 | v26.9.1 (2026-09-01) | **Retenu** : gestionnaire complet (aperçu, renommage en masse, archives, recherche), aucune bibliothèque système nouvelle (Lua vendu), s'exécute dans `foot` ; remplace `yaor-files` |
 | Terminal | foot | C | MIT | — | 1.21.0 | **Retenu** (fait) : le plus léger des émulateurs complets |
 | Verrouillage | — | Rust | — | — | — | **Aucun candidat mature** → implémenter `ext-session-lock-v1` dans le compositor, ou adopter gtklock (C, GTK4) |
 | Portails | xdg-desktop-portal + `-wlr` | C | LGPL | — | — | **Manquant dans l'image** — bloquant pour les applications Flatpak, la capture d'écran et les sélecteurs de fichiers |
@@ -66,11 +67,33 @@ que s'il apporte une fonction qui manque.** La règle appliquée ici est donc :
 5. **anyrun** est retenu comme alternative `launcher` (plugins calcul/symboles) sans
    retirer fuzzel : fuzzel reste le défaut pour son empreinte.
 6. **Pas de remplacement pour** : notifications (`yaor-notifyd`), dock, sélecteur,
-   réglages, centre, fichiers — aucun candidat Rust n'égale la fonction à empreinte
-   inférieure.
+   réglages, centre — aucun candidat Rust n'égale la fonction à empreinte inférieure.
 7. **La complétude passe par les manques, pas par les doublons** : portails, verrouillage,
    inactivité, capture d'écran, presse-papiers. Ces briques n'existent pas dans YAOR ;
    les ajouter est un gain net, quel que soit le langage.
+8. **Gestionnaire de fichiers → yazi** (amendement du 06/12/2026) : `yaor-files` est
+   retiré et remplacé par **yazi** (MIT, Rust, rôle `files` de `[clients]`). C'est un
+   client terminal, lancé par le panel dans le client `terminal` (`foot -e yazi`) : le
+   coût d'un second toolkit graphique est évité, et yazi apporte une fonction absente
+   (aperçu, renommage en masse, archives, recherche) à empreinte inférieure à un
+   explorateur GTK4. Les dépendances cargo, dont un fork `ratatui` épinglé, sont vendues
+   par `01_download.sh` (remplacement des sources **git** inclus) et compilées hors-ligne
+   par `phase_yazi` (vérifié le 07/12/2026 : `yazi --version` → 26.9.1 dans le rootfs).
+   Détail de build : yazi lie jemalloc ; le `build.rs` de `tikv-jemalloc-sys` lance
+   « sh configure » avec un `current_dir` imposé par Rust, sans mettre `PWD` à jour, et le
+   bash 5.3 du chroot (qui embarque son propre `getcwd`) échoue alors sur ce montage
+   `--bind`. `phase_jemalloc` préconstruit donc jemalloc 5.3.1 avec le préfixe attendu et
+   `JEMALLOC_OVERRIDE` fait sauter ce configure ; l'artefact reste sous `/build/work` et
+   n'entre pas dans l'image.
+
+9. **Outils de build ajoutés par les clients** (07/12/2026) : deux dépendances strictement
+   nécessaires à la construction, jamais installées comme composants du bureau.
+   **scdoc** 1.11.2 (MIT, C sans dépendance) est exigé au configure par fuzzel 1.15.0, qui
+   construit ses pages de manuel sans option pour les désactiver. **foot** 1.21.0 est
+   construit avec `-Dterminfo=disabled` : ncurses 6.6 refuse la ligne `tic -e` de sa cible
+   meson et la sortie compilée n'est plus au chemin annoncé, ce qui fait échouer
+   `ninja install` ; l'entrée `foot`/`foot-direct` est donc compilée juste après
+   l'installation par le même `tic`, sans `-e`.
 
 ## Budget et mesure
 
@@ -93,6 +116,7 @@ que s'il apporte une fonction qui manque.** La règle appliquée ici est donc :
 | `text-input-v3` / `input-method-v2` | **À faire** | Smithay fournit `text_input` et `input_method` ; conditionne l'IME de foot |
 | `xdg-desktop-portal` + backend | **À faire** | Absent de l'image ; bloque Flatpak et sélecteurs de fichiers |
 | Barre alternative (ashell/wayle) | **Non mesurée** | Aucun remplacement de `yaor-panel` tant que PSS et parité ne sont pas prouvés |
+| Gestionnaire de fichiers (yazi) | **Compilé, non mesuré** | `phase_yazi` + entrée `sources/manifest.tsv` + rôle `files` de `[clients]` ; `yaor-files` retiré du workspace et de l'installation. Preuve acquise : `yazi --version` → 26.9.1 et `ya --version` dans le rootfs (07/12/2026). Reste : lancement `foot -e yazi` en QEMU et PSS des trois profils |
 
 Aucun composant n'est annoncé comme remplacé avant d'être compilé, mesuré et validé en
 QEMU. La présente ADR autorise l'évaluation ; elle ne proclame pas les candidats adoptés.

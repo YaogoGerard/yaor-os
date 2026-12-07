@@ -41,6 +41,7 @@ use wayland_client::{
     Connection, QueueHandle,
 };
 use yaor_notify::ui::{self, StackLayout};
+use yaor_notify::dbus::{Incoming, Server, REASON_CLOSED, REASON_DISMISSED, REASON_EXPIRED};
 use yaor_notify::{append_history, decode, socket_path, Center, Notification};
 use yaor_ui::{CpuPainter, Recorder, Theme};
 
@@ -77,6 +78,9 @@ struct Daemon {
     size: (i32, i32),
     configured: bool,
     center: Center,
+    /// Interface standard `org.freedesktop.Notifications` (ADR-032), si le
+    /// nom est libre. `None` : un autre démon le tient, YN1 reste seul.
+    bus: Option<Server>,
     layout: StackLayout,
     theme: Theme,
     dir: PathBuf,
@@ -188,18 +192,41 @@ impl Daemon {
         }
     }
 
-    /// Reçoit une notification décodée.
-    fn receive(&mut self, qh: &QueueHandle<Self>, mut n: Notification) {
+    /// Reçoit une notification décodée. `sender_id` : identifiant déjà
+    /// attribué par le canal (D-Bus) ; `replaces` : l'émetteur remplace une
+    /// notification existante (la spec veut qu'elle disparaisse sans
+    /// `NotificationClosed`).
+    fn receive(
+        &mut self,
+        qh: &QueueHandle<Self>,
+        mut n: Notification,
+        sender_id: Option<u64>,
+        replaces: bool,
+    ) {
         let now = now_ms();
         if n.created_ms == 0 {
             n.created_ms = now;
+        }
+        // Espace d'identifiants commun aux deux canaux dès que le bus est là.
+        if let Some(id) = sender_id {
+            n.id = id;
+        } else if let Some(bus) = self.bus.as_ref() {
+            n.id = bus.alloc_id() as u64;
+        }
+        if replaces {
+            self.center.forget(n.id, now);
         }
         self.center.dnd = yaor_sys::dnd_enabled(&yaor_sys::runtime_dir());
         if let Err(e) = append_history(&self.dir, &n) {
             eprintln!("{PROG}: historique illisible/inscriptible : {e}");
         }
         let title = n.title.clone();
-        let pushed = self.center.push(n, now);
+        let id = n.id;
+        let pushed = if id != 0 {
+            self.center.push_id(id, n, now)
+        } else {
+            self.center.push(n, now)
+        };
         eprintln!(
             "{PROG}: [{:.3}] notification #{} « {} » ({})",
             uptime(),
@@ -288,8 +315,16 @@ impl PointerHandler for Daemon {
                 }
                 PointerEventKind::Press { button, .. } if button == BTN_LEFT => {
                     if let Some((id, _)) = ui::hit(&self.layout, x, y) {
-                        // un clic ferme la carte (corps ou croix)
+                        // Action par défaut fournie par l'émetteur D-Bus,
+                        // puis fermeture locale de la carte (raison 2).
+                        let action = self.bus.as_ref().and_then(|b| b.action_for(id as u32));
                         self.center.dismiss(id, now_ms());
+                        if let Some(bus) = self.bus.as_mut() {
+                            if let Some(key) = action {
+                                bus.emit_action(id as u32, &key);
+                            }
+                            bus.emit_closed(id as u32, REASON_DISMISSED);
+                        }
                         self.hover = None;
                         self.apply(qh);
                     }
@@ -385,6 +420,22 @@ fn main() -> std::process::ExitCode {
 
     let (cfg, _) = yaor_config::DesktopConfig::load();
     GLASS.configure(&cfg.theme, &cfg.wallpaper.path, cfg.wallpaper.fit == yaor_config::ImageFit::Cover);
+    // Interface standard (ADR-032). Sans bus ou si mako tient déjà le nom,
+    // le démon continue en YN1 : jamais d'échec de démarrage pour ça.
+    let bus = match Server::install() {
+        Ok(s) => {
+            eprintln!(
+                "{PROG}: [{:.3}] D-Bus : {} tenu",
+                uptime(),
+                yaor_notify::dbus::BUS_NAME
+            );
+            Some(s)
+        }
+        Err(e) => {
+            eprintln!("{PROG}: [{:.3}] D-Bus indisponible ({e}) : YN1 seul", uptime());
+            None
+        }
+    };
     let mut d = Daemon {
         registry_state: RegistryState::new(&globals),
         seat_state: SeatState::new(&globals, &qh),
@@ -397,6 +448,7 @@ fn main() -> std::process::ExitCode {
         size: (0, 0),
         configured: false,
         center: Center::new(),
+        bus,
         layout: StackLayout { rects: Vec::new(), width: 0, height: 0 },
         theme: Theme::from_config(&cfg.theme),
         dir,
@@ -418,10 +470,15 @@ fn main() -> std::process::ExitCode {
             Some(dl) => dl.saturating_sub(now_ms()).min(60_000) as i32,
             None => 60_000,
         };
+        let bus_fd = d.bus.as_ref().map(|b| b.fd()).filter(|fd| *fd >= 0);
         let mut fds = vec![
             libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 },
             libc::pollfd { fd: listener.as_raw_fd(), events: libc::POLLIN, revents: 0 },
         ];
+        let bus_index = bus_fd.map(|fd| {
+            fds.push(libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
+            fds.len() - 1
+        });
         if let Some(t) = hup_tube {
             fds.push(libc::pollfd { fd: t, events: libc::POLLIN, revents: 0 });
         }
@@ -437,6 +494,42 @@ fn main() -> std::process::ExitCode {
         if event_queue.dispatch_pending(&mut d).is_err() {
             break;
         }
+        // Appels D-Bus (ADR-032) : le callback a déjà répondu ; on traite
+        // ici la politique d'affichage et l'historique.
+        if bus_index.is_some_and(|i| fds[i].revents & (libc::POLLHUP | libc::POLLERR) != 0) {
+            // Le bus a disparu : sans relâche, `poll` rendrait la main en
+            // boucle. On repasse en YN1 seul, comme au démarrage sans bus.
+            eprintln!("{PROG}: bus de session perdu : YN1 seul");
+            d.bus = None;
+        }
+        let bus_ready = bus_index.is_some_and(|i| fds[i].revents & libc::POLLIN != 0);
+        let incoming = if bus_ready {
+            match d.bus.as_mut() {
+                Some(bus) => {
+                    bus.process();
+                    bus.drain()
+                }
+                None => Vec::new(),
+            }
+        } else {
+            Vec::new()
+        };
+        for inc in incoming {
+            match inc {
+                Incoming::Notify { id, replaces, n, .. } => {
+                    d.receive(&qh, n, Some(id as u64), replaces);
+                }
+                Incoming::Close { id } => {
+                    let removed = d.center.forget(id as u64, now_ms());
+                    if let Some(bus) = d.bus.as_mut() {
+                        bus.emit_closed(id, REASON_CLOSED);
+                    }
+                    if removed {
+                        d.apply(&qh);
+                    }
+                }
+            }
+        }
         if fds[1].revents & libc::POLLIN != 0 {
             while let Ok((mut s, _)) = listener.accept() {
                 s.set_nonblocking(false).ok();
@@ -445,7 +538,7 @@ fn main() -> std::process::ExitCode {
                 let _ = (&mut s).take(65_536).read_to_string(&mut buf);
                 for line in buf.lines().filter(|l| !l.is_empty()) {
                     match decode(line) {
-                        Ok(n) => d.receive(&qh, n),
+                        Ok(n) => d.receive(&qh, n, None, false),
                         Err(e) => eprintln!("{PROG}: ligne refusée : {e}"),
                     }
                 }
@@ -457,7 +550,14 @@ fn main() -> std::process::ExitCode {
                 d.reload_config(&qh);
             }
         }
-        if d.center.tick(now_ms()) {
+        // Expiration : `NotificationClosed` raison 1 pour chaque carte.
+        let expired = d.center.expire(now_ms());
+        if !expired.is_empty() {
+            if let Some(bus) = d.bus.as_mut() {
+                for id in expired {
+                    bus.emit_closed(id as u32, REASON_EXPIRED);
+                }
+            }
             d.apply(&qh);
         }
         let _ = conn.flush();

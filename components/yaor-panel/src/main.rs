@@ -132,7 +132,7 @@ fn pin_style(label: &str) -> (yaor_ui::icons::AppStyle, bool) {
     use yaor_ui::icons::{app_style, AppStyle};
     use yaor_ui::Icon;
     match label {
-        "Fichiers" => (app_style("yaor-files"), true),
+        "Fichiers" => (app_style("yazi"), true),
         "Terminal" => (app_style("foot"), true),
         "Réglages" => (app_style("yaor-settings"), true),
         "Profils" => (AppStyle { icon: Icon::Layers, top: 0xFF2DD4BF, bottom: 0xFF0D9488 }, true),
@@ -1561,15 +1561,44 @@ impl Panel {
     #[allow(dead_code)] // 1d.menu : tuiles visuelles — câblage au fil
     // des apps YAOR internes réelles (étape ultérieure).
     fn launch(&self, bin: &str) {
-        eprintln!("{PROG}: [{:.3}] lancement {bin} demandé (fork…)", uptime());
-        match Command::new(bin).spawn() {
+        self.launch_args(bin, &[]);
+    }
+
+    fn launch_args(&self, bin: &str, args: &[&str]) {
+        eprintln!(
+            "{PROG}: [{:.3}] lancement {bin} {} demandé (fork…)",
+            uptime(),
+            args.join(" ")
+        );
+        match Command::new(bin).args(args).spawn() {
             Ok(child) => eprintln!(
-                "{PROG}: [{:.3}] lancement {bin} (pid {})",
+                "{PROG}: [{:.3}] lancement {bin} {} (pid {})",
                 uptime(),
+                args.join(" "),
                 child.id()
             ),
-            Err(e) => eprintln!("{PROG}: [{:.3}] échec lancement {bin} : {e}", uptime()),
+            Err(e) => eprintln!(
+                "{PROG}: [{:.3}] échec lancement {bin} {} : {e}",
+                uptime(),
+                args.join(" ")
+            ),
         }
+    }
+
+    /// Lance un client terminal (gestionnaire de fichiers TUI : yazi) dans
+    /// le terminal du rôle `terminal`. Si le terminal est désactivé, on ne
+    /// lance rien : un TUI sans terminal n'aurait pas de surface.
+    fn launch_in_terminal(&self, bin: &str) {
+        let (cfg, _) = yaor_config::DesktopConfig::load();
+        let term = cfg.clients.for_profile(cfg.profile.name).terminal;
+        if term.is_empty() {
+            eprintln!(
+                "{PROG}: [{:.3}] terminal désactivé : {bin} non lancé",
+                uptime()
+            );
+            return;
+        }
+        self.launch_args(&term, &["-e", bin]);
     }
 }
 
@@ -1990,7 +2019,25 @@ impl PointerHandler for Panel {
                                             uptime()
                                         );
                                         match *label {
-                                            "Fichiers" => self.launch("yaor-files"),
+                                            "Fichiers" => {
+                                                // Gestionnaire de fichiers : rôle `files`
+                                                // de [clients] (yazi par défaut). C'est un
+                                                // client terminal, exécuté dans le client
+                                                // `terminal` (foot -e yazi).
+                                                let (cfg, _) = yaor_config::DesktopConfig::load();
+                                                let files = cfg
+                                                    .clients
+                                                    .for_profile(cfg.profile.name)
+                                                    .files;
+                                                if files.is_empty() {
+                                                    eprintln!(
+                                                        "{PROG}: [{:.3}] menu : gestionnaire de fichiers désactivé",
+                                                        uptime()
+                                                    );
+                                                } else {
+                                                    self.launch_in_terminal(&files);
+                                                }
+                                            }
                                             "Terminal" => {
                                                 // Le terminal est un rôle de [clients] :
                                                 // un client open source (foot) le tient sans
@@ -2135,6 +2182,15 @@ impl Dispatch<ExtWorkspaceManagerV1, ()> for Panel {
             _ => {}
         }
     }
+
+    // `workspace_group` (opcode 0) et `workspace` (opcode 1) créent des
+    // objets : sans cette spécialisation, wayland-client panique au premier
+    // événement du gestionnaire (« Missing event_created_child
+    // specialization »). Les données utilisateur restent `()`.
+    wayland_client::event_created_child!(Panel, ExtWorkspaceManagerV1, [
+        0 => (ExtWorkspaceGroupHandleV1, ()),
+        1 => (ExtWorkspaceHandleV1, ()),
+    ]);
 }
 
 impl Dispatch<ExtWorkspaceGroupHandleV1, ()> for Panel {

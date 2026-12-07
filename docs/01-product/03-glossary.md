@@ -26,7 +26,7 @@
 | Bouchon (stopper) | Surface plein écran transparente dont le tampon fait 1×1 pixel, étirée par `wp_viewporter` (ADR-029). |
 | Carte (card) | Surface de la taille réelle d'un outil superposé (lanceur, centre, sélecteur), plus son ombre. |
 | Outil superposé | Composant affiché au-dessus du bureau : notifications, centre de contrôle, lanceur, sélecteur Alt+Tab. |
-| YN1 | Protocole maison de notifications sur socket Unix (`$XDG_RUNTIME_DIR/yaor/notify.sock`), sans D-Bus. |
+| YN1 | Protocole maison de notifications sur socket Unix (`$XDG_RUNTIME_DIR/yaor/notify.sock`), sans D-Bus. Alias de compatibilité depuis que `yaor-notifyd` sert `org.freedesktop.Notifications`. |
 | Slot (A/B) | Partition racine active ou inactive ; la mise à jour écrit le slot inactif, le retour arrière rebascule (ADR-015). |
 | Image immuable | Système installé dont la racine est remplacée en bloc à chaque mise à jour, `/var` étant préservé. |
 | Rendu logiciel | Chemin de rendu CPU (Pixman / llvmpipe), référence et repli permanent (ADR-024). |

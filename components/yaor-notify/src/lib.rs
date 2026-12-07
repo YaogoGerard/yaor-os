@@ -2,6 +2,7 @@
 //!
 //! Pur et testable : aucun accès Wayland ni socket ici (voir les binaires).
 
+pub mod dbus;
 pub mod ui;
 
 use std::collections::VecDeque;
@@ -195,8 +196,22 @@ impl Center {
 
     /// Reçoit une notification à l'instant `now` (ms).
     pub fn push(&mut self, mut n: Notification, now: u64) -> Pushed {
-        n.id = self.next_id;
+        let id = self.next_id;
         self.next_id += 1;
+        n.id = id;
+        self.insert(n, now)
+    }
+
+    /// Reçoit une notification avec un identifiant imposé par l'émetteur
+    /// (D-Bus) : la réponse `Notify` doit rendre cet identifiant, et le canal
+    /// YN1 partage le même espace pour que `CloseNotification` le retrouve.
+    pub fn push_id(&mut self, id: u64, mut n: Notification, now: u64) -> Pushed {
+        n.id = id;
+        self.next_id = self.next_id.max(id.saturating_add(1));
+        self.insert(n, now)
+    }
+
+    fn insert(&mut self, n: Notification, now: u64) -> Pushed {
         let id = n.id;
         if self.dnd && n.urgency != Urgency::Critical {
             return Pushed { id, shown: false };
@@ -219,11 +234,25 @@ impl Center {
         }
     }
 
+    /// Retire les cartes échues et promeut la file. Rend les identifiants
+    /// expirés, pour que le démon émette `NotificationClosed` (raison 1).
+    pub fn expire(&mut self, now: u64) -> Vec<u64> {
+        let mut expired = Vec::new();
+        self.toasts.retain(|t| {
+            let done = t.expires.is_some_and(|e| e <= now);
+            if done {
+                expired.push(t.n.id);
+            }
+            !done
+        });
+        self.promote(now);
+        expired
+    }
+
     /// Fait avancer l'horloge ; vrai si l'affichage a changé.
     pub fn tick(&mut self, now: u64) -> bool {
         let before: Vec<u64> = self.toasts.iter().map(|t| t.n.id).collect();
-        self.toasts.retain(|t| t.expires.is_none_or(|e| e > now));
-        self.promote(now);
+        self.expire(now);
         let after: Vec<u64> = self.toasts.iter().map(|t| t.n.id).collect();
         before != after
     }
@@ -237,6 +266,21 @@ impl Center {
             self.promote(now);
         }
         ok
+    }
+
+    /// Retire une notification sans émettre de signal : carte visible et
+    /// entrée en file (remplacement D-Bus, `CloseNotification`). Rend vrai
+    /// si quelque chose a été retiré.
+    pub fn forget(&mut self, id: u64, now: u64) -> bool {
+        let toasts = self.toasts.len();
+        let queue = self.queue.len();
+        self.toasts.retain(|t| t.n.id != id);
+        self.queue.retain(|n| n.id != id);
+        let removed = self.toasts.len() != toasts || self.queue.len() != queue;
+        if self.toasts.len() != toasts {
+            self.promote(now);
+        }
+        removed
     }
 
     pub fn toasts(&self) -> &[Toast] {

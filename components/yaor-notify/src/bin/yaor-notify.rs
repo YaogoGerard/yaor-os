@@ -1,7 +1,10 @@
-// yaor-notify — envoie une notification au démon `yaor-notifyd` (comme
-// notify-send). Codes de sortie : 0 envoyée, 1 démon injoignable, 2 usage.
+// yaor-notify — envoie une notification au démon (comme notify-send).
+// Codes de sortie : 0 envoyée, 1 démon injoignable, 2 usage.
 //
 //   yaor-notify [-a app] [-u basse|normale|critique] [-t ms] titre [corps]
+//
+// Passerelle D-Bus d'abord (`org.freedesktop.Notifications`, donc mako ou
+// yaor-notifyd), repli sur le socket YN1 pour une session sans bus.
 use std::io::Write;
 use std::os::unix::net::UnixStream;
 use std::process::ExitCode;
@@ -42,6 +45,13 @@ fn main() -> ExitCode {
     n.title = title;
     n.body = it.collect::<Vec<_>>().join(" ");
 
+    // Canal standard : n'importe quel démon qui implémente la spécification
+    // (yaor-notifyd, mako) le reçoit, sans connaître YAOR.
+    if yaor_notify::dbus::notify(&n).is_ok() {
+        return ExitCode::SUCCESS;
+    }
+
+    // Repli : session sans bus, ou démon qui n'écoute que YN1.
     let path = socket_path(&yaor_sys::runtime_dir());
     match UnixStream::connect(&path) {
         Ok(mut s) => {

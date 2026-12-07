@@ -70,7 +70,7 @@ ALL_PHASES=(
     # glibc 2.44 exige bison et python3 (voir l'en-tête). zlib précède python3 :
     # meson (import gzip) exige le module _zlib du python d'amorçage.
     bison zlib python
-    glibc
+    glibc locale
     gcc
     perl
     ninja meson pkgconf cmake
@@ -159,7 +159,7 @@ ALL_PHASES=(
     freetype libpng libjpeg libtiff fontconfig harfbuzz fribidi cairo pango gdk_pixbuf \
     libcroco \
     graphene libepoxy gtk gtk4-layer-shell \
-    fonts mako-notify fuzzel foot
+    fonts mako-notify scdoc fuzzel foot jemalloc yazi
     # Chaîne X pour XWayland (v0.4 étape 4) : le serveur autonome exige
     # pkg-config('x11') — tout l'arbre Xlib/XCB — plus libxcvt, libxkbfile
     # et libxfont2 ; xkbcomp est l'outil runtime XKB. Après xkeyboard-config
@@ -513,6 +513,18 @@ phase_glibc() {
     run chroot_run "cd '$b' && make"
     log "installation glibc (final)"
     run chroot_run "cd '$b' && make install"
+}
+
+# --- Phase : locale UTF-8 minimale ------------------------------------------
+# L'image est volontairement dépourvue des sources i18n de glibc (17 Mio),
+# mais foot et plusieurs clients GTK exigent qu'une locale UTF-8 soit
+# réellement compilée. On génère uniquement C.UTF-8 : l'archive résultante
+# (~400 Kio) est livrée sous /usr/lib/locale, les sources restent exclues.
+phase_locale() {
+    log "génération de la locale runtime C.UTF-8"
+    run chroot_run "mkdir -p /usr/lib/locale"
+    run chroot_run "localedef --prefix=/ -i C -f UTF-8 C.UTF-8"
+    run chroot_run "test -s /usr/lib/locale/locale-archive && test \"\$(LC_ALL=C.UTF-8 locale charmap)\" = UTF-8 && echo 'locale C.UTF-8 opérationnelle'"
 }
 
 phase_zlib() {
@@ -2018,15 +2030,35 @@ phase_fonts() {
 # gabarits Python exigé par mesa (phase_mako, plus haut) ; deux phases de même
 # nom s'écraseraient.
 phase_mako_notify() {
-    require_archive mako
-    local d; d="$(ci_work mako)"
+    # Le nom « mako » est déjà pris par le paquet Python de gabarits (1.4.3,
+    # exigé par mesa) ; le manifeste doit donc nommer le démon « mako-notify »
+    # pour que src_dir choisisse la bonne archive (1.11.0).
+    require_archive mako-notify
+    local d; d="$(ci_work mako-notify)"
     log "configure mako (meson)"
     run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dsd-bus-provider=libsystemd -Dicons=enabled -Dman-pages=disabled -Dzsh-completions=false -Dbash-completions=false -Dfish-completions=false"
     log "compilation mako"
     run chroot_run "cd '$d' && ninja -C build7"
     log "installation mako"
     run chroot_run "cd '$d' && ninja -C build7 install"
-    run chroot_run "test -x /usr/bin/mako && /usr/bin/mako --version && echo 'mako opérationnel'"
+    # mako n'a pas d'option --version (contrairement à foot/yazi) : --help
+    # vérifie que le binaire s'exécute et que la configuration se charge.
+    run chroot_run "test -x /usr/bin/mako && /usr/bin/mako --help >/dev/null && test -f /usr/share/dbus-1/services/fr.emersion.mako.service && echo 'mako opérationnel'"
+}
+
+# --- Phase : scdoc (générateur de pages de manuel, outil de build) -----------
+# fuzzel 1.15.0 construit doc/ sans option pour le désactiver et exige scdoc
+# au configure. scdoc est un petit programme C sans dépendance (MIT), lié
+# statiquement ; il n'entre ni dans la pile graphique ni dans les rôles de
+# [clients], il sert uniquement à produire fuzzel.1 et fuzzel.ini.5.
+phase_scdoc() {
+    require_archive scdoc
+    local d; d="$(ci_work scdoc)"
+    log "compilation scdoc"
+    run chroot_run "cd '$d' && make PREFIX=/usr"
+    log "installation scdoc"
+    run chroot_run "cd '$d' && make PREFIX=/usr install"
+    run chroot_run "test -x /usr/bin/scdoc && test -f /usr/share/pkgconfig/scdoc.pc && echo 'scdoc opérationnel'"
 }
 
 # --- Phase : client open source — fuzzel (ADR-030) ---------------------------
@@ -2077,13 +2109,69 @@ phase_foot() {
     run rm -rf "$w/subprojects/fcft" "$w/subprojects/tllist"
     run cp -a "$(src_dir fcft)" "$w/subprojects/fcft"
     run cp -a "$(src_dir tllist)" "$w/subprojects/tllist"
+    # Terminfo : la cible meson de foot 1.21.0 passe « tic -e foot,foot-direct »
+    # et déclare « output: terminfo_base_name[0] ». Avec ncurses 6.6, -e exige
+    # -I (traduction source, pas compilation) et la sortie compilée est rangée
+    # dans l'arborescence hachée f/foot : la cible ne produit pas le fichier
+    # annoncé et ninja install échoue. On désactive donc la cible meson
+    # (-Dterminfo=disabled) et on compile l'entrée nous-mêmes après
+    # l'installation, avec le même tic et sans -e.
+    #
+    # -Dwerror=false : foot 1.21.0 active -Werror par défaut et le gcc du
+    # chroot signale deux « discarded-qualifiers » sur strchr (tokenize.c,
+    # osc.c). Ce sont des avertissements, pas des erreurs de sémantique ;
+    # garder -Werror empêcherait la construction sans correctif amont.
     log "configure foot (meson)"
-    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --buildtype=release --wrap-mode=nodownload -Ddocs=disabled -Dime=false -Dgrapheme-clustering=disabled -Dtests=false -Dterminfo=enabled -Dutmp-backend=none -Dfcft:docs=disabled -Dfcft:grapheme-shaping=disabled -Dfcft:run-shaping=disabled -Dfcft:examples=false -Dfcft:test-text-shaping=false"
+    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --buildtype=release --wrap-mode=nodownload -Dwerror=false -Ddocs=disabled -Dime=false -Dgrapheme-clustering=disabled -Dtests=false -Dterminfo=disabled -Dutmp-backend=none -Dfcft:docs=disabled -Dfcft:grapheme-shaping=disabled -Dfcft:run-shaping=disabled -Dfcft:examples=false -Dfcft:test-text-shaping=false"
     log "compilation foot"
     run chroot_run "cd '$d' && ninja -C build7"
     log "installation foot"
     run chroot_run "cd '$d' && ninja -C build7 install"
+    # Entrée terminfo compilée à la main (cible meson désactivée ci-dessus ;
+    # le fichier .preprocessed n'existe donc pas, on substitue le défaut).
+    run chroot_run "mkdir -p /usr/share/terminfo && sed 's/@default_terminfo@/foot/g' '$d/foot.info' > '$d/build7/foot.info.preprocessed' && tic -x -o /usr/share/terminfo '$d/build7/foot.info.preprocessed'"
+    run chroot_run "test -f /usr/share/terminfo/f/foot && test -f /usr/share/terminfo/f/foot-direct && echo 'terminfo foot installé'"
     run chroot_run "test -x /usr/bin/foot && /usr/bin/foot --version && echo 'foot opérationnel'"
+}
+
+# --- Phase : gestionnaire de fichiers yazi (ADR-031, amendement) -------------
+# yazi (MIT, Rust) remplace l'explorateur `yaor-files` : client terminal
+# complet (aperçu, renommage en masse, archives, recherche), sans nouvelle
+# bibliothèque système. Dépendances cargo (dont un fork ratatui épinglé)
+# vendues par 01_download ; compilation hors-ligne avec la toolchain de
+# l'hôte (ADR-018/019). Le panel le lance dans le client `terminal`
+# (`foot -e yazi`), rôle `files` de `[clients]`.
+#
+# Contournement mesuré (07/12/2026) : le bash 5.3 du chroot embarque son
+# propre getcwd (symbole « T getcwd », distinct de celui de la libc), qui
+# échoue quand le répertoire courant traverse le montage --bind /build/work.
+# Le build.rs de tikv-jemalloc-sys lance « sh configure » avec un current_dir
+# imposé par Rust (posix_spawn) sans mettre PWD à jour : configure meurt sur
+# « working directory cannot be determined ». On préconstruit donc jemalloc
+# 5.3.1 (source livrée dans le crate vendu) avec le préfixe et les options
+# que le crate attend, puis on passe JEMALLOC_OVERRIDE au build de yazi pour
+# que son build.rs saute son propre configure. La bibliothèque reste un
+# artefact de build sous /build/work, jamais installée dans l'image.
+phase_jemalloc() {
+    require_archive yazi
+    local yz out prefix
+    yz="$(ci_work yazi)"
+    out=/build/work/jemalloc-5.3.1
+    prefix=/build/work/jemalloc-prefix
+    log "préparation jemalloc 5.3.1 (source vendue par yazi)"
+    run chroot_run "set -e; src=\$(echo '$yz'/vendor/tikv-jemalloc-sys-*/jemalloc); test -d \"\$src\"; rm -rf '$out' '$prefix'; cp -a \"\$src\" '$out'; cp \"\$(dirname \"\$src\")/configure/configure\" '$out/configure'; cd '$out'; sh ./configure --prefix='$prefix' --disable-cxx --enable-doc=no --enable-shared=no --disable-stats --with-jemalloc-prefix=_rjem_ --with-private-namespace=_rjem_ --with-lg-page=16 --with-malloc-conf=narenas:1; make -j$JOBS; make install"
+    run chroot_run "test -f '$prefix/lib/libjemalloc.a' && echo 'jemalloc préfixé prêt'"
+}
+
+phase_yazi() {
+    require_archive yazi
+    ensure_host_rust
+    local d; d="$(ci_work yazi)"
+    log "compilation yazi (Rust, remplace yaor-files)"
+    run chroot_rust "cd '$d' && JEMALLOC_OVERRIDE=/build/work/jemalloc-prefix/lib/libjemalloc.a cargo build --release --locked -p yazi-fm -p yazi-cli"
+    log "installation yazi (yazi + ya) dans /usr/bin"
+    run chroot_run "install -m 0755 '$d/target/release/yazi' /usr/bin/yazi && install -m 0755 '$d/target/release/ya' /usr/bin/ya"
+    run chroot_run "test -x /usr/bin/yazi && test -x /usr/bin/ya && /usr/bin/yazi --version && echo 'yazi opérationnel'"
 }
 
 # --- Phase : noyau ----------------------------------------------------------
@@ -2284,14 +2372,14 @@ phase_yaor_components() {
     cargover="$(awk -F'"' '/^version[[:space:]]*=/{print $2; exit}' "$COMPONENTS_DIR/Cargo.toml")"
     [[ "$cargover" == "$prodver" ]] \
         || die "version des composants ($cargover) ≠ VERSION ($prodver) — ADR-022"
-    log "compilation des composants internes YAOR (yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-ctl, yaor-config, yaor-files, yaor-settings, yaor-notifyd, yaor-center, yaor-switcher) version $prodver"
+    log "compilation des composants internes YAOR (yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-ctl, yaor-config, yaor-settings, yaor-notifyd, yaor-center, yaor-switcher) version $prodver"
     run chroot_rust "cd /build/components && CARGO_TARGET_DIR=/build/work/yaor-target cargo build --release --locked"
-    log "installation de yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-ctl, yaor-files, yaor-settings, yaor-notifyd, yaor-notify, yaor-center et yaor-switcher dans /usr/bin"
-    run chroot_run "install -m 0755 /build/work/yaor-target/release/yaor-install /build/work/yaor-target/release/yaor-slot /build/work/yaor-target/release/yaor-compositor /build/work/yaor-target/release/yaor-panel /build/work/yaor-target/release/yaor-dock /build/work/yaor-target/release/yaor-ctl /build/work/yaor-target/release/yaor-files /build/work/yaor-target/release/yaor-settings /build/work/yaor-target/release/yaor-notifyd /build/work/yaor-target/release/yaor-notify /build/work/yaor-target/release/yaor-center /build/work/yaor-target/release/yaor-switcher /usr/bin/"
+    log "installation de yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-ctl, yaor-settings, yaor-notifyd, yaor-notify, yaor-center et yaor-switcher dans /usr/bin"
+    run chroot_run "install -m 0755 /build/work/yaor-target/release/yaor-install /build/work/yaor-target/release/yaor-slot /build/work/yaor-target/release/yaor-compositor /build/work/yaor-target/release/yaor-panel /build/work/yaor-target/release/yaor-dock /build/work/yaor-target/release/yaor-ctl /build/work/yaor-target/release/yaor-settings /build/work/yaor-target/release/yaor-notifyd /build/work/yaor-target/release/yaor-notify /build/work/yaor-target/release/yaor-center /build/work/yaor-target/release/yaor-switcher /usr/bin/"
     # Les rôles « launcher » et « terminal » de [clients] sont tenus par des
     # clients tiers (fuzzel, foot) : on vérifie qu'ils sont bien là, sinon
     # le bureau aurait un raccourci et une tuile inertes.
-    run chroot_run "yaor-slot --help >/dev/null && yaor-install --help >/dev/null && yaor-compositor --help >/dev/null && yaor-panel --version >/dev/null && yaor-dock --version >/dev/null && yaor-files --version >/dev/null && yaor-settings --version >/dev/null && test -x /usr/bin/yaor-ctl && test -x /usr/bin/fuzzel && test -x /usr/bin/foot && echo 'composants YAOR opérationnels'"
+    run chroot_run "yaor-slot --help >/dev/null && yaor-install --help >/dev/null && yaor-compositor --help >/dev/null && yaor-panel --version >/dev/null && yaor-dock --version >/dev/null && yaor-settings --version >/dev/null && test -x /usr/bin/yaor-ctl && test -x /usr/bin/fuzzel && test -x /usr/bin/foot && test -x /usr/bin/yazi && echo 'composants YAOR opérationnels'"
     # Configuration du bureau par défaut (v0.5, REQ-SW-006/015) : la
     # valeur d'usine vit dans l'image (/etc/yaor/desktop.toml) — l'écran
     # de cascade historique reste le comportement par défaut du produit ;

@@ -36,7 +36,14 @@ fi
 section "Génération de l'initramfs"
 
 WORKDIR="$BUILD_DIR/initramfs-$KVER"
-rm -rf "$WORKDIR"
+# Un reliquat créé par une exécution root (04/06, ou ancienne version du
+# script) n'est pas supprimable par l'utilisateur : on le déplace au lieu
+# d'échouer, sans élever de privilèges.
+if [[ -d "$WORKDIR" ]] && ! rm -rf "$WORKDIR" 2>/dev/null; then
+    STALE="$WORKDIR.stale-$(date +%Y%m%d-%H%M%S)"
+    mv "$WORKDIR" "$STALE" || die "reliquat root non déplaçable : $WORKDIR"
+    log "avertissement : $WORKDIR appartenant à root déplacé en $STALE (à supprimer manuellement)"
+fi
 
 # Arborescence de base
 mkdir -p "$WORKDIR"/{usr/bin,usr/sbin,usr/lib,proc,sys,dev,run,tmp,mnt/{ro,rw,root}}

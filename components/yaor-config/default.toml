@@ -146,6 +146,11 @@ launcher = "fuzzel"
 # MIT) tient le rôle — Wayland natif, client léger. Chaîne vide laisse la
 # tuile inerte.
 terminal = "foot"
+# Gestionnaire de fichiers (tuile « Fichiers ») : yazi (MIT, Rust) tient le
+# rôle — client terminal complet (aperçu, renommage en masse, archives,
+# recherche), lancé dans le client `terminal` (foot -e yazi). Chaîne vide
+# laisse la tuile inerte.
+files = "yazi"
 
 # Dock du profil macOS-like (v0.6 étape 2, `yaor-dock`) : barre
 # flottante centrée en bas, sans zone exclusive (les fenêtres gardent

@@ -407,6 +407,9 @@ pub fn app_style(app_id: &str) -> AppStyle {
     let known = |icon, top, bottom| AppStyle { icon, top, bottom };
     match id.as_str() {
         "yaor-files" => known(Icon::Folder, 0xFFFFA24A, 0xFFE8600A),
+        // yazi (client tiers, rôle `files`) : même famille visuelle que
+        // l'ancien explorateur YAOR, teinte distincte.
+        "yazi" => known(Icon::Folder, 0xFFFFB86B, 0xFFD97706),
         "foot" => known(Icon::Terminal, 0xFF2A3142, 0xFF141821),
         "yaor-settings" => known(Icon::Gear, 0xFF6B7488, 0xFF3A4152),
         "yaor-center" => known(Icon::Sliders, 0xFF5B8DEF, 0xFF2F57C4),

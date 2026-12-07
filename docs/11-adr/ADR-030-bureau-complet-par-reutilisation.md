@@ -45,9 +45,9 @@ ce n'est pas une décision d'utiliser GNOME Shell ou de reproduire son interface
 
 La préférence Rust ne prime pas sur la maturité, la maintenance active, la sécurité,
 l'accessibilité ou l'adéquation fonctionnelle ; appliquer les critères d'ADR-002. REQ-NF-002
-fixe actuellement une cible de 6 Mo PSS, mais elle n'est pas mesurée ni validée. Mesurer une
-baseline reproductible puis conserver ou réviser formellement cette exigence via le SRS ; cet
-ADR n'introduit aucun nouveau seuil mémoire.
+visait initialement 6 Mo PSS pour le cumul panel+notifications ; la baseline du 07/12/2026
+(panel 3,7–3,9 Mo, notifications 2,4–3,2 Mo) a conduit à réviser l'exigence via le SRS en une
+cible par composant résident. Cet ADR n'introduit aucun nouveau seuil mémoire.
 
 ## Conséquences
 

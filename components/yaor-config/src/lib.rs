@@ -221,13 +221,15 @@ pub struct ClientOverride {
     pub dock: Option<String>,
     pub launcher: Option<String>,
     pub terminal: Option<String>,
+    pub files: Option<String>,
 }
 
 /// Section `[clients]` (v0.8) : les programmes qui composent le bureau.
 ///
 /// Le choix du client devient une donnée de configuration, pas du code :
-/// un profil peut remplacer la barre, les notifications ou le dock par un
-/// client open source (Ashell, SwayNC, mako…) sans recompiler le
+/// un profil peut remplacer la barre, les notifications, le dock, le
+/// lanceur, le terminal ou le gestionnaire de fichiers par un client open
+/// source (Ashell, SwayNC, mako, fuzzel, foot, yazi…) sans recompiler le
 /// compositor. Un nom nu est cherché dans `/usr/bin`, un chemin absolu est
 /// pris tel quel, une chaîne vide désactive le client. Le profil reste
 /// l'autorité sur *quels rôles existent* (la barre est voulue des trois
@@ -246,6 +248,10 @@ pub struct ClientsConfig {
     pub launcher: String,
     /// Émulateur de terminal (tuile « Terminal » du menu).
     pub terminal: String,
+    /// Gestionnaire de fichiers (tuile « Fichiers » du menu). Le programme
+    /// est un client terminal : le panel l'exécute dans le client `terminal`
+    /// (`foot -e yazi` par défaut).
+    pub files: String,
     /// Surcharges par profil : clés « classic », « macos », « tiling ».
     #[serde(flatten)]
     pub by_profile: HashMap<String, ClientOverride>,
@@ -259,6 +265,7 @@ impl Default for ClientsConfig {
             dock: "yaor-dock".to_string(),
             launcher: "fuzzel".to_string(),
             terminal: "foot".to_string(),
+            files: "yazi".to_string(),
             by_profile: HashMap::new(),
         }
     }
@@ -272,6 +279,7 @@ pub struct ResolvedClients {
     pub dock: String,
     pub launcher: String,
     pub terminal: String,
+    pub files: String,
 }
 
 impl ClientsConfig {
@@ -287,6 +295,7 @@ impl ClientsConfig {
             dock: pick(over.and_then(|o| o.dock.as_ref()), &self.dock),
             launcher: pick(over.and_then(|o| o.launcher.as_ref()), &self.launcher),
             terminal: pick(over.and_then(|o| o.terminal.as_ref()), &self.terminal),
+            files: pick(over.and_then(|o| o.files.as_ref()), &self.files),
         }
     }
 }
@@ -838,6 +847,7 @@ mod tests {
         assert_eq!(base.bar, "yaor-panel");
         assert_eq!(base.notifications, "yaor-notifyd");
         assert_eq!(base.dock, "yaor-dock");
+        assert_eq!(base.files, "yazi");
         assert_eq!(cfg.clients.for_profile(Some(Profile::Classic)), base);
 
         // Surcharge d'un seul rôle pour un seul profil : les autres
@@ -871,8 +881,8 @@ mod tests {
         // chaîne vide = raccourci désactivé.
         let cfg = DesktopConfig::parse_str("").unwrap();
         assert_eq!(cfg.clients.for_profile(None).launcher, "fuzzel");
-        let cfg = DesktopConfig::parse_str("[clients]\nlauncher = \"yaor-launcher\"\n").unwrap();
-        assert_eq!(cfg.clients.for_profile(None).launcher, "yaor-launcher");
+        let cfg = DesktopConfig::parse_str("[clients]\nlauncher = \"anyrun\"\n").unwrap();
+        assert_eq!(cfg.clients.for_profile(None).launcher, "anyrun");
         let cfg = DesktopConfig::parse_str("[clients]\nlauncher = \"\"\n").unwrap();
         assert!(cfg.clients.for_profile(None).launcher.is_empty());
     }
@@ -884,8 +894,8 @@ mod tests {
         let cfg = DesktopConfig::parse_str("").unwrap();
         assert_eq!(cfg.clients.for_profile(None).terminal, "foot");
         let cfg =
-            DesktopConfig::parse_str("[clients]\nterminal = \"yaor-term\"\n").unwrap();
-        assert_eq!(cfg.clients.for_profile(None).terminal, "yaor-term");
+            DesktopConfig::parse_str("[clients]\nterminal = \"kgx\"\n").unwrap();
+        assert_eq!(cfg.clients.for_profile(None).terminal, "kgx");
         let cfg = DesktopConfig::parse_str(
             "[clients]\nterminal = \"foot\"\n[clients.tiling]\nterminal = \"/usr/bin/foot\"\n",
         )
@@ -898,5 +908,25 @@ mod tests {
         );
         let cfg = DesktopConfig::parse_str("[clients]\nterminal = \"\"\n").unwrap();
         assert!(cfg.clients.for_profile(None).terminal.is_empty());
+    }
+
+    #[test]
+    fn clients_fichiers_defaut_et_surcharge() {
+        // Défaut : yazi (client tiers Rust, rôle files) ; le panel le lance
+        // dans le terminal configuré. Chaîne vide = tuile Fichiers inerte.
+        let cfg = DesktopConfig::parse_str("").unwrap();
+        assert_eq!(cfg.clients.for_profile(None).files, "yazi");
+        let cfg = DesktopConfig::parse_str(
+            "[clients]\nfiles = \"yazi\"\n[clients.macos]\nfiles = \"/usr/bin/yazi\"\n",
+        )
+        .unwrap();
+        assert_eq!(cfg.clients.for_profile(Some(Profile::Classic)).files, "yazi");
+        assert_eq!(
+            cfg.clients.for_profile(Some(Profile::Macos)).files,
+            "/usr/bin/yazi",
+            "la surcharge de profil prime sur le défaut"
+        );
+        let cfg = DesktopConfig::parse_str("[clients]\nfiles = \"\"\n").unwrap();
+        assert!(cfg.clients.for_profile(None).files.is_empty());
     }
 }

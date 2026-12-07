@@ -1,6 +1,6 @@
 # Modèle de données : YAOR OS
 
-> **Version** 0.2 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
+> **Version** 0.2 · **Statut** Brouillon · **Dernière mise à jour** 06/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -27,7 +27,7 @@ desktop.toml
 ├── [wallpaper]    path (PNG/JPEG, vide = dégradé) ; fit: "cover" | "fit"
 ├── [logo]         path (PNG, vide = bitmap incorporé)
 ├── [theme]        name, style, couleurs, verre, animation (voir § 1.2)
-├── [clients]      bar, notifications, dock, launcher, terminal (+ surcharge
+├── [clients]      bar, notifications, dock, launcher, terminal, files (+ surcharge
 │                  par profil `[clients.<profil>]`) — rôle désactivé si chaîne vide
 └── [dock]         height: 40..200 ; icon: 24..height-16
 ```

@@ -1,6 +1,6 @@
 # Feuille de route : YAOR OS
 
-> **Version** 0.4 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
+> **Version** 0.5 · **Statut** Brouillon · **Dernière mise à jour** 06/12/2026
 > **Responsable** porteur du projet · **Relecteurs** référent technique et référent UX à désigner
 > **Vérifié le** — · **Périmètre** —
 > **Décision d'architecture** ADR-030
@@ -55,8 +55,8 @@ Les critères détaillés et l'état des preuves sont dans `01-product/06-milest
 2. Établir la matrice **maquettes → fonctions attendues → fonctions actuelles → preuves**.
    Les maquettes sont des références à valider, pas une preuve de comportement.
 3. Faire un relevé de référence (RSS/PSS par processus, total au repos, démarrage) dans une
-   configuration QEMU identifiée. REQ-NF-002 fixe actuellement 6 Mo PSS mais reste non
-   mesurée ; confirmer ou réviser cette exigence par le SRS avant d'en faire la cible finale.
+   configuration QEMU identifiée. REQ-NF-002 a été mesurée le 07/12/2026 (rapport de test,
+   § 4b) et révisée par le SRS : cible ≤ 6 Mo PSS par composant résident (panel, notifications).
 
 ### Étape B — Choisir les briques open source
 
@@ -69,9 +69,10 @@ Les critères détaillés et l'état des preuves sont dans `01-product/06-milest
 3. Construire chaque candidat depuis ses sources épinglées ; aucune dépendance réseau au
    build final. La shortlist et les preuves vont dans `03-architecture/04-component-selection.md`.
 4. Ne retirer aucun client YAOR avant un pilote concluant et une parité des fonctions
-   nécessaires. *(Note du 05/12/2026 : ADR-031 a depuis acté le remplacement de
-   `yaor-launcher` par `fuzzel` et de `yaor-term` par `foot` ; la parité du lanceur
-   n'est pas complète — ni calcul ni `> commande`, écart n° 9 de `99-review.md`.)*
+   nécessaires. *(Note du 06/12/2026 : ADR-031 a depuis acté le remplacement de
+   `yaor-launcher` par `fuzzel`, de `yaor-term` par `foot` et de `yaor-files` par
+   `yazi` ; la parité du lanceur n'est pas complète — ni calcul ni `> commande`,
+   écart n° 9 de `99-review.md`.)*
 
 ### Étape C — Construire l'expérience complète
 

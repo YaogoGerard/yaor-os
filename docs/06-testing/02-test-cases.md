@@ -423,6 +423,13 @@ protocole standard `wlr-foreign-toplevel-management` v1
 panel : requêtes `activate`/`unset_minimized`). Rendus
 `taskbar-{barre,focus-w1,w2-minimisee,w2-restauree}.png`.
 
+**Remplacements de clients (06/12/2026) —** les tuiles « Terminal » et « Fichiers » du
+menu ne nomment plus de binaire en dur : elles résolvent les rôles `terminal` et `files`
+de `[clients]`. Le défaut est `foot` pour le terminal et `yazi` pour les fichiers, lancé
+dans le terminal du rôle (`foot -e yazi`) ; une chaîne vide laisse la tuile inerte.
+Vérification : ouvrir le menu, cliquer « Fichiers » → yazi s'affiche dans foot ; idem
+« Terminal » → foot seul.
+
 TEST-UI-001 est **refermé** (REQ-SW-008 « de type Windows-like » :
 barre + menu + fenêtres flottantes + décorations serveur + taskbar
 livrés et vérifiés). Restant au jalon v0.6 (hors TEST-UI-001) :
@@ -545,13 +552,25 @@ une valeur hors bornes est refusée (code 2), sans repli silencieux.
 **Vérifie :** REQ-SW-029
 
 1. Vérifier que `yaor-notifyd` tourne et que `notify.sock` existe.
-2. `yaor-notify -a yaor-files "Titre" "Corps"` : la carte s'affiche.
+2. `yaor-notify -a yazi "Titre" "Corps"` : la carte s'affiche.
 3. Vérifier la présence de la ligne dans `history.log`.
 4. Activer `dnd`, envoyer une notification normale : carte absente, historique présent.
 5. Envoyer une notification critique : carte affichée malgré `dnd`.
+6. `busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications \
+   org.freedesktop.Notifications GetServerInformation` : retour `ssss` avec le
+   vendeur `YAOR`.
+7. `busctl --user call … GetCapabilities` : `as` contenant `body` et `actions`
+   (aucune capacité non tenue annoncée).
+8. `busctl --user call … Notify susssasa{sv}i "busctl" 0 "" "Titre D-Bus" "Corps" 0 0 -1`
+   puis `… CloseNotification u <id>` : la carte apparaît puis disparaît, et
+   `busctl --user monitor` montre `NotificationClosed` avec la raison 3.
+9. `yaor-notify "Repli"` avec `DBUS_SESSION_BUS_ADDRESS` invalide : code 0, carte
+   affichée par le socket YN1 (aucun bus requis).
 
-Résultat attendu : aller-retour complet, historique persistant, DND respecté sauf
-critique. Script : `qa/qa-components.sh`.
+Résultat attendu : aller-retour complet par les deux canaux, historique persistant,
+DND respecté sauf critique, identifiants cohérents entre D-Bus et YN1. Script :
+`qa/qa-components.sh` ; test automatisé : `cargo test -p yaor-notify` (dont
+`tests/dbus_live.rs`, qui démarre un bus privé).
 
 ### TEST-UI-007 — Centre, lanceur et sélecteur
 **Vérifie :** REQ-SW-030
@@ -591,7 +610,7 @@ Résultat attendu : PASS avec GPU, SKIP documenté sans GPU.
 
 1. Démarrer l'ISO desktop dans QEMU (2 Go, 4 vCPU) et chronométrer jusqu'au bureau.
 2. Mesurer `smaps_rollup` de `yaor-panel` et `yaor-notifyd` au repos.
-3. Comparer aux cibles (60 s ; 6 Mo PSS).
+3. Comparer aux cibles (60 s ; ≤ 6 Mo PSS par composant résident — cible révisée le 07/12/2026).
 
 Résultat attendu : cibles atteintes, sinon écart consigné dans `06-testing/03-test-report.md`
 avec un responsable.

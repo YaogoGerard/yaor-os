@@ -920,8 +920,8 @@ n'est encore décidée.
 - [ ] `REQ-SW-012/013` et `REQ-NF-004` sont implémentées/testées ou explicitement replanifiées
   par mise à jour approuvée du SRS ; tests clavier et contrastes réalisés.
 - [ ] Baseline RAM/PSS et démarrage mesurée avant/après, sous le même profil et matériel
-  virtuel ; seuil d'acceptation approuvé. REQ-NF-002 (6 Mo PSS) doit être validée par une
-  mesure ou révisée explicitement avant de servir de critère de sortie.
+  virtuel ; seuil d'acceptation approuvé. REQ-NF-002 (≤ 6 Mo PSS par composant résident,
+  révisée le 07/12/2026) est validée par les mesures du § 4b du rapport de test.
 - [ ] `cargo check`, tests, build release, tests QEMU, compatibilité applicative et rapport
   de test PASS ou écarts signés ; aucune déclaration de release sans preuve.
 

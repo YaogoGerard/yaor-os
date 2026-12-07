@@ -15,7 +15,7 @@ REQ-SW-001 à REQ-SW-034 (`02-requirements/01-srs.md`).
 | Objectif de qualité | Mesure | Référence |
 |---|---|---|
 | Démarrage rapide | ISO live → bureau < 60 s (QEMU, 2 Go, 4 vCPU) | REQ-NF-001 |
-| Mémoire maîtrisée | Session Classique ≤ 6 Mo PSS au repos | REQ-NF-002 |
+| Mémoire maîtrisée | Session Classique ≤ 6 Mo PSS par composant résident (panel, notifications) au repos | REQ-NF-002 |
 | Rendu disponible sans GPU | Bureau fonctionnel en llvmpipe | REQ-NF-008, RG-012 |
 | Configuration sans reconstruction | Thème/profil appliqués au SIGHUP | REQ-NF-009 |
 
@@ -91,7 +91,9 @@ Détail et justification : `03-architecture/04-component-selection.md`.
 
 **Démarrage live.** Limine → noyau → initramfs (EROFS + overlay) → systemd →
 `yaor-session` → compositor (`--tty-udev`) → panel, dock, `yaor-notifyd` (ADR-010,
-ADR-011, ADR-023).
+ADR-011, ADR-023). `yaor-notifyd` prend `org.freedesktop.Notifications` sur le bus de
+session dès qu'il est libre (ADR-032) ; sinon il sert seulement YN1 et `yaor-notify`
+suit le propriétaire réel.
 
 **Changement de thème ou de profil.** `yaor-ctl theme set` ou l'application Réglages
 écrit `desktop.toml` par `yaor_config::edit`, puis envoie SIGHUP ; compositor, panel et

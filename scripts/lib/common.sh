@@ -82,7 +82,9 @@ YAOR_IMAGE_EXCLUDES=(
     '/usr/bin/file' '/usr/lib/libmagic*'
     '/usr/share/misc/magic.mgc'
     # Conversions de jeux de caractères de glibc : UTF-8 et ASCII sont
-    # intégrés à glibc ; le reste (16 Mio) n'a pas d'usage v0.2.
+    # intégrés à glibc ; le reste (16 Mio) n'a pas d'usage v0.2. L'archive
+    # locale runtime C.UTF-8 (dans /usr/lib/locale, pas /usr/share/i18n)
+    # est conservée explicitement pour les clients GTK et foot.
     '/usr/lib/gconv/*'
 )
 

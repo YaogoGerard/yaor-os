@@ -133,6 +133,7 @@ base	libxshmfence	1.3.3	https://xorg.freedesktop.org/archive/individual/lib/libx
 base	xkbcomp	1.5.0	https://xorg.freedesktop.org/archive/individual/app/xkbcomp-1.5.0.tar.xz	2ac31f26600776db6d9cd79b3fcd272263faebac7eb85fb2f33c7141b8486060	xkbcomp-1.5.0.tar.xz
 base	xwayland	24.1.14	https://xorg.freedesktop.org/archive/individual/xserver/xwayland-24.1.14.tar.xz	4eb6b98d678299a4b96138d886345b294130695760345ef84596225a8224078a	xwayland-24.1.14.tar.xz
 rust	smithay	0.7.0	https://github.com/Smithay/smithay/archive/refs/tags/v0.7.0.tar.gz	938fe52d5df1deada45525d3b908d3e71fa8d87cfd88bbe7b1f820e9805f31d9	smithay-0.7.0.tar.gz
+rust	yazi	26.9.1	https://github.com/sxyazi/yazi/archive/refs/tags/v26.9.1.tar.gz	66857f1b670469daf258edd0bb2ea51d9ad3e2cab4eea9684028c80059fd6862	yazi-26.9.1.tar.gz
 base	freetype	2.15.0	https://gitlab.freedesktop.org/freetype/freetype/-/archive/VER-2-15-0/freetype-VER-2-15-0.tar.gz	87c7f1f8699b91e89f773f7dcfa505b044e1dae67f62a55d4e29c3afdcac4fb8	freetype-2.15.0.tar.gz
 base	libpng	1.6.47	https://downloads.sourceforge.net/libpng/libpng-1.6.47.tar.xz	b213cb381fbb1175327bd708a77aab708a05adde7b471bc267bd15ac99893631	libpng-1.6.47.tar.xz
 base	fontconfig	2.16.0	https://www.freedesktop.org/software/fontconfig/release/fontconfig-2.16.0.tar.xz	6a33dc555cc9ba8b10caf7695878ef134eeb36d0af366041f639b1da9b6ed220	fontconfig-2.16.0.tar.xz
@@ -147,7 +148,7 @@ base	gtk	4.20.4	https://download.gnome.org/sources/gtk/4.20/gtk-4.20.4.tar.xz	a2
 base	gtk4-layer-shell	1.3.0	https://github.com/wmww/gtk4-layer-shell/archive/refs/tags/v1.3.0.tar.gz	1ebb01ab14e98afd1727f68f64981c37bd23305b1f131f5667c02b94cf593192	gtk4-layer-shell-1.3.0.tar.gz
 base	inter	4.1	https://github.com/google/fonts/raw/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf	29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031	inter-variable.ttf
 base	inter-italic	4.1	https://github.com/google/fonts/raw/main/ofl/inter/Inter-Italic%5Bopsz%2Cwght%5D.ttf	acd98e64795781b2058f07b18475e0ecee2a0fe2b42a49e2f9e37d0d6bf66ce6	inter-variable-italic.ttf
-base	mako	1.11.0	https://github.com/emersion/mako/archive/refs/tags/v1.11.0.tar.gz	72d11d3fca20a3dfbca0107ff875eace479751be0cf2ddd1dd5bafa131ac7282	mako-1.11.0.tar.gz
+base	mako-notify	1.11.0	https://github.com/emersion/mako/archive/refs/tags/v1.11.0.tar.gz	72d11d3fca20a3dfbca0107ff875eace479751be0cf2ddd1dd5bafa131ac7282	mako-1.11.0.tar.gz
 base	fuzzel	1.15.0	https://codeberg.org/dnkl/fuzzel/releases/download/1.15.0/fuzzel-1.15.0.tar.gz	11bee600e19ee1638db592e41980445673224716fbedbd0213b25153325f4182	fuzzel-1.15.0.tar.gz
 base	fcft	3.3.1	https://deb.debian.org/debian/pool/main/f/fcft/fcft_3.3.1.orig.tar.gz	02ce3612ef1510c33fbed12ffbfd37c1fcfad51c9d13e78be22cc304bba37bbb	fcft-3.3.1.tar.gz
 base	tllist	1.1.0	https://deb.debian.org/debian/pool/main/t/tllist/tllist_1.1.0.orig.tar.gz	85d33ecfa67b47ddf9586fda37b74d6f09c5b630275efdda6ab9d044e5da0ac2	tllist-1.1.0.tar.gz
@@ -160,3 +161,4 @@ base	cmake	3.31.6	https://github.com/Kitware/CMake/releases/download/v3.31.6/cma
 base	libxml2	2.13.6	https://download.gnome.org/sources/libxml2/2.13/libxml2-2.13.6.tar.xz	f453480307524968f7a04ec65e64f2a83a825973bcd260a2e7691be82ae70c96	libxml2-2.13.6.tar.xz
 base	libcroco	0.6.13	https://download.gnome.org/sources/libcroco/0.6/libcroco-0.6.13.tar.xz	767ec234ae7aa684695b3a735548224888132e063f92db585759b422570621d4	libcroco-0.6.13.tar.xz
 base	librsvg	2.40.23	https://gitlab.gnome.org/GNOME/librsvg/-/archive/librsvg-gtk-2.40.23/librsvg-librsvg-gtk-2.40.23.tar.gz	103e407bf99bceac90f39a04aa7b1599bdb98d220cc2aff75454d74230fe2905	librsvg-gtk-2.40.23.tar.gz
+base	scdoc	1.11.2	https://git.sr.ht/~sircmpwn/scdoc/archive/1.11.2.tar.gz	e9ff9981b5854301789a6778ee64ef1f6d1e5f4829a9dd3e58a9a63eacc2e6f0	scdoc-1.11.2.tar.gz

@@ -155,20 +155,15 @@ while IFS=$'\t' read -r group name version url expected fname; do
     fi
 
     section "Vendoring $name ($version)"
-    if [[ ! -d "$srcdir/vendor" ]]; then
-        ( cd "$srcdir" && cargo vendor --versioned-dirs vendor ) \
-            || die "cargo vendor : échec pour $name"
-    fi
+    # « cargo vendor » imprime sur sa sortie standard la configuration de
+    # remplacement complète : crates.io ET les dépendances git épinglées
+    # (yazi dépend d'un fork ratatui). Recopier cette sortie est la seule
+    # façon de rendre un arbre à dépendance git compilable hors-ligne ;
+    # l'ancien bloc écrit à la main ne couvrait que crates.io.
+    vendor_cfg="$( cd "$srcdir" && cargo vendor --versioned-dirs vendor )" \
+        || die "cargo vendor : échec pour $name"
     # Toutes les sources n'ont pas de dossier .cargo/ (findutils, par exemple).
     mkdir -p "$(dirname "$cfg")"
-    cat >> "$cfg" <<'EOF'
-
-# Dépendances vendues (YAOR, ADR-018) : compilation hors-ligne.
-[source.crates-io]
-replace-with = "vendored-sources"
-
-[source.vendored-sources]
-directory = "vendor"
-EOF
+    printf '%s\n' "$vendor_cfg" >> "$cfg"
     log "dépendances vendues : $name"
 done < "$MANIFEST"

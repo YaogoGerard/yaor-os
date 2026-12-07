@@ -1,6 +1,6 @@
 # Sélection des composants : YAOR OS
 
-> **Version** 0.3 · **Statut** En relecture · **Dernière mise à jour** 01/12/2026
+> **Version** 0.4 · **Statut** En relecture · **Dernière mise à jour** 06/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -70,13 +70,14 @@ capacités/visibilités de workspace suivent le profil effectif.
 | Shell intégré | [Wayle](https://github.com/wayle-rs/wayle) | Rust, MIT ; barre, notifications, OSD, fond et contrôles intégrés ; GTK4 Layer Shell ; version 0.7.1 publiée le 02/11/2026 | Modules compositor ciblent Hyprland/Niri/Mango ; NetworkManager/UPower/BlueZ/power-profiles sont des dépendances optionnelles de modules, tandis que YAOR choisit networkd+iwd ; RAM et thème Braise non mesurés | PoC intégré à tester, aucune adoption |
 | Barre et taskbar | [Waybar](https://github.com/Alexays/Waybar) | Le module `wlr/taskbar` consomme le foreign-toplevel déjà exposé ; nombreux modules et personnalisation CSS ; amont activement maintenu | C++/GTK3/gtkmm ; les modules workspace restent spécifiques ou absents pour YAOR ; module `ext-workspace-v1` non confirmé | Candidat de PoC pour taskbar, non sélectionné |
 | Barre Rust générique | [Ashell](https://github.com/MalpenZibo/ashell) | Rust, GPL-3.0 ; backend générique documenté sur `ext-workspace-v1` + foreign-toplevel ; release 0.12.1 du 16/11/2026 | Barre seulement, pas un desktop complet ; WGPU/tiny-skia et services audio/BT/UPower à tester ; protocole staging et empreinte non mesurée | Maintenant techniquement testable grâce au global YAOR ; PoC requis |
-| Notifications + centre | [SwayNotificationCenter](https://github.com/ErikReider/SwayNotificationCenter) | Release 0.12.7 du 30/11/2026 ; historique, DND, panneau ; `wlr-layer-shell` compatible | GTK4 + gtk4-layer-shell + D-Bus utilisateur ; YAOR utilise YN1 privé, il faut un seul fournisseur ou une passerelle | Candidat de PoC ; pas d'intégration avant décision notifications |
-| Notifications seules | [mako](https://github.com/emersion/mako) | Démon léger, implémente Freedesktop Notifications, MIT, release 1.11.0 en mars 2026 | D-Bus utilisateur, Cairo/Pango ; pas de centre de contrôle intégré, donc pas d'historique `yaor_notify` | **Sélectionné** (rôle `notifications`) : compilé dans l'image, sélectionnable par `[clients]` ; `yaor-notifyd` reste le défaut tant que l'historique du centre en dépend |
+| Notifications + centre | [SwayNotificationCenter](https://github.com/ErikReider/SwayNotificationCenter) | Release 0.12.7 du 30/11/2026 ; historique, DND, panneau ; `wlr-layer-shell` compatible | GTK4 + gtk4-layer-shell + D-Bus utilisateur ; plus besoin de passerelle depuis que `yaor-notifyd` implémente `org.freedesktop.Notifications` | Candidat de PoC si le centre YAOR devient un simple consommateur D-Bus ; non intégré |
+| Notifications seules | [mako](https://github.com/emersion/mako) | Démon léger, implémente Freedesktop Notifications, MIT, release 1.11.0 en mars 2026 | D-Bus utilisateur, Cairo/Pango ; pas de centre de contrôle intégré, donc pas d'historique `yaor_notify` | **Sélectionné** (rôle `notifications`) : compilé, standards-only, remplaçable à chaud via `[clients]` ; `yaor-notifyd` reste le défaut car il alimente l'historique lu par le panel et le centre |
 | Lanceur léger | [Fuzzel](https://codeberg.org/dnkl/fuzzel) | Wayland natif, MIT, release 1.15.0 en septembre 2026 ; apps `.desktop`, icônes, dmenu, thèmes | UI ciblée ; pas de calculatrice ou de réglages YAOR intégrés ; dépendances C à inclure dans le build hors ligne (fcft, tllist, utf8proc) | **Sélectionné** (rôle `launcher`, défaut) ; `yaor-launcher` retiré |
 | Lanceur riche | [Vicinae](https://github.com/vicinaehq/vicinae) | Command palette, extensions, calcul, fichiers, presse-papiers ; release 0.31 du 30/11/2026 ; option layer-shell Qt activée par défaut | C++/Qt6 + Node/TypeScript ; fonctionnalités fenêtres/espaces et empreinte à valider ; risque de coût supérieur au lanceur minimal | Option riche si Fuzzel ne suffit pas ; non sélectionnée |
 | Lanceur en grille | [nwg-drawer](https://github.com/nwg-piotr/nwg-drawer) | Grille, catégories, épinglage et barre d'alimentation ; MIT | GTK3 + Go ; intégration surtout Sway/Hyprland, adaptation YAOR non démontrée | À évaluer seulement si besoin de grille |
 | Lanceur unifié | [Walker](https://github.com/abenz1267/walker) + [Elephant](https://github.com/abenz1267/elephant) | Rust côté Walker ; apps, calcul, commandes, fichiers, fenêtres et WirePlumber | GTK4/gtk4-layer-shell, daemon Elephant et Protobuf ; README Elephant dit explicitement « development is on hold » | **Ne pas retenir actuellement** tant que le backend reste en pause |
 | Terminal | [foot](https://codeberg.org/dnkl/foot) | Wayland natif, MIT, release 1.21.0 ; émulateur VT complet (scrollback, sélection, OSC 52, sixel) ; rendu fcft + pixman, aucune boîte à outils graphique | Interface volontairement minimale ; IME coupé (`xx-text-input` non exposé par YAOR) ; dépendances C à épingler hors ligne (fcft, tllist) | **Sélectionné** (rôle `terminal`, défaut) ; `yaor-term` retiré, écart E-07 clos |
+| Gestionnaire de fichiers | [yazi](https://github.com/sxyazi/yazi) | Rust, MIT, release 26.9.1 du 01/09/2026 ; client terminal complet (aperçu, renommage en masse, archives, recherche, onglets) ; aucune bibliothèque système nouvelle, Lua vendu | TUI et non fenêtre GTK ; lancé par le panel dans `foot -e yazi` ; dépendance git `ratatui` à vendre hors-ligne | **Sélectionné** (rôle `files`, défaut) ; `yaor-files` retiré du workspace et de l'image |
 | Sélecteur / Alt+Tab | Aucun remplaçant retenu | Waybar taskbar peut activer des fenêtres via foreign-toplevel | Aucun client testé ne remplace la politique YAOR (Alt+Tab au relâchement, overview, espaces) | Garder le client actuel jusqu'à preuve d'équivalence |
 | Réglages YAOR | Aucun remplaçant direct établi | `yaor-ctl` donne déjà une voie CLI à la configuration YAOR | Réglages profile/theme et validation TOML sont spécifiques ; ne pas choisir un panneau générique qui écrit un second format | Garder le chemin de configuration unique ; réévaluer après PoC |
 
@@ -86,7 +87,10 @@ La recherche du 01/12/2026 a conduit à deux remplacements effectifs : le **lanc
 passe à Fuzzel (rôle `launcher` de `[clients]`), et le **terminal** passe à foot (rôle
 `terminal`) — `yaor-launcher` et `yaor-term` sont retirés du dépôt. Le second solde
 l'écart E-07 du rapport de test (« `yaor-term` = tampon de lignes, `vim`/`htop`
-inutilisables ») : foot est un émulateur VT complet.
+inutilisables ») : foot est un émulateur VT complet. L'amendement du 06/12/2026 ajoute un
+troisième remplacement : le **gestionnaire de fichiers** passe à **yazi** (rôle `files`) et
+`yaor-files` est retiré. yazi est un client terminal, donc il ne tire aucune nouvelle
+bibliothèque graphique : il est lancé dans `foot`.
 Les autres fonctions YAOR (barre, dock, notifications, sélecteur, réglages) restent en place :
 la cohérence avec les maquettes et la signature de profil demeure un critère fort, et les
 candidats restants n'ont pas encore démontré leur équivalence. La shortlist ci-dessous classe
@@ -98,7 +102,7 @@ les candidats par risque d'intégration, pas par popularité.
 | 2 | **Wayle** (shell) | MIT, Rust, barre + notifications + OSD + contrôles dans un seul processus | Duplique des fonctions YAOR déjà livrées ; modules orientés Hyprland/Niri/Mango ; dépendances NM/UPower/BlueZ hors choix YAOR |
 | 3 | **Fuzzel** (lanceur) | Wayland natif, MIT, très léger, remplacement direct du lanceur — **retenu**, `yaor-launcher` supprimé | Perd calculatrice, recherche d'apps YAOR et intégration au profil ; dépendances C (fcft, tllist, utf8proc) |
 | — | **foot** (terminal) | Émulateur VT complet, Wayland natif, MIT — **retenu**, `yaor-term` supprimé | Dépendances C (fcft, tllist) ; IME à couvrir quand la couche texte sera exposée |
-| — | SwayNotificationCenter / mako | Solutions matures de notifications | Doublon avec `yaor-notifyd` : la règle « un besoin, un fournisseur » impose de retirer l'un des deux. mako est retenu comme alternative ; `yaor-notifyd` reste défaut car `yaor-panel` et `yaor-center` lisent l'historique `yaor_notify` qu'il seul alimente |
+| — | SwayNotificationCenter / mako | Solutions matures de notifications | Doublon avec `yaor-notifyd` : la règle « un besoin, un fournisseur » impose de retirer l'un des deux. Depuis le 07/12/2026, `yaor-notifyd` et `mako` implémentent le même contrat `org.freedesktop.Notifications`, donc le choix ne change plus le client : mako reste l'alternative standards-only, `yaor-notifyd` le défaut car il alimente l'historique `yaor_notify` |
 | — | Vicinae | Palette riche | Qt6 + Node/TypeScript : coût de build hors-ligne et empreinte élevés pour un besoin déjà couvert |
 | — | Walker + Elephant | Fonctions proches | Elephant est explicitement en pause amont |
 | — | nwg-drawer | Grille d'applications | GTK3 + Go, intégration Sway/Hyprland non démontrée |

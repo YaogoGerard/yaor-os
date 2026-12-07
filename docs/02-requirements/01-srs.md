@@ -44,7 +44,7 @@ Méthodes de vérification : **T** test, **D** démonstration, **I** inspection,
 | REQ-SW-026 | Le système DOIT s'installer sur disque suivant un schéma GPT (ESP, deux slots racine A/B, partition de données) et préserver les données de `/var` à travers les mises à jour et retours arrière. | RG-009, ADR-003, ADR-015 | v0.2 | T |
 | REQ-SW-027 | Le bureau DOIT proposer une matière « verre » configurable (flou, opacité, teinte, rayon) appliquée au panel, au dock, au menu, aux barres de titre et aux outils superposés. | ADR-027 | v0.7 | T, D |
 | REQ-SW-028 | Le bureau DOIT proposer l'identité « Braise » (palette, typographie Inter, icônes vectorielles) comme thème par défaut, et le préset `flat` DOIT rester disponible. | ADR-028 | v0.7 | T, D |
-| REQ-SW-029 | Le système DOIT fournir des notifications locales (démon + CLI) sans dépendre de D-Bus, avec historique persistant et mode « ne pas déranger ». | ADR-028 | v0.7 | T |
+| REQ-SW-029 | Le système DOIT fournir des notifications locales (démon + CLI) même sans D-Bus : canal standard `org.freedesktop.Notifications` quand un bus est présent, repli YN1 sinon, avec historique persistant et mode « ne pas déranger ». | ADR-028, ADR-032 | v0.7 | T |
 | REQ-SW-030 | Le bureau DOIT fournir un centre de contrôle, un lanceur de recherche (applications, calcul, `> commande`) et un sélecteur Alt+Tab / vue d'ensemble. | ADR-028 | v0.7 | T, D |
 | REQ-SW-031 | Les raccourcis du bureau (lanceur, centre, vue d'ensemble, Alt+Tab) DOIVENT être définis dans la configuration `[keys]` et exécutés par le compositor. | ADR-028 | v0.7 | T |
 | REQ-SW-032 | Le rendu du bureau DOIT rester fonctionnel sans accélération GPU (rendu logiciel) et NE DOIT PAS échouer silencieusement lorsque le GPU est indisponible. | RG-012, ADR-024 | v0.4 | T |
@@ -59,7 +59,7 @@ caractéristique sans exigence est exclue avec justification (§ 3).
 | ID | Exigence | Caractéristique | Version | Vérif. |
 |---|---|---|---|---|
 | REQ-NF-001 | Le démarrage de l'ISO live jusqu'au bureau DOIT aboutir en moins de 60 s dans QEMU avec 2 Go de RAM et 4 vCPU. | Performances | v0.7 | T |
-| REQ-NF-002 | La session de bureau Classique (panel + notifications) DEVRAIT tenir dans 6 Mo de PSS au repos, conformément à la mesure de référence. | Performances | v0.7 | T |
+| REQ-NF-002 | Chaque composant résident de la session de bureau Classique (panel, notifications) DEVRAIT tenir dans 6 Mo de PSS au repos, conformément aux mesures de référence (révisée le 07/12/2026 : cible par composant, le cumul cesse d'être un critère). | Performances | v0.7 | T |
 | REQ-NF-003 | Le thème par défaut DOIT produire un contraste texte/fond d'au moins 4,5:1 pour le texte courant et 3:1 pour les éléments graphiques nécessaires. | Interaction | v0.7 | T, I |
 | REQ-NF-004 | Le bureau DOIT exposer ses informations accessibles via AT-SPI pour les lecteurs d'écran. | Interaction | v0.8 | T |
 | REQ-NF-005 | Le système NE DOIT PAS collecter de données personnelles par défaut (télémétrie, compte en ligne, identifiant persistant). | Sécurité | v0.1 | I, T |

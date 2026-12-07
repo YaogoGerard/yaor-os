@@ -1,7 +1,7 @@
 // yaor-settings — app « Réglages » du bureau YAOR (v0.7 « Verre »).
 //
 // Client xdg-shell régulier (fenêtre décorée par le SSD du compositor),
-// rendu wl_shm au rastérisateur yaor-ui. Modèle : yaor-files (sctk 0.19).
+// rendu wl_shm au rastérisateur yaor-ui. Modèle : yaor-panel (sctk 0.19).
 //
 // AUCUNE logique de thème propre : chaque geste (carte de préset, pastille
 // d'accent, curseur, bascule Plat/Verre) appelle les fonctions partagées de

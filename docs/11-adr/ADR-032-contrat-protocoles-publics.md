@@ -41,7 +41,7 @@ n'importe quelle implémentation, y compris en Rust.
    des protocoles de compositeur : ils s'exposent, si besoin, par un service
    D-Bus documenté et versionné.
 
-## Matrice du contrat (état au 2026-12-02)
+## Matrice du contrat (état au 2026-12-07)
 
 | Capacité | Protocole public | État |
 |---|---|---|
@@ -56,19 +56,25 @@ n'importe quelle implémentation, y compris en Rust.
 | Capture pointeur (jeux, VM) | `pointer-constraints-v1`, `relative-pointer-v1` | Exposé |
 | Presse-papiers | `wl_data_device`, `primary-selection-v1` | Exposé |
 | Gestionnaires de presse-papiers | `ext-data-control-v1` | Exposé (ce jour) |
-| Notifications — démon standard | D-Bus `org.freedesktop.Notifications` | Exposé par `mako` (sélectionnable par `[clients]`) |
-| Notifications — défaut YAOR et historique | YN1 (socket) + `history.log` | **Privé** — prochaine migration (service d'historique à définir) |
+| Notifications — démon standard | D-Bus `org.freedesktop.Notifications` | **Exposé par `yaor-notifyd`** (sd-bus) ; `mako` reste l'alternative standards-only |
+| Notifications — canal historique | YN1 (socket) | **Alias de compat** : `yaor-notify` ne s'en sert qu'en repli sans bus ; plus aucun client tiers ne le voit |
+| Notifications — historique | `history.log` lu par `yaor-panel`/`yaor-center` | État applicatif assumé (décision 5), hors contrat de composant |
 | Capture d'écran / partage | `ext-image-copy-capture-v1` | **Manquant** |
 | Saisie complexe (IME) | `text-input-v3` + `input-method-v2` | **Manquant** |
 | Configuration des sorties | `wlr-output-management-v1` / `ext-output-management-v1` | **Manquant** |
 | Décorations négociées | `xdg-decoration-v1` | **Manquant** (absent de Smithay 0.7) |
 | Applications sandboxées | `xdg-desktop-portal` + backend | **Manquant** |
 
-> **Précision (06/12/2026).** Les deux lignes « Notifications » distinguent le rôle
-> tenu par `mako`, qui implémente `org.freedesktop.Notifications`, du démon par défaut
-> `yaor-notifyd` : YN1 sur socket Unix, **sans D-Bus** (REQ-SW-029). Le remplacement
-> complet suppose aussi de sortir l'historique et le compteur lus par `yaor-panel` et
-> `yaor-center` du fichier privé, via un service documenté à définir.
+> **Précision (07/12/2026).** `yaor-notifyd` tient désormais lui-même
+> `org.freedesktop.Notifications` sur le bus de session (implémentation
+> `sd-bus`, sans dépendance cargo nouvelle) : `Notify` (avec `replaces_id`),
+> `CloseNotification`, `GetCapabilities`, `GetServerInformation`,
+> `Introspect`, et les signaux `NotificationClosed`/`ActionInvoked`. Il ne
+> répond que si le nom est libre — si `mako` (ou un autre démon) le tient, le
+> démon se rabat sur YN1 sans échouer, et `yaor-notify` suit le propriétaire
+> réel. Le canal YN1 est conservé comme alias de compatibilité (décision 3) ;
+> l'historique et le compteur lus par `yaor-panel`/`yaor-center` restent un
+> état applicatif (décision 5), pas un protocole de composant.
 
 ## Ordre de migration
 

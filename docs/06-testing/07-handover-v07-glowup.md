@@ -1,6 +1,6 @@
 # Passation v0.7 « Braise » : YAOR OS
 
-> **Version** 0.1 · **Statut** En relecture · **Dernière mise à jour** 30/11/2026
+> **Version** 0.1 · **Statut** En relecture · **Dernière mise à jour** 06/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -56,8 +56,8 @@ raccourcis du compositor. Points à surveiller en premier :
 ## 3. Intégration (à faire chez vous)
 1. Copier `components/` sur le dépôt ; `cargo check --workspace --offline`.
 2. **Installer dans `/usr/bin`** (phase `ch7.yaor-components`, à côté de
-   `yaor-files`/`yaor-term`) : `yaor-settings yaor-notifyd yaor-notify
-   yaor-center yaor-launcher yaor-switcher`. (`yaor-gpu` est une bibliothèque
+   `yazi`/`foot` depuis les remplacements ADR-030/031) : `yaor-settings
+   yaor-notifyd yaor-notify yaor-center yaor-switcher`. (`yaor-gpu` est une bibliothèque
    non branchée : rien à installer.) Puis `stamp-reset.sh ch7.yaor-components
    ch8.initramfs ch9.iso`.
 3. Paquet son : `alsa-utils` (`amixer`) si vous voulez le volume dans le centre.
