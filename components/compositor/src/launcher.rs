@@ -127,6 +127,35 @@ impl Launcher {
         reconcile_slot(&mut self.dock, dock, socket_name, "dock", label);
     }
 
+    /// Récolte périodique des enfants du shell (leçon QA ashell 07/12) :
+    /// un client qui meurt laissait un zombie — `try_wait` n'était appelé
+    /// qu'à la réconciliation, et la barre restait « présente » dans le
+    /// slot sans exister. Ici : constat de mort, journalisation, libération
+    /// du slot (le prochain SIGHUP/reconcile relancera le rôle proprement).
+    /// Pas de relance automatique : une barre qui crasherait en boucle
+    /// resterait maîtresse de son rythme, pas un respawn silencieux.
+    pub fn reap(&mut self) {
+        for (role, slot) in [
+            ("bar", &mut self.bar),
+            ("notifications", &mut self.notifications),
+            ("dock", &mut self.dock),
+        ] {
+            let Some((program, child)) = slot.as_mut() else {
+                continue;
+            };
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    tracing::warn!(
+                        "launcher : {role} ({program}) terminé ({status}) — slot libéré"
+                    );
+                    *slot = None;
+                }
+                Ok(None) => {}
+                Err(err) => tracing::warn!("launcher : try_wait {role} : {err}"),
+            }
+        }
+    }
+
     /// Terminaison des enfants (démontage — avant le retrait de la
     /// socket : les clients voient leur siège s'éteindre, pas une socket
     /// morte).

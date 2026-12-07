@@ -641,6 +641,7 @@ pub fn run_udev() {
 
     // Boucle principale (anvil : dispatch 16 ms puis refresh + flush).
     // `STOP_REQUESTED` permet un arrêt propre sur SIGTERM/SIGINT.
+    let mut last_reap = std::time::Instant::now();
     while state.running.load(Ordering::SeqCst) && !STOP_REQUESTED.load(Ordering::SeqCst) {
         let result = event_loop.dispatch(Some(Duration::from_millis(16)), &mut state);
         if result.is_err() {
@@ -672,6 +673,12 @@ pub fn run_udev() {
             // Re-tile périodique (v0.5 maître+pile : fenêtres nouvelles
             // ou mortes ; en cascade : no-op — v0.4 inchangé).
             crate::policy::recompute(&mut state);
+            // Récolte des enfants du shell morts (leçon QA ashell) :
+            // toutes les 5 s, pas à chaque itération (try_wait = 3 syscalls).
+            if last_reap.elapsed() >= Duration::from_secs(5) {
+                last_reap = std::time::Instant::now();
+                state.launcher.reap();
+            }
             display_handle.flush_clients().unwrap();
         }
     }

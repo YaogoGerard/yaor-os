@@ -1,6 +1,6 @@
 # Rapport de test : YAOR OS v0.7
 
-> **Version** 0.9 · **Statut** En relecture · **Dernière mise à jour** 07/12/2026
+> **Version** 0.10 · **Statut** En relecture · **Dernière mise à jour** 07/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** 07/12/2026 (session QEMU, § 4b) · **Périmètre** build + session desktop + clients tiers
 
@@ -110,6 +110,27 @@ les contrôles bloquants de clôture.
 | Locale / `foot -e yazi` | **PASS** — `LANG=C.UTF-8 locale charmap` → UTF-8 ; foot 1.21.0 démarre (fini l'échec `setlocale`), yazi rendu dans foot avec bouton « yazi: root » en taskbar (capture `yaor-foot-yazi`) ; PSS foot 6,2 Mo, yazi 22,9 Mo (application lancée à la demande, non résidente) |
 | PSS au repos (profil classic) | panel 3,70–3,95 Mo ; notifyd 2,45–3,16 Mo ; dock (macos) 1,82 Mo |
 
+## 4c. Évaluation ashell derrière `[clients]` (07/12/2026)
+
+Conformément à ADR-031 (décision 3), ashell 0.12.1 a été compilée et exécutée **sans
+retirer `yaor-panel`**, derrière la surcharge `[clients.macos] bar = "ashell"`.
+
+| Contrôle | Résultat |
+|---|---|
+| Compilation hors-ligne | **PASS** — vendoring 937 Mio (600 crates, dépendances git iced_layershell/softbuffer/hyprland épinglées) ; `phase_ashell` : `ashell --version` OK dans le rootfs |
+| Dépendances nouvelles | `libpulse` cliente ajoutée à l'image (phase `pulseaudio` 17.0, `-Ddaemon=false`, ≈ 1 Mio) ; `libclang` hôte monté en lecture seule pour bindgen (jamais livré) |
+| Lancement par le compositor | **PASS** — journal : « bar lancé : ashell (profil macos) », surfaces `ashell-main-layer` + `ashell-idle-inhibitor` mappées |
+| Backend espaces de travail | **PASS** — « espaces Wayland : client lié (5 espaces) » au lancement d'ashell (client générique `ext-workspace-v1` confirmé) |
+| Rendu en QEMU | **PASS** — wgpu indisponible (pas de Vulkan sur virtio), repli tiny-skia logiciel fonctionnel ; capture : barre arrondie, horloge à droite, dock YAOR visible |
+| Stabilité | **PARTIEL** — instance vivante > 90 s au second boot ; une instance du premier boot est sortie silencieusement en ~15 s (non reproduite, E-11) |
+| PSS (profil macos) | **28 268 kB** vs `yaor-panel` 3,7–3,9 Mo (×7,2) → au-delà de la règle des +5 % d'ADR-031 |
+| Défaut de barre | **inchangé : `yaor-panel`** — ashell reste sélectionnable par `[clients]` ; wayle (GTK4) n'est plus candidat crédible au défaut |
+
+Récolte des enfants : le launcher ne récoltait pas les clients du shell morts (`try_wait`
+seulement à la réconciliation) — corrigé par `Launcher::reap` appelé toutes les 5 s dans la
+boucle principale (avertissement + libération du slot ; pas de respawn automatique, le
+SIGHUP/reconcile relance le rôle).
+
 ## 5. Écarts connus
 
 | ID | Écart | Effet | Réponse | Responsable | Échéance |
@@ -124,6 +145,7 @@ les contrôles bloquants de clôture.
 | E-08 | Validation matérielle réelle absente | Compatibilité non prouvée hors QEMU | Campagne matérielle à planifier | Mainteneur | Avant v1.0 |
 | E-09 | Locale `C.UTF-8` absente de l'image | `foot` refusait de démarrer (`setlocale`) | Phase `locale` du build : `localedef` génère C.UTF-8, archive de 468 Kio livrée, sources i18n toujours exclues | Mainteneur | Fait (build 07/12, vérifié QEMU) |
 | E-10 | Cumul PSS panel+notifications ≈ 6,9–7,1 Mo | Dépassait la cible combinée 6 Mo d'environ 1 Mo | Cible révisée le 07/12/2026 : ≤ 6 Mo PSS par composant résident, mesuré et tenu ; le cumul cesse d'être un critère (SRS REQ-NF-002, SAD, cas de test mis à jour) | Mainteneur | Fait (décision 07/12) |
+| E-11 | ashell 0.12.1 : une instance est sortie silencieusement (~15 s, premier boot ; non reproduite au boot suivant, vivante > 90 s) | Barre absente jusqu'à relance (SIGHUP/reconcile) | Anomalie consignée ; launcher corrigé pour récolter les enfants morts et libérer le slot (`Launcher::reap`, 5 s) ; investigation approfondie avant toute adoption | Mainteneur | Ouvert (v0.8) |
 
 ## 6. Ce qui n'a pas été testé
 
@@ -148,6 +170,12 @@ les contrôles bloquants de clôture.
 
 ## 8. Historique
 
+- v0.10 (07/12/2026) : évaluation ashell 0.12.1 derrière `[clients.macos]` (§ 4c) —
+  compilée hors-ligne, `ext-workspace-v1` lié, rendu tiny-skia, PSS 28,3 Mo (×7 vs panel)
+  → défaut inchangé (`yaor-panel`), ashell sélectionnable ; `libpulse` cliente ajoutée à
+  l'image et `libclang` hôte monté pour bindgen (jamais livrés pour le premier) ;
+  correction de la récolte des enfants morts du launcher ; E-11 ajouté (sortie silencieuse
+  non reproduite).
 - v0.9 (07/12/2026) : correctif panel `event_created_child` et locale C.UTF-8 construits et
   vérifiés en QEMU (§ 4b) — session active, profils à chaud (5 cycles + contrôle),
   notifications D-Bus et YN1, `foot -e yazi` rendu ; TEST-WS-002 (panel) et TEST-UI-006

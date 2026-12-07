@@ -134,6 +134,7 @@ base	xkbcomp	1.5.0	https://xorg.freedesktop.org/archive/individual/app/xkbcomp-1
 base	xwayland	24.1.14	https://xorg.freedesktop.org/archive/individual/xserver/xwayland-24.1.14.tar.xz	4eb6b98d678299a4b96138d886345b294130695760345ef84596225a8224078a	xwayland-24.1.14.tar.xz
 rust	smithay	0.7.0	https://github.com/Smithay/smithay/archive/refs/tags/v0.7.0.tar.gz	938fe52d5df1deada45525d3b908d3e71fa8d87cfd88bbe7b1f820e9805f31d9	smithay-0.7.0.tar.gz
 rust	yazi	26.9.1	https://github.com/sxyazi/yazi/archive/refs/tags/v26.9.1.tar.gz	66857f1b670469daf258edd0bb2ea51d9ad3e2cab4eea9684028c80059fd6862	yazi-26.9.1.tar.gz
+rust	ashell	0.12.1	https://github.com/MalpenZibo/ashell/archive/refs/tags/0.12.1.tar.gz	092c09555c06711a03d9cc9324eacce08257e14862d8f2dc3a528041bec08b41	ashell-0.12.1.tar.gz
 base	freetype	2.15.0	https://gitlab.freedesktop.org/freetype/freetype/-/archive/VER-2-15-0/freetype-VER-2-15-0.tar.gz	87c7f1f8699b91e89f773f7dcfa505b044e1dae67f62a55d4e29c3afdcac4fb8	freetype-2.15.0.tar.gz
 base	libpng	1.6.47	https://downloads.sourceforge.net/libpng/libpng-1.6.47.tar.xz	b213cb381fbb1175327bd708a77aab708a05adde7b471bc267bd15ac99893631	libpng-1.6.47.tar.xz
 base	fontconfig	2.16.0	https://www.freedesktop.org/software/fontconfig/release/fontconfig-2.16.0.tar.xz	6a33dc555cc9ba8b10caf7695878ef134eeb36d0af366041f639b1da9b6ed220	fontconfig-2.16.0.tar.xz
@@ -162,3 +163,4 @@ base	libxml2	2.13.6	https://download.gnome.org/sources/libxml2/2.13/libxml2-2.13
 base	libcroco	0.6.13	https://download.gnome.org/sources/libcroco/0.6/libcroco-0.6.13.tar.xz	767ec234ae7aa684695b3a735548224888132e063f92db585759b422570621d4	libcroco-0.6.13.tar.xz
 base	librsvg	2.40.23	https://gitlab.gnome.org/GNOME/librsvg/-/archive/librsvg-gtk-2.40.23/librsvg-librsvg-gtk-2.40.23.tar.gz	103e407bf99bceac90f39a04aa7b1599bdb98d220cc2aff75454d74230fe2905	librsvg-gtk-2.40.23.tar.gz
 base	scdoc	1.11.2	https://git.sr.ht/~sircmpwn/scdoc/archive/1.11.2.tar.gz	e9ff9981b5854301789a6778ee64ef1f6d1e5f4829a9dd3e58a9a63eacc2e6f0	scdoc-1.11.2.tar.gz
+base	pulseaudio	17.0	https://freedesktop.org/software/pulseaudio/releases/pulseaudio-17.0.tar.xz	053794d6671a3e397d849e478a80b82a63cb9d8ca296bd35b73317bb5ceb87b5	pulseaudio-17.0.tar.xz

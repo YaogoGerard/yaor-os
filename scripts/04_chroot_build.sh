@@ -159,7 +159,7 @@ ALL_PHASES=(
     freetype libpng libjpeg libtiff fontconfig harfbuzz fribidi cairo pango gdk_pixbuf \
     libcroco \
     graphene libepoxy gtk gtk4-layer-shell \
-    fonts mako-notify scdoc fuzzel foot jemalloc yazi
+    fonts mako-notify scdoc fuzzel foot jemalloc yazi pulseaudio ashell
     # Chaîne X pour XWayland (v0.4 étape 4) : le serveur autonome exige
     # pkg-config('x11') — tout l'arbre Xlib/XCB — plus libxcvt, libxkbfile
     # et libxfont2 ; xkbcomp est l'outil runtime XKB. Après xkeyboard-config
@@ -338,6 +338,51 @@ ensure_chroot_mounts() {
     mount_if "$LFS/build/components" --bind "$COMPONENTS_DIR"
     # Toolchain Rust de l'hôte, montée en lecture seule (ADR-019).
     ensure_host_rust
+    # libclang de l'hôte pour bindgen (libspa-sys tiré par ashell/pipewire-rs) :
+    # c'est un OUTIL DE BUILD, jamais livré dans l'image — même politique que la
+    # toolchain Rust (ADR-019). clang-sys en mode « runtime » (défaut de bindgen)
+    # charge libclang dynamiquement via LIBCLANG_PATH. On calcule la fermeture
+    # TRANSITIVE des DT_NEEDED de libclang côté hôte (libLLVM, libedit, libxml2
+    # — le chroot n'a que le soname libxml2.so.2 —, ICU, …) et on ne monte que
+    # ce qui est ABSENT du chroot, chaque fichier sous son nom de SONAME,
+    # requis par le chargeur ; /opt/host-clang est aussi passé via
+    # LD_LIBRARY_PATH pour la résolution au chargement.
+    mkdir -pv "$LFS/opt/host-clang"
+    declare -A clang_seen=()
+    clang_mount=()
+    clang_queue=(/usr/lib/libclang.so)
+    while ((${#clang_queue[@]} > 0)); do
+        src="${clang_queue[0]}"
+        clang_queue=("${clang_queue[@]:1}")
+        real="$(readlink -f "$src")"
+        [[ -n "$real" && -e "$real" ]] || die "outil hôte introuvable : $src (fermeture libclang)"
+        name="$(basename "$src")"
+        [[ -n "${clang_seen[$name]:-}" ]] && continue
+        clang_seen[$name]=1
+        if [[ ! -e "$LFS/usr/lib/$name" ]]; then
+            clang_mount+=("$name|$real")
+        fi
+        while read -r dep; do
+            [[ -e "/usr/lib/$dep" ]] || continue
+            if [[ ! -e "$LFS/usr/lib/$dep" ]]; then
+                clang_queue+=("/usr/lib/$dep")
+            fi
+        done < <(readelf -d "$real" 2>/dev/null | grep NEEDED | grep -oE '\[[^]]+\]' | tr -d '[]')
+    done
+    for entry in "${clang_mount[@]}"; do
+        name="${entry%%|*}"
+        real="${entry#*|}"
+        [[ -e "$LFS/opt/host-clang/$name" ]] || : > "$LFS/opt/host-clang/$name"
+        mount_if "$LFS/opt/host-clang/$name" --bind "$real"
+    done
+    # En-têtes builtin de clang (stdbool.h, stdarg.h, intrinsics…) : ils vivent
+    # dans le dossier resource du compilateur hôte, pas à côté du .so monté ;
+    # bindgen les reçoit via BINDGEN_EXTRA_CLANG_ARGS (phase_ashell).
+    clang_resource="$(dirname "$(find /usr/lib/clang -maxdepth 3 -name stdbool.h 2>/dev/null | head -1)")"
+    [[ -d "$clang_resource" ]] || die "en-têtes builtin clang introuvables sous /usr/lib/clang"
+    [[ -e "$LFS/opt/host-clang/clang-include" ]] || mkdir -pv "$LFS/opt/host-clang/clang-include"
+    mount_if "$LFS/opt/host-clang/clang-include" --bind "$clang_resource"
+    log "fermeture hôte de libclang : $((${#clang_seen[@]})) bibliothèques vues, ${#clang_mount[@]} montées + en-têtes builtin"
 }
 
 # --- Phase : préparation du chroot -----------------------------------------
@@ -2172,6 +2217,51 @@ phase_yazi() {
     log "installation yazi (yazi + ya) dans /usr/bin"
     run chroot_run "install -m 0755 '$d/target/release/yazi' /usr/bin/yazi && install -m 0755 '$d/target/release/ya' /usr/bin/ya"
     run chroot_run "test -x /usr/bin/yazi && test -x /usr/bin/ya && /usr/bin/yazi --version && echo 'yazi opérationnel'"
+}
+
+# --- Phase : bibliothèque cliente PulseAudio (dépendance d'ashell) -----------
+# ashell lie `libpulse-binding` (dépendance inconditionnelle de son module
+# volume) : le client parle le protocole natif PA, servi côté YAOR par
+# pipewire-pulse. Seule la BIBLIOTHÈQUE cliente est nécessaire : le daemon est
+# désactivé (PipeWire assure déjà le serveur), ainsi que toutes les
+# fonctionnalités optionnelles (alsa, bluez, jack, x11, glib…). Coût image
+# ≈ 1 Mio, consigné dans l'évaluation ashell (ADR-031).
+phase_pulseaudio() {
+    require_archive pulseaudio
+    local d; d="$(ci_work pulseaudio)"
+    local b="$d/build7"
+    log "configure pulseaudio (client seul, daemon désactivé)"
+    run chroot_run "rm -rf '$b' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release -Ddaemon=false -Dclient=true -Ddoxygen=false -Dman=false -Dtests=false -Dgcov=false -Dadrian-aec=false -Dalsa=disabled -Dasyncns=disabled -Davahi=disabled -Dbluez5=disabled -Dfftw=disabled -Dglib=disabled -Dgsettings=disabled -Dgstreamer=disabled -Dgtk=disabled -Djack=disabled -Dlirc=disabled -Dopenssl=disabled -Dorc=disabled -Doss-output=disabled -Dsamplerate=disabled -Dsoxr=disabled -Dspeex=disabled -Dsystemd=disabled -Dudev=disabled -Dvalgrind=disabled -Dx11=disabled -Dwebrtc-aec=disabled -Dtcpwrap=disabled -Dconsolekit=disabled -Delogind=disabled -Ddbus=disabled"
+    log "compilation pulseaudio (client)"
+    run chroot_run "cd '$d' && ninja -C build7"
+    log "installation pulseaudio (libpulse cliente)"
+    run chroot_run "cd '$d' && ninja -C build7 install"
+    run chroot_run "test -f /usr/lib/libpulse.so.0 && test -f /usr/lib/pkgconfig/libpulse.pc && echo 'libpulse cliente installée'"
+}
+
+# --- Phase : barre ashell (ADR-031, candidat n° 1) ---------------------------
+# ashell 0.12.1 (GPL-3.0, Rust/iced) est le SEUL candidat barre avec un backend
+# `ext-workspace-v1` générique (ADR-031, décision 3). Il est compilé et installé
+# derrière `[clients] bar` SANS retirer yaor-panel : l'évaluation ADR-031 exige
+# compilation hors-ligne → mesure PSS dans les profils → validation visuelle,
+# le défaut restant yaor-panel tant que la mesure ne prouve pas un gain.
+#
+# Dépendances git épinglées (iced_layershell v0.6.2, hyprland-rs-next rev fixe,
+# softbuffer branche wayland-argb) vendues par 01_download.sh ; rendu wgpu avec
+# repli tiny-skia logiciel (softbuffer patché : wl_shm ARGB8888 honore l'alpha,
+# utile sur llvmpipe en QEMU). Dépendances système : libpulse (phase
+# pulseaudio, client seul) et libclang de l'hôte au build, montée par
+# ensure_chroot_mounts pour bindgen (libspa-sys via pipewire-rs, mode
+# « runtime » de clang-sys) — outil de build jamais livré (ADR-019).
+phase_ashell() {
+    require_archive ashell
+    ensure_host_rust
+    local d; d="$(ci_work ashell)"
+    log "compilation ashell (Rust/iced, évaluation ADR-031)"
+    run chroot_rust "cd '$d' && LIBCLANG_PATH=/opt/host-clang LD_LIBRARY_PATH=/opt/host-clang BINDGEN_EXTRA_CLANG_ARGS='-isystem /opt/host-clang/clang-include' cargo build --release --locked -p ashell"
+    log "installation ashell dans /usr/bin"
+    run chroot_run "install -m 0755 '$d/target/release/ashell' /usr/bin/ashell"
+    run chroot_run "test -x /usr/bin/ashell && /usr/bin/ashell --version && echo 'ashell opérationnel'"
 }
 
 # --- Phase : noyau ----------------------------------------------------------
