@@ -196,6 +196,10 @@ ALL_PHASES=(
     # Terminal Rio (rôle `terminal`) : bâti après les clients C mais avant les
     # composants internes, pour que ces derniers puissent être testés avec lui.
     rio
+    # Icônes SVG → PNG (Luciole, Rio) : le bureau ne décode que du PNG
+    # (ADR-018). Après l'installation de tous les paquets qui posent des
+    # icônes, avant les composants qui les affichent.
+    icon-cache
     # Composants internes YAOR (yaor-install, yaor-slot), en tout dernier :
     # sources du dépôt (components/), bâties par la toolchain de l'hôte
     # (ADR-002, ADR-019), sans dépendance externe (ADR-018).
@@ -2348,7 +2352,45 @@ remove_glslang_tool() {
 # antérieur — binaire mort, terminfo foot/foot-direct et /etc/xdg/foot
 # compris. Idempotent : sans effet sur un rootfs neuf.
 remove_replaced_clients() {
-    run chroot_run "rm -f /usr/bin/foot /usr/bin/footclient /usr/bin/yazi /usr/share/terminfo/f/foot /usr/share/terminfo/f/foot+base /usr/share/terminfo/f/foot-direct /usr/share/terminfo/y/yazi* && rm -rf /etc/xdg/foot && echo \"foot et yazi purges du rootfs\""
+    run chroot_run "rm -f /usr/bin/foot /usr/bin/footclient /usr/bin/yazi /usr/share/terminfo/f/foot /usr/share/terminfo/f/foot+base /usr/share/terminfo/f/foot-direct /usr/share/terminfo/y/yazi* && rm -rf /etc/xdg/foot && rm -f /usr/share/applications/foot*.desktop /usr/share/icons/hicolor/*/apps/foot*.png /usr/share/icons/hicolor/*/apps/foot*.svg && echo \"foot et yazi purges du rootfs (binaires, desktop, icônes)\""
+}
+
+# --- Phase : pré-rendu des icônes SVG (thème hicolor) -----------------------
+# yaor-assets::app_icon ne décode que du PNG (ADR-018 : pas de ligature SVG
+# dans le bureau). Les applications livrent souvent leur icône en SVG
+# (Luciole, Rio) : on pré-rend chaque `scalable/apps/*.svg` aux tailles
+# hicolor demandées par la résolution, une fois tous les paquets installés.
+# Phase séparée de `rio` pour qu'un rootfs incrémental (marqueur ch7.rio
+# déjà posé) reçoive quand même l'entrée .desktop et l'icône de Rio.
+phase_icon_cache() {
+    require_archive rio
+    local d; d="$(ci_work rio)"
+    log "entrée .desktop et icône de Rio"
+    run chroot_run "install -Dm0644 '$d/misc/rio.desktop' /usr/share/applications/rio.desktop && install -Dm0644 '$d/misc/logo-2024.svg' /usr/share/icons/hicolor/scalable/apps/rio.svg"
+    # Applications internes YAOR : icône amont inexistante (pas de paquet
+    # freedesktop), on installe la nôtre — « Réglages » est épinglée et
+    # apparaît dans la taskbar, le dock et l'Alt+Tab.
+    run chroot_run "install -Dm0644 /build/components/yaor-assets/assets/yaor-settings.svg /usr/share/icons/hicolor/scalable/apps/yaor-settings.svg"
+    # Un rootfs incrémental peut encore lister foot (client remplacé).
+    run chroot_run "rm -f /usr/share/applications/foot*.desktop /usr/share/icons/hicolor/*/apps/foot*.png /usr/share/icons/hicolor/*/apps/foot*.svg"
+
+    log "pré-rendu des icônes SVG en PNG (hicolor)"
+    local sizes="16 22 24 32 48 64 128 256"
+    run chroot_run "
+        set -e
+        shopt -s nullglob
+        made=0
+        for svg in /usr/share/icons/hicolor/scalable/apps/*.svg; do
+            name=\$(basename \"\$svg\" .svg)
+            for s in $sizes; do
+                dir=/usr/share/icons/hicolor/\${s}x\${s}/apps
+                install -d \"\$dir\"
+                rsvg-convert -w \"\$s\" -h \"\$s\" \"\$svg\" -o \"\$dir/\$name.png\"
+                made=\$((made + 1))
+            done
+        done
+        echo \"icônes SVG pré-rendues : \$made PNG\"
+    "
 }
 
 # --- Phase : terminal Rio (rôle `terminal`) -----------------------------------

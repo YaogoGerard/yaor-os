@@ -189,7 +189,7 @@ impl Profile {
         }
     }
 
-    /// Taskbar basse (`yaor-panel`, zone exclusive 24 px) visible ?
+    /// Taskbar basse (`yaor-panel`, zone exclusive TASKBAR_H) visible ?
     pub fn wants_taskbar(self) -> bool {
         match self {
             Profile::Classic | Profile::Tiling => true,

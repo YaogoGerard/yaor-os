@@ -125,6 +125,37 @@ const MENU_PINS: &[(&str, &str, u8)] = &[
     ("Calcul", "C", 0),
 ];
 
+/// Identifiant d'application d'une tuile épinglée (`None` = pas encore
+/// d'application réelle dans l'image : la tuile garde son glyphe).
+fn pin_app_id(label: &str) -> Option<&'static str> {
+    match label {
+        "Fichiers" => Some("luciole"),
+        "Terminal" => Some("rio"),
+        "Réglages" => Some("yaor-settings"),
+        _ => None,
+    }
+}
+
+/// Dessine l'icône réelle d'une application, centrée dans `size`×`size` à
+/// `(x, y)`. Renvoie `false` si le système n'expose pas d'icône : l'appelant
+/// garde alors son glyphe de repli.
+fn blit_app_icon(
+    canvas: &mut [u8],
+    cw: i32,
+    ch: i32,
+    app_id: &str,
+    x: i32,
+    y: i32,
+    size: i32,
+) -> bool {
+    let Some(img) = yaor_assets::app_icon(app_id, size.max(1) as u32) else {
+        return false;
+    };
+    let px = img.to_argb8888();
+    yaor_ui::blit(canvas, cw, ch, x, y, &px, img.w as i32, img.h as i32);
+    true
+}
+
 /// Style de tuile d'une application épinglée (v0.7) : (style, vivante). Les
 /// applications qui existent (`vivante`) sont en couleur pleine ; les autres
 /// sont fondues dans le fond — elles arrivent avec les prochaines versions.
@@ -143,18 +174,20 @@ fn pin_style(label: &str) -> (yaor_ui::icons::AppStyle, bool) {
     }
 }
 
-// Taskbar basse (jalon v0.6 étape 1d.tb — design Classique) : pilule
-// emblème à gauche (OUVRE le volet menu — la barre haute est absente du
-// profil classique), pilules à libellés, état à droite (« FR · 82 % » +
-// horloge « 12:34 » sur « 29 oct. 2026 »).
-const TASKBAR_H: u32 = 36;
-/// X de départ des pilules fenêtres (après la pilule emblème + filet).
-const TB_X0: i32 = 46;
-const TB_EMBLEM_W: i32 = 34;
-const TB_BTN_W: u32 = 140;
-const TB_BTN_H: u32 = 26;
-/// Pas d'un bouton à l'autre (120 + 6 px d'espacement).
-const TB_BTN_STEP: u32 = TB_BTN_W + 6;
+// Taskbar basse (design Classique / Windows 11) : groupe d'icônes CENTRÉ
+// — bouton Démarrer (emblème YAOR) puis une cible 40×40 par fenêtre,
+// icône réelle de l'application, indicateur ambre de focus. Le tray
+// (réseau, son, horloge) reste à droite comme sur Windows 11.
+const TASKBAR_H: u32 = 48;
+const TB_EMBLEM_W: i32 = 40;
+const TB_BTN_W: u32 = 40;
+const TB_BTN_H: u32 = 40;
+/// Pas d'un bouton à l'autre (40 + 4 px d'espacement).
+const TB_BTN_STEP: u32 = TB_BTN_W + 4;
+/// Position écran du bouton Démarrer / de la première icône d'application,
+/// calculée au rendu (le groupe est centré) et relue au clic.
+static TB_START_X: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+static TB_APPS_X: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 
 /// Dialog « Profils de bureau » (étape macOS-like — design, c'est l'UI
 /// de changement de profil) : overlay centré du panel, trois cartes +
@@ -169,6 +202,9 @@ const DLG_CARD_X: i32 = 24;
 const DLG_CARD_Y: i32 = 104;
 /// Noms des profils dans l'ordre des cartes (design).
 const DLG_PROFILES: [&str; 3] = ["classic", "macos", "tiling"];
+/// Barre de menus macOS-like : le nom de l'app active (gras) précède ces
+/// entrées ; « Profils » ferme la liste (accès au dialog, cliquable).
+const MAC_MENUS: [&str; 6] = ["Fichier", "Édition", "Affichage", "Fenêtre", "Aide", "Profils"];
 const DLG_TITLES: [&str; 3] = ["Classique", "macOS-like", "Tiling"];
 const DLG_SUBTITLES: [&str; 3] = [
     "Barre des tâches et menu",
@@ -481,27 +517,44 @@ fn ram_percent() -> u32 {
     }
 }
 
+/// Libellé de repli pour la barre macOS-like quand le `.desktop` de
+/// l'app n'est pas connu : noms YAOR courants, sinon l'app_id lisible
+/// (« yaor-settings » → « Yaor settings », « dev.noctalia.luciole » →
+/// « Luciole »).
+fn mac_app_fallback(app_id: &str) -> String {
+    match app_id {
+        "dev.noctalia.luciole" => return "Luciole".to_string(),
+        "yaor-files" => return "Fichiers".to_string(),
+        "yaor-settings" => return "Réglages".to_string(),
+        "yaor-center" => return "Centre de contrôle".to_string(),
+        "foot" => return "Foot".to_string(),
+        "firefox" => return "Firefox".to_string(),
+        _ => {}
+    }
+    let short = app_id.rsplit('.').next().unwrap_or(app_id);
+    let mut label = String::new();
+    for (i, word) in short.split(['-', '_']).filter(|w| !w.is_empty()).enumerate() {
+        if i > 0 {
+            label.push(' ');
+        }
+        let mut chars = word.chars();
+        if let Some(first) = chars.next() {
+            label.extend(first.to_uppercase());
+            label.push_str(chars.as_str());
+        }
+    }
+    if label.is_empty() {
+        app_id.to_string()
+    } else {
+        label
+    }
+}
+
 /// Taskbar visible pour un profil donné : elle appartient aux profils
 /// classique et tiling ; le profil macOS-like la remplace par le dock
 /// (étape 3). Profil absent = comportement historique (taskbar).
 fn taskbar_visible(profile: Option<yaor_config::Profile>) -> bool {
     profile.is_none_or(|p| p.wants_taskbar())
-}
-
-/// Libellé d'un bouton de taskbar : minuscules (police réelle), borné à
-/// la largeur utile du bouton — un titre trop long est tronqué, jamais
-/// débordé sur le bouton voisin (mesuré par le harnais QA).
-fn taskbar_label(title: &str) -> String {
-    let mut out = String::new();
-    let budget = TB_BTN_W as i32 - 12;
-    for ch in title.chars() {
-        let next_len = text::text_width(&(out.clone() + &ch.to_string()), 11, Weight::Regular);
-        if next_len > budget {
-            break;
-        }
-        out.push(ch);
-    }
-    out
 }
 
 // ---------------------------------------------------------------------------
@@ -627,15 +680,34 @@ fn paint_menu(canvas: &mut [u8], cw: i32, ch: i32, taskbar_visible: bool) {
         let row = (idx / 4) as i32;
         let tx = MENU_GRID_X + col * MENU_TILE_STEP as i32;
         let ty = MENU_GRID_Y + row * MENU_TILE_PITCH as i32;
-        // v0.7 : tuile « squircle » dessinée (dégradé, reflet, icône) ;
-        // les applications pas encore livrées sont fondues dans le fond.
-        let (mut st, live) = pin_style(label);
-        if !live {
-            st.top = yaor_ui::icons::mix(st.top, th().panel_bg, 0.62);
-            st.bottom = yaor_ui::icons::mix(st.bottom, th().panel_bg, 0.62);
+        // Icône RÉELLE de l'application quand le système en expose une
+        // (freedesktop : .desktop `Icon=` → thème d'icônes) : tuile plate
+        // facon Windows 11, l'icône porte ses propres couleurs. Sinon on
+        // garde la tuile « squircle » et le glyphe maison.
+        let live_icon = pin_app_id(label)
+            .is_some_and(|id| {
+                let pad = 8;
+                blit_app_icon(
+                    canvas,
+                    cw,
+                    ch,
+                    id,
+                    tx + pad,
+                    ty + pad,
+                    MENU_TILE as i32 - pad * 2,
+                )
+            });
+        if !live_icon {
+            // v0.7 : tuile « squircle » dessinée (dégradé, reflet, icône) ;
+            // les applications pas encore livrées sont fondues dans le fond.
+            let (mut st, live) = pin_style(label);
+            if !live {
+                st.top = yaor_ui::icons::mix(st.top, th().panel_bg, 0.62);
+                st.bottom = yaor_ui::icons::mix(st.bottom, th().panel_bg, 0.62);
+            }
+            let glyph = if live { 0xFFFFFFFF } else { yaor_ui::icons::mix(0xFFFFFFFF, th().panel_bg, 0.45) };
+            yaor_ui::draw_tile(canvas, cw, ch, tx, ty, MENU_TILE as i32, st, glyph);
         }
-        let glyph = if live { 0xFFFFFFFF } else { yaor_ui::icons::mix(0xFFFFFFFF, th().panel_bg, 0.45) };
-        yaor_ui::draw_tile(canvas, cw, ch, tx, ty, MENU_TILE as i32, st, glyph);
         // Libellé centré sous la tuile.
         let lw = text::text_width(label, 10, Weight::Regular);
         text::draw_text(
@@ -766,81 +838,106 @@ fn paint_tray(canvas: &mut [u8], cw: i32, ch: i32, x_right: i32, cy: i32, ico: i
 /// Vue minimale d'une fenêtre pour la taskbar (sans handle Wayland : le
 /// rendu est testable hors session).
 struct TbItem {
-    title: String,
     app_id: String,
     activated: bool,
     minimized: bool,
 }
 
 /// Rendu de la taskbar basse dans un canvas `cw`×`ch` (pur).
+///
+/// Disposition Windows 11 : un groupe CENTRÉ (bouton Démarrer puis une
+/// cible 40×40 par fenêtre, icône réelle de l'app), tray + horloge à
+/// droite. L'état d'une fenêtre est un trait ambre sous l'icône (focus)
+/// ou un point gris (ouverte) ; une fenêtre minimisée est atténuée.
 fn paint_taskbar(canvas: &mut [u8], cw: i32, ch: i32, items: &[TbItem]) {
     let (_, sh) = screen();
     paint_bg(canvas, cw, ch, (0, sh - ch), 0);
+    let y0 = (TASKBAR_H as i32 - TB_BTN_H as i32) / 2;
 
-    // Pilule emblème : le VRAI logo YAOR (v0.7 ; plus de triangle
-    // approximatif) — OUVRE le volet menu en profil classique.
-    let ey0 = (TASKBAR_H as i32 - TB_BTN_H as i32) / 2;
-    fill_pill(canvas, cw, ch, 4, ey0, TB_EMBLEM_W, TB_BTN_H as i32, th().button_bg);
-    draw_emblem(canvas, cw, ch, 4 + (TB_EMBLEM_W - 22) / 2, ey0 + (TB_BTN_H as i32 - 22) / 2, 22);
-    fill_rect(canvas, cw, ch, TB_X0 - 8, ey0 + 4, 1, TB_BTN_H as i32 - 8, th().separator);
+    // Groupe centré : Démarrer + Recherche + fenêtres (Windows 11).
+    let cluster = (2 + items.len() as i32) * TB_BTN_STEP as i32;
+    let start_x = (cw - cluster) / 2;
+    TB_START_X.store(start_x, std::sync::atomic::Ordering::Relaxed);
+    TB_APPS_X.store(start_x + 2 * TB_BTN_STEP as i32, std::sync::atomic::Ordering::Relaxed);
+
+    // Bouton Démarrer : le VRAI logo YAOR — ouvre/ferme le volet menu en
+    // profil classique (il n'y a pas de barre haute dans ce profil).
+    draw_emblem(
+        canvas,
+        cw,
+        ch,
+        start_x + (TB_EMBLEM_W - 24) / 2,
+        y0 + (TB_BTN_H as i32 - 24) / 2,
+        24,
+    );
+
+    // Bouton Recherche (Windows 11) : la loupe ouvre le volet menu, dont
+    // le champ de recherche a le focus.
+    let search_x = start_x + TB_BTN_STEP as i32;
+    yaor_ui::draw_icon(
+        canvas,
+        cw,
+        ch,
+        yaor_ui::Icon::Search,
+        search_x + (TB_BTN_W as i32 - 20) / 2,
+        y0 + (TB_BTN_H as i32 - 20) / 2,
+        20,
+        th().text_fg,
+    );
 
     for (idx, entry) in items.iter().enumerate() {
-        let x0 = TB_X0 + idx as i32 * TB_BTN_STEP as i32;
-        let y0 = (TASKBAR_H as i32 - TB_BTN_H as i32) / 2;
-        let border = if entry.activated {
-            th().accent
-        } else {
-            th().rest_border()
-        };
-        // Pilule : liseré 1 px (ambre si focusée) + fond intérieur,
-        // coins arrondis AA (1d.tb).
-        fill_pill(canvas, cw, ch, x0, y0, TB_BTN_W as i32, TB_BTN_H as i32, border);
-        fill_pill(
-            canvas,
-            cw,
-            ch,
-            x0 + 1,
-            y0 + 1,
-            TB_BTN_W as i32 - 2,
-            TB_BTN_H as i32 - 2,
-            th().button_bg,
-        );
-        // v0.7 : tuile d'application (icône dessinée) + titre.
-        let ic = TB_BTN_H as i32 - 8;
-        yaor_ui::draw_tile(
-            canvas,
-            cw,
-            ch,
-            x0 + 5,
-            y0 + 4,
-            ic,
-            yaor_ui::app_style(&entry.app_id),
-            0xFFFFFFFF,
-        );
-        let mut label = taskbar_label(&entry.title);
-        let max_w = TB_BTN_W as i32 - ic - 20;
-        while text::text_width(&label, 11, Weight::Regular) > max_w && label.chars().count() > 3 {
-            label.pop();
+        let x0 = start_x + (idx as i32 + 2) * TB_BTN_STEP as i32;
+        // Survol/focus : fond de bouton arrondi ; sinon transparent.
+        if entry.activated {
+            fill_rrect(
+                canvas,
+                cw,
+                ch,
+                x0,
+                y0,
+                TB_BTN_W as i32,
+                TB_BTN_H as i32,
+                8,
+                th().button_bg,
+            );
         }
-        let tx = x0 + 5 + ic + 7;
-        let ty = y0 + (TB_BTN_H as i32 - 11) / 2 - 1;
-        let fg = if entry.minimized { th().text_gray } else { th().text_fg };
-        text::draw_text(canvas, cw, ch, &label, tx, ty, 11, Weight::Regular, fg);
+        // Icône RÉELLE de l'application (freedesktop) ; repli tuile-glyphe.
+        let ic = 24;
+        let ix = x0 + (TB_BTN_W as i32 - ic) / 2;
+        let iy = y0 + (TB_BTN_H as i32 - ic) / 2;
+        if !blit_app_icon(canvas, cw, ch, &entry.app_id, ix, iy, ic) {
+            yaor_ui::draw_tile(
+                canvas,
+                cw,
+                ch,
+                ix,
+                iy,
+                ic,
+                yaor_ui::app_style(&entry.app_id),
+                0xFFFFFFFF,
+            );
+        }
+        // Indicateur d'état, sous l'icône : trait ambre = focus, point
+        // gris = ouverte, rien = minimisée (Windows 11 x).
+        if !entry.minimized {
+            let cx = x0 + TB_BTN_W as i32 / 2;
+            if entry.activated {
+                fill_rrect(canvas, cw, ch, cx - 8, ch - 5, 16, 3, 1, th().accent);
+            } else {
+                fill_circle(canvas, cw, ch, cx, ch - 4, 2, th().rest_border());
+            }
+        }
     }
 
-    // Ligne d'état à droite (design Classique) : « FR · 82 % »
-    // centré verticalement, horloge sur deux lignes (heure
-    // grasse au-dessus, date en dessous).
+    // Tray + horloge à droite (Windows 11 : heure et date empilées).
     let (time, date, _) = clock_text();
     let clock_w = text::text_width(&time, 12, Weight::Bold).max(text::text_width(&date, 9, Weight::Regular));
-    // v0.7 : icônes dessinées (cloche, réseau, volume, batterie) — le clic
-    // sur cette zone ouvre le centre de contrôle.
     let tray_x = paint_tray(canvas, cw, ch, cw - clock_w - 20, TASKBAR_H as i32 / 2, 16);
     TB_TRAY_X.store(tray_x, std::sync::atomic::Ordering::Relaxed);
     let tw = text::text_width(&time, 12, Weight::Bold);
-    text::draw_text(canvas, cw, ch, &time, cw - tw - 8, 5, 12, Weight::Bold, th().text_fg);
-    let dw = text::text_width(&date, 9, Weight::Regular);
-    text::draw_text(canvas, cw, ch, &date, cw - dw - 8, 21, 9, Weight::Regular, th().text_gray);
+    let th_ = text::text_width(&date, 9, Weight::Regular);
+    text::draw_text(canvas, cw, ch, &time, cw - tw - 8, 9, 12, Weight::Bold, th().text_fg);
+    text::draw_text(canvas, cw, ch, &date, cw - th_ - 8, 27, 9, Weight::Regular, th().text_gray);
 }
 
 /// Une fenêtre de la taskbar : handle foreign-toplevel + état rendu.
@@ -891,6 +988,8 @@ impl Panel {
         }
         self.ensure_pool(w as i32, h as i32);
         let stride = w as i32 * 4;
+        // Libellé de l'app active AVANT l'emprunt mutable du pool.
+        let active_app = self.active_app_label();
         let (buffer, canvas) = self
             .pool
             .create_buffer(w as i32, h as i32, stride, wl_shm::Format::Argb8888)
@@ -907,7 +1006,7 @@ impl Panel {
                 draw_emblem(canvas, cw, ch, 5, 2, 20);
                 match self.profile {
                     Some(yaor_config::Profile::Macos) => {
-                        Self::draw_menubar(canvas, cw, ch);
+                        Self::draw_menubar(canvas, cw, ch, &active_app);
                     }
                     Some(yaor_config::Profile::Tiling) => {
                         Self::draw_tilingbar(canvas, cw, ch, self.workspace_current, &self.entries);
@@ -981,13 +1080,34 @@ impl Panel {
     /// Barre de menus du profil macOS-like (design macOS-like.png) :
     /// menus de l'app active à gauche, état à droite. Le menu « Profils »
     /// ouvre le dialog de changement de profil.
-    fn draw_menubar(canvas: &mut [u8], cw: i32, ch: i32) {
-        const MENUS: [&str; 6] = ["Profils", "Fichier", "Édition", "Affichage", "Fenêtre", "Aide"];
-        let mut x = 34;
-        for (i, m) in MENUS.iter().enumerate() {
-            let color = if i == 0 { th().text_fg } else { th().text_gray };
-            text::draw_text(canvas, cw, ch, m, x, 7, 11, Weight::Regular, color);
+    /// X du menu `idx` dans la barre macOS-like : part après le nom de
+    /// l'app active (gras) et les menus précédents.
+    fn mac_menu_x(active: &str, idx: usize) -> i32 {
+        let mut x = 34 + text::text_width(active, 11, Weight::Bold) + 18;
+        for m in &MAC_MENUS[..idx.min(MAC_MENUS.len())] {
             x += text::text_width(m, 11, Weight::Regular) + 14;
+        }
+        x
+    }
+
+    /// Libellé de l'app active pour la barre macOS-like : `Name=` du
+    /// `.desktop` quand il existe, sinon dérivé de l'app_id ; « Finder »
+    /// quand aucune fenêtre n'est active (comme macOS).
+    fn active_app_label(&self) -> String {
+        match self.entries.iter().find(|e| e.activated) {
+            Some(e) => {
+                yaor_assets::app_name(&e.app_id).unwrap_or_else(|| mac_app_fallback(&e.app_id))
+            }
+            None => "Finder".to_string(),
+        }
+    }
+
+    fn draw_menubar(canvas: &mut [u8], cw: i32, ch: i32, active: &str) {
+        // Nom de l'app active en gras (grammaire macOS), puis les menus.
+        text::draw_text(canvas, cw, ch, active, 34, 7, 11, Weight::Bold, th().text_fg);
+        for (i, m) in MAC_MENUS.iter().enumerate() {
+            let x = Self::mac_menu_x(active, i);
+            text::draw_text(canvas, cw, ch, m, x, 7, 11, Weight::Regular, th().text_fg);
         }
         // État à droite (v0.7) : tray à icônes + date complète.
         let clock = right_clock();
@@ -1122,7 +1242,6 @@ impl Panel {
             .entries
             .iter()
             .map(|e| TbItem {
-                title: e.title.clone(),
                 app_id: e.app_id.clone(),
                 activated: e.activated,
                 minimized: e.minimized,
@@ -1262,10 +1381,17 @@ impl Panel {
 
     /// Clic sur un bouton de la taskbar : restauration (si minimisée)
     /// puis activation — via le protocole foreign-toplevel (1b.c).
-    /// 1d.tb : les pilules démarrent après la pilule emblème (TB_X0).
+    /// Le groupe est centré : la position de la première icône vient du
+    /// dernier rendu (`TB_APPS_X`).
     fn taskbar_click(&mut self, x: u32) {
-        let idx = x.saturating_sub(TB_X0 as u32) / TB_BTN_STEP;
-        let within = x.saturating_sub(TB_X0 as u32) % TB_BTN_STEP < TB_BTN_W;
+        let apps_x = TB_APPS_X.load(std::sync::atomic::Ordering::Relaxed);
+        if apps_x < 0 || (x as i32) < apps_x {
+            eprintln!("{PROG}: [{:.3}] taskbar : clic hors icône x={x}", uptime());
+            return;
+        }
+        let rel = x as i32 - apps_x;
+        let idx = rel / TB_BTN_STEP as i32;
+        let within = rel % (TB_BTN_STEP as i32) < TB_BTN_W as i32;
         if !within {
             eprintln!("{PROG}: [{:.3}] taskbar : clic hors bouton x={x}", uptime());
             return;
@@ -1315,12 +1441,14 @@ impl Panel {
         if self.dialog.is_some() {
             return;
         }
-        // Carte sélectionnée = profil courant.
+        // Carte sélectionnée = profil courant. Sans profil élu, la carte
+        // en tête (Classique) est présélectionnée : macOS-like ne doit
+        // jamais apparaître comme choix par défaut d'un bureau vierge.
         self.dialog_sel = match self.profile {
             Some(yaor_config::Profile::Classic) => 0,
             Some(yaor_config::Profile::Macos) => 1,
             Some(yaor_config::Profile::Tiling) => 2,
-            None => 1,
+            None => 0,
         };
         let surface = self.compositor.create_surface(qh);
         let layer = self
@@ -1538,14 +1666,14 @@ impl Panel {
         let layer = self
             .layer_shell
             .create_layer_surface(qh, surface, Layer::Overlay, Some("yaor-panel-menu"), None);
-        // 1d.menu : ancré BAS-GAUCHE, au-dessus de la taskbar. La zone
-        // exclusive de la taskbar (24 px) est DÉJÀ soustraite par le
-        // layer map (même mécanisme que la barre haute, cf. commit de
-        // l'étape 1). Signature sctk : set_margin(top, right, bottom,
-        // left) — bottom = gap du design, left = retrait du volet
-        // (maquette : volet à (20, 436)).
-        layer.set_anchor(Anchor::BOTTOM | Anchor::LEFT);
-        layer.set_margin(0, 0, MENU_GAP, 20);
+        // Volet du profil classique : ancré en BAS, centré au-dessus de la
+        // taskbar (Windows 11). Sans ancre latérale, la LayerMap du
+        // compositor centre horizontalement ; la zone exclusive de la
+        // taskbar est déjà soustraite par la layer map (même mécanisme
+        // que la barre haute). Signature sctk : set_margin(top, right,
+        // bottom, left).
+        layer.set_anchor(Anchor::BOTTOM);
+        layer.set_margin(0, 0, MENU_GAP, 0);
         layer.set_size(MENU_W, MENU_H);
         // Clavier exclusif pendant l'ouverture : les touches sont
         // routées au volet par le compositor (Escape referme — preuve
@@ -1907,10 +2035,13 @@ impl PointerHandler for Panel {
                     }
                     match self.profile {
                         Some(yaor_config::Profile::Macos) => {
-                            // Menu « Profils » : premier de la liste —
-                            // ouvre le dialog (design macOS-like).
+                            // Menu « Profils » : dernier de la liste (après
+                            // Fichier…Aide) — ouvre le dialog (design
+                            // macOS-like).
+                            let active = self.active_app_label();
+                            let px = Self::mac_menu_x(&active, MAC_MENUS.len() - 1);
                             let w = text::text_width("Profils", 11, Weight::Regular);
-                            if x >= 34.0 && x < (34 + w + 14) as f64 {
+                            if x >= px as f64 && x < (px + w + 14) as f64 {
                                 self.open_dialog(qh);
                             }
                         }
@@ -1957,10 +2088,17 @@ impl PointerHandler for Panel {
             } else if event.surface == *self.taskbar.as_ref().unwrap().wl_surface() {
                 if let Press { button, .. } = event.kind {
                     if button == 0x110 {
-                        // Pilule emblème (x < TB_X0-7) : ouvre/ferme le
-                        // volet menu en profil classique (design — pas
-                        // de barre haute).
-                        if (x as u32) < (TB_X0 - 7) as u32 {
+                        // Bouton Démarrer / Recherche (groupe centré) :
+                        // ouvre/ferme le volet menu en profil classique.
+                        let start = TB_START_X.load(std::sync::atomic::Ordering::Relaxed);
+                        let search = start + TB_BTN_STEP as i32;
+                        let on_start = start >= 0
+                            && (x as i32) >= start
+                            && (x as i32) < start + TB_EMBLEM_W;
+                        let on_search = start >= 0
+                            && (x as i32) >= search
+                            && (x as i32) < search + TB_BTN_W as i32;
+                        if on_start || on_search {
                             if self.menu.is_some() {
                                 self.close_menu();
                             } else {
@@ -2555,7 +2693,8 @@ mod tests {
         let mut menu = vec![0u8; (mw * mh * 4) as usize];
         paint_menu(&mut menu, mw, mh, true);
         assert!(menu[((mh / 2 * mw + mw / 2) * 4 + 3) as usize] == 255, "menu opaque au centre");
-        yaor_ui::blit(&mut desk, sw, sh, 20, sh - TASKBAR_H as i32 - MENU_GAP - mh, &menu, mw, mh);
+        // Windows 11 : le volet est centré au-dessus de la taskbar.
+        yaor_ui::blit(&mut desk, sw, sh, (sw - mw) / 2, sh - TASKBAR_H as i32 - MENU_GAP - mh, &menu, mw, mh);
 
         let mut menu_no_tb = vec![0u8; (mw * mh * 4) as usize];
         paint_menu(&mut menu_no_tb, mw, mh, false);
@@ -2565,10 +2704,10 @@ mod tests {
         let (tw, th_) = (sw, TASKBAR_H as i32);
         let mut tb = vec![0u8; (tw * th_ * 4) as usize];
         let items = vec![
-            TbItem { title: "Fichiers".into(), app_id: "yaor-files".into(), activated: true, minimized: false },
-            TbItem { title: "Terminal — yaor@bop".into(), app_id: "foot".into(), activated: false, minimized: false },
-            TbItem { title: "Réglages".into(), app_id: "yaor-settings".into(), activated: false, minimized: false },
-            TbItem { title: "Firefox".into(), app_id: "firefox".into(), activated: false, minimized: true },
+            TbItem { app_id: "dev.noctalia.luciole".into(), activated: true, minimized: false },
+            TbItem { app_id: "rio".into(), activated: false, minimized: false },
+            TbItem { app_id: "yaor-settings".into(), activated: false, minimized: false },
+            TbItem { app_id: "firefox".into(), activated: false, minimized: true },
         ];
         paint_taskbar(&mut tb, tw, th_, &items);
         yaor_ui::blit(&mut desk, sw, sh, 0, sh - th_, &tb, tw, th_);
@@ -2582,7 +2721,7 @@ mod tests {
             if tiling {
                 Panel::draw_tilingbar(&mut bar, bw, bh, 1, &[]);
             } else {
-                Panel::draw_menubar(&mut bar, bw, bh);
+                Panel::draw_menubar(&mut bar, bw, bh, "Luciole");
             }
             assert!(
                 BAR_TRAY_X.load(std::sync::atomic::Ordering::Relaxed) < bw - 40,
@@ -2627,7 +2766,7 @@ mod tests {
                 let mut bar = vec![0u8; (sw * BAR_H as i32 * 4) as usize];
                 paint_bg(&mut bar, sw, BAR_H as i32, (0, 0), 0);
                 draw_emblem(&mut bar, sw, BAR_H as i32, 5, 2, 20);
-                Panel::draw_menubar(&mut bar, sw, BAR_H as i32);
+                Panel::draw_menubar(&mut bar, sw, BAR_H as i32, "Finder");
                 yaor_ui::blit(&mut d, sw, sh, 0, 0, &bar, sw, BAR_H as i32);
                 let mut out = format!("P6\n{sw} {sh}\n255\n").into_bytes();
                 for p in d.chunks_exact(4) {
@@ -2648,14 +2787,6 @@ mod tests {
         assert!(taskbar_visible(Some(Profile::Tiling)));
         // macOS-like : le dock remplace la taskbar.
         assert!(!taskbar_visible(Some(Profile::Macos)));
-    }
-
-    #[test]
-    fn libelle_de_taskbar_tronque_et_garde_la_casse() {
-        assert_eq!(taskbar_label("waytest"), "waytest");
-        let long = taskbar_label(&"a".repeat(60));
-        assert!(long.chars().count() > 0 && long.chars().count() < 60);
-        assert!(text::text_width(&long, 11, Weight::Regular) <= TB_BTN_W as i32 - 12);
     }
 
     #[test]

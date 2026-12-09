@@ -14,16 +14,18 @@
 # (prioritaire) ; SIGHUP au compositor recharge sans quitter la session
 # (TEST-DESK-001, REQ-SW-006/015).
 
-# Profil d'interface élu (v0.6 étape 3) — laissé commenté : section
-# absente, `[layout] mode` décide seul et aucune surface n'est masquée
-# (comportement livré depuis v0.4/v0.5, QA inchangées).
+# Profil d'interface élu (v0.6 étape 3) — le bureau d'usine démarre en
+# Classique : taskbar basse + menu, fenêtres flottantes (design
+# Classique.png). Sans cette section, le bureau démarre dans un état
+# hybride (barre historique + taskbar) qui ne correspond à aucun des
+# trois rendus et le dialog « Profils » présélectionne macOS-like.
 #   classic : barre + menu + taskbar basse, fenêtres flottantes
 #   macos   : barre + dock centré (taskbar masquée), fenêtres flottantes
 #   tiling  : barre + taskbar, maître+pile (v0.5)
 # Le profil prime sur `[layout] mode`. Rechargé au SIGHUP par le
 # compositor ET par les clients du bureau (panel, dock).
-# [profile]
-# name = "classic"
+[profile]
+name = "classic"
 
 [layout]
 # « cascade » : comportement historique v0.4 (aucune régression sur les

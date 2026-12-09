@@ -53,6 +53,25 @@ use yaor_ui::{
     fill_circle, fill_rrect, fill_rrect_premul, Theme,
 };
 
+/// Dessine l'icône réelle d'une application (freedesktop) centrée dans
+/// `size`×`size`. `false` → le dock garde sa tuile-glyphe.
+fn blit_app_icon(
+    canvas: &mut [u8],
+    w: i32,
+    h: i32,
+    app_id: &str,
+    x: i32,
+    y: i32,
+    size: i32,
+) -> bool {
+    let Some(img) = yaor_assets::app_icon(app_id, size.max(1) as u32) else {
+        return false;
+    };
+    let px = img.to_argb8888();
+    yaor_ui::blit(canvas, w, h, x, y, &px, img.w as i32, img.h as i32);
+    true
+}
+
 const PROG: &str = "yaor-dock";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -279,14 +298,27 @@ fn paint_dock(
         }
 
         // Tuile d'application dessinée ; une fenêtre minimisée est fondue.
-        let mut style = yaor_ui::app_style(&item.app_id);
-        let mut glyph = 0xFFFFFFFF;
-        if item.minimized && !item.activated {
-            style.top = yaor_ui::icons::mix(style.top, theme.panel_bg, 0.55);
-            style.bottom = yaor_ui::icons::mix(style.bottom, theme.panel_bg, 0.55);
-            glyph = yaor_ui::icons::mix(0xFFFFFFFF, theme.panel_bg, 0.4);
+        // Icône RÉELLE (freedesktop) au premier plan, tuile-glyphe en repli.
+        let real = {
+            let pad = 6;
+            blit_app_icon(canvas, w, h, &item.app_id, tx + pad, ty + lift + pad, tile - pad * 2)
+        };
+        if real {
+            // Fenêtre minimisée et sans focus : voile sombre sur l'icône
+            // (même lecture que la tuile-glyphe fondue).
+            if item.minimized && !item.activated {
+                fill_rrect_premul(canvas, w, h, tx, ty + lift, tile, tile, 8, 0x66000000);
+            }
+        } else {
+            let mut style = yaor_ui::app_style(&item.app_id);
+            let mut glyph = 0xFFFFFFFF;
+            if item.minimized && !item.activated {
+                style.top = yaor_ui::icons::mix(style.top, theme.panel_bg, 0.55);
+                style.bottom = yaor_ui::icons::mix(style.bottom, theme.panel_bg, 0.55);
+                glyph = yaor_ui::icons::mix(0xFFFFFFFF, theme.panel_bg, 0.4);
+            }
+            yaor_ui::draw_tile(canvas, w, h, tx, ty + lift, tile, style, glyph);
         }
-        yaor_ui::draw_tile(canvas, w, h, tx, ty + lift, tile, style, glyph);
 
         // Pastille d'état : pilule accent = focus, point gris = ouverte,
         // rien si minimisée.
@@ -1111,8 +1143,8 @@ mod tests {
         let logo = yaor_assets::load_image(std::path::Path::new(&format!("{assets}/logo.png")))
             .map(|img| yaor_assets::resize(&img, emblem_px as u32, emblem_px as u32).to_argb8888());
         let items = vec![
-            DockItem { app_id: "yaor-files".into(), activated: true, minimized: false },
-            DockItem { app_id: "foot".into(), activated: false, minimized: false },
+            DockItem { app_id: "dev.noctalia.luciole".into(), activated: true, minimized: false },
+            DockItem { app_id: "rio".into(), activated: false, minimized: false },
             DockItem { app_id: "yaor-settings".into(), activated: false, minimized: false },
             DockItem { app_id: "firefox".into(), activated: false, minimized: false },
             DockItem { app_id: "vlc".into(), activated: false, minimized: true },

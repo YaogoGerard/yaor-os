@@ -13,25 +13,34 @@ surfaces Wayland/X11, même format de configuration déclarative
 changent.
 
 Rendus cibles : `maquettes/ui-ux/screens/` (hors `docs/`).
+Le profil d'usine est **Classique** (`components/yaor-config/default.toml`) :
+un bureau vierge démarre sur le rendu de référence, jamais dans un état
+hybride, et le dialog « Profils » présélectionne la carte Classique.
 
 ## Classic / Windows-like — REQ-SW-008, TEST-UI-001
 
 Rendu : `maquettes/ui-ux/screens/profil-classique.png`.
 
-- **Taskbar en bas** (emblem, fenêtres ouvertes, zone d'état) ;
-- **Menu d'applications** (recherche + épinglées) ;
+- **Taskbar en bas, façon Windows 11** : groupe **centré** — bouton
+  Démarrer (emblème), bouton Recherche puis cibles 40×40 (icône réelle
+  de chaque application, soulignement ambre de la fenêtre active) —
+  et zone d'état à droite (réseau, son, batterie, heure et date
+  empilées) ;
+- **Menu d'applications** centré au-dessus de la taskbar (recherche +
+  épinglées) ;
 - **Fenêtres flottantes** : placement libre centré, empilement,
   raise au clic, move/resize interactifs, minimiser/restaurer ;
 - **Décorations serveur** : barre de titre + réduire/agrandir/fermer
   (le compositor dessine, conforme au modèle Windows-like).
 
 Implémentation 1b.c : la taskbar basse est une seconde surface
-layer-shell (`Top`, ancrée bas, zone exclusive 24 px) du panel. La
+layer-shell (`Top`, ancrée bas, zone exclusive 48 px) du panel. La
 liste des fenêtres et les actions (activation, restauration) passent
 par le protocole standard **`wlr-foreign-toplevel-management` v1** :
 le compositor publie les toplevels mappées (titre, app_id, état
-activated/minimized — uniquement sur changement), le panel rend un
-bouton 120×16 par fenêtre et envoie `activate` / `unset_minimized`
+activated/minimized — uniquement sur changement), le panel rend une
+cible 40×40 par fenêtre (icône résolue depuis le `.desktop`/thème
+d'icônes, repli glyphe YAOR) et envoie `activate` / `unset_minimized`
 au clic. Le menu Démarrer complet (recherche + épinglées) reste hors
 périmètre du jalon v0.6.
 
@@ -49,10 +58,13 @@ périmètre du jalon v0.6.
 
 Rendu : `maquettes/ui-ux/screens/profil-macos.png`.
 
-- **Barre de menus supérieure** : menus de l'application active +
-  zone d'état ;
-- **Dock** centré en bas : lanceurs, fenêtres lancées (point d'état) ;
-- **Fenêtres flottantes** aux « feux tricolores » ambre ;
+- **Barre de menus supérieure** : nom de l'application active en gras
+  (résolu depuis son `.desktop`, « Finder » sans fenêtre active), menus
+  Fichier…Aide, « Profils », puis zone d'état à droite ;
+- **Dock** centré en bas : icône réelle de chaque application (repli
+  tuile-glyphe), lanceur YAOR, point d'état, survol qui soulève la tuile ;
+- **Fenêtres flottantes** aux « feux tricolores » macOS (rouge fermer,
+  jaune minimiser, vert agrandir, à gauche, grisés sans focus) ;
 - **Dialog « Profils de bureau »** : cartes Classique / macOS-like /
   Tiling avec badge **Actif**, `Annuler` / `Appliquer`.
 

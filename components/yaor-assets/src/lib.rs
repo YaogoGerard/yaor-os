@@ -13,6 +13,10 @@
 
 use image::ImageReader;
 
+pub mod icons;
+
+pub use icons::{app_icon, app_name};
+
 /// Image décodée en RGBA8 (une ligne = `w * 4` octets).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageRgba {

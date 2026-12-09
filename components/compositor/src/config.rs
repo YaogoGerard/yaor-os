@@ -176,6 +176,14 @@ pub fn layout_mode() -> LayoutMode {
     config_state().read().unwrap().layout_mode()
 }
 
+/// Vrai quand le profil élu est macOS-like : les décorations serveur
+/// suivent alors la grammaire macOS (feux tricolores à gauche, titre
+/// centré). Sinon (Classique, ou aucun profil) : boutons de légende
+/// Windows à droite, titre à gauche.
+pub fn is_macos() -> bool {
+    config_state().read().unwrap().profile.name == Some(Profile::Macos)
+}
+
 /// Libellé d'un mode de disposition (journal).
 fn mode_label(mode: LayoutMode) -> &'static str {
     match mode {

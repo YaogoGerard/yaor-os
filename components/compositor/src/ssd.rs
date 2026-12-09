@@ -2,8 +2,10 @@
 //
 // Modèle anvil/src/shell/ssd.rs (licence MIT © Smithay contributors),
 // adapté à l'identité « ambre sur noir » (docs/05-ui-ux/branding/) :
-// barre de titre avec trois boutons façon Windows à DROITE —
-// minimiser (–), agrandir (□), fermer (×) — et bordure de focus.
+// la barre de titre suit le profil élu — boutons de légende Windows à
+// DROITE (réduire –, agrandir □, fermer ×) en Classique, feux
+// tricolores macOS à GAUCHE (rouge/jaune/vert, titre centré) en
+// macOS-like — et la bordure de focus reste ambre.
 //
 // Les couleurs sont des constantes locales (convention « un besoin =
 // un fournisseur » : pas de lecture de thème à l'exécution en 1b.b).
@@ -197,10 +199,10 @@ pub(crate) fn shadow_buffer(w: i32, h: i32, focused: bool) -> MemoryRenderBuffer
     MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (bw, bh), 1, Transform::Normal, None)
 }
 
-/// Barre de titre : fond à coins supérieurs arrondis + trois pastilles
-/// à droite (minimiser, agrandir, fermer — 1d.ssd), rendues dans UN
-/// buffer mémoire reconstruit seulement si géométrie/survol/focus
-/// changent. Hit-test sur la position du pointeur en coordonnées
+/// Barre de titre : fond à coins supérieurs arrondis, boutons de
+/// légende selon le profil (Windows à droite / feux macOS à gauche),
+/// rendus dans UN buffer mémoire reconstruit seulement si
+/// géométrie/survol/focus/profil changent. Hit-test sur la position du pointeur en coordonnées
 /// LOCALES à l'élément (Smithaye passe `MotionEvent.location - loc`
 /// aux cibles pointeur) — les zones de clic 32 px sont inchangées.
 #[derive(Debug, Clone)]
@@ -213,17 +215,19 @@ pub struct HeaderBar {
     /// Buffer mémoire unique (fond arrondi + pastilles + glyphes).
     pub buffer: MemoryRenderBuffer,
     /// Clé du dernier rendu : (version du thème, largeur, titre,
-    /// focus, 3 survols).
-    cache: Option<(u64, u32, Box<str>, bool, bool, bool, bool, (i32, i32), bool)>,
+    /// focus, 3 survols, position écran, verre, macOS).
+    cache: Option<(u64, u32, Box<str>, bool, bool, bool, bool, (i32, i32), bool, bool)>,
     /// Position écran (px logiques) du coin haut-gauche de la barre :
     /// alignement du flou sur le fond d'écran (v0.7, thème verre).
     pub origin: (i32, i32),
 }
 
-/// Barre de titre : construction du buffer (silhouette arrondie en
-/// haut — anneau bordure + fond — puis pastilles feu tricolore À
-/// GAUCHE, titre centré). Grammaire macOS : fermer/minimiser/agrandir
-/// de gauche à droite, le hit-test suit sonne l'ordre (v0.6 étape 4).
+/// Barre de titre : construction du buffer. Deux grammaires selon le
+/// profil élu (`crate::config::is_macos`) :
+///   - macOS-like : pastilles « feu tricolore » RONDES à GAUCHE
+///     (fermer rouge, minimiser jaune, agrandir vert), titre centré ;
+///   - Classique (et aucun profil) : boutons de légende Windows 11 à
+///     DROITE (réduire –, agrandir □, fermer ×), titre à gauche.
 fn header_buffer(
     width: u32,
     title: &str,
@@ -231,10 +235,31 @@ fn header_buffer(
     min_hover: bool,
     max_hover: bool,
     close_hover: bool,
+    mac: bool,
     origin: (i32, i32),
     material: Option<&(std::sync::Arc<yaor_ui::Backdrop>, yaor_ui::GlassParams)>,
 ) -> MemoryRenderBuffer {
     let w = width as i32;
+    let h = HEADER_H;
+    let px = header_pixels(
+        w, title, focused, min_hover, max_hover, close_hover, mac, origin, material,
+    );
+    MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (w, h), 1, Transform::Normal, None)
+}
+
+/// Pixels de la barre de titre (BGRA non prémultiplié) — séparé du buffer
+/// pour être testable et prévisualisable sans session graphique.
+fn header_pixels(
+    w: i32,
+    title: &str,
+    focused: bool,
+    min_hover: bool,
+    max_hover: bool,
+    close_hover: bool,
+    mac: bool,
+    origin: (i32, i32),
+    material: Option<&(std::sync::Arc<yaor_ui::Backdrop>, yaor_ui::GlassParams)>,
+) -> Vec<u8> {
     let h = HEADER_H;
     let mut px = vec![0u8; (4 * (w * h)) as usize];
 
@@ -283,71 +308,115 @@ fn header_buffer(
         }
     }
 
-    // 3) pastilles « feu tricolore » macOS : RONDES, À GAUCHE, dans
-    //    l'ordre fermer (ambre = accent), minimiser (jaune =
-    //    accent éclairci), agrandir (gris = bouton). Glyphes affichés
-    //    SEULEMENT au survol (comportement macOS) : × − ▢.
     let cy = h / 2;
-    let centers = [
-        (3 * BUTTON_W as i32 / 2, cy, close_hover),   // fermer (la 1re)
-        (3 * BUTTON_W as i32 + BUTTON_W as i32 / 2, cy, min_hover), // minimiser
-        (5 * BUTTON_W as i32 + BUTTON_W as i32 / 2, cy, max_hover), // agrandir
-    ];
-    let couleurs = [p.accent, lighten(p.accent, 0.30), p.button_bg];
-    for (i, &(cx, cy, hover)) in centers.iter().enumerate() {
-        let base = couleurs[i];
-        let color = if hover && base != p.button_bg {
-            lighten(base, 0.18)
-        } else if hover {
-            lighten(base, 0.28)
+    if mac {
+        // 3a) Feux tricolores macOS : RONDES, À GAUCHE, aux couleurs
+        //     réelles (rouge/jaune/vert ; gris sans focus). Glyphes au
+        //     survol seulement : × − ▢.
+        let couleurs = if focused {
+            [0xFF_FF_5F_57u32, 0xFF_FE_BC_2E, 0xFF_28_C8_40]
         } else {
-            base
+            [p.button_bg; 3]
         };
-        let r = PASTILLE_D as f64 / 2.0;
-        for dy in -r as i32..=r as i32 {
-            for dx in -r as i32..=r as i32 {
-                let d = (dx as f64 + 0.5).hypot(dy as f64 + 0.5);
-                let cov = (r + 0.5 - d).clamp(0.0, 1.0);
-                over_px(&mut px, w, h, cx + dx, cy + dy, color, cov);
+        let centers = [
+            (3 * BUTTON_W as i32 / 2, cy, close_hover),   // fermer (la 1re)
+            (3 * BUTTON_W as i32 + BUTTON_W as i32 / 2, cy, min_hover), // minimiser
+            (5 * BUTTON_W as i32 + BUTTON_W as i32 / 2, cy, max_hover), // agrandir
+        ];
+        for (i, &(cx, cy, hover)) in centers.iter().enumerate() {
+            let base = couleurs[i];
+            let color = if hover && focused {
+                lighten(base, 0.18)
+            } else {
+                base
+            };
+            let r = PASTILLE_D as f64 / 2.0;
+            for dy in -r as i32..=r as i32 {
+                for dx in -r as i32..=r as i32 {
+                    let d = (dx as f64 + 0.5).hypot(dy as f64 + 0.5);
+                    let cov = (r + 0.5 - d).clamp(0.0, 1.0);
+                    over_px(&mut px, w, h, cx + dx, cy + dy, color, cov);
+                }
+            }
+            // Glyphe (7x7), seulement au survol, en sombre sur la pastille.
+            if hover {
+                let glyph = 0xFF_3A_3A_3A;
+                match i {
+                    0 => {
+                        for g in -3..=3 {
+                            over_px(&mut px, w, h, cx + g, cy + g, glyph, 1.0);
+                            over_px(&mut px, w, h, cx + g, cy - g, glyph, 1.0);
+                        }
+                    }
+                    1 => {
+                        for gx in -3..=3 {
+                            over_px(&mut px, w, h, cx + gx, cy, glyph, 1.0);
+                        }
+                    }
+                    _ => {
+                        for g in -3..=3 {
+                            over_px(&mut px, w, h, cx + g, cy - 3, glyph, 1.0);
+                            over_px(&mut px, w, h, cx + g, cy + 3, glyph, 1.0);
+                            over_px(&mut px, w, h, cx - 3, cy + g, glyph, 1.0);
+                            over_px(&mut px, w, h, cx + 3, cy + g, glyph, 1.0);
+                        }
+                    }
+                }
             }
         }
-        // Glyphe (7x7), seulement au survol, en sombre sur la pastille.
-        if hover {
-            let glyph = p.panel_bg;
+    } else {
+        // 3b) Boutons de légende Windows 11 : à DROITE, plats, glyphes
+        //     toujours visibles, fond de survol discret (rouge Windows
+        //     pour fermer). Ordre de gauche à droite : − □ ×.
+        let glyph = if focused { p.text_fg } else { p.text_gray };
+        for i in 0..3 {
+            let x0 = w - (3 - i) * BUTTON_W as i32;
+            let hover = [min_hover, max_hover, close_hover][i as usize];
+            let cx = x0 + BUTTON_W as i32 / 2;
+            if hover {
+                let bg = if i == 2 { 0xFF_C4_2B_1C } else { p.button_bg };
+                for y in 2..h - 2 {
+                    for x in x0 + 2..x0 + BUTTON_W as i32 - 2 {
+                        over_px(&mut px, w, h, x, y, bg, 1.0);
+                    }
+                }
+            }
+            let g = if i == 2 && hover { 0xFF_FF_FF_FF } else { glyph };
             match i {
                 0 => {
-                    // fermer : croix en diagonales
-                    for g in -3..=3 {
-                        over_px(&mut px, w, h, cx + g, cy + g, glyph, 1.0);
-                        over_px(&mut px, w, h, cx + g, cy - g, glyph, 1.0);
+                    for gx in -5..=5 {
+                        over_px(&mut px, w, h, cx + gx, cy, g, 1.0);
                     }
                 }
                 1 => {
-                    // minimiser : barre horizontale
-                    for gx in -3..=3 {
-                        over_px(&mut px, w, h, cx + gx, cy, glyph, 1.0);
+                    for k in -5..=5 {
+                        over_px(&mut px, w, h, cx + k, cy - 5, g, 1.0);
+                        over_px(&mut px, w, h, cx + k, cy + 5, g, 1.0);
+                        over_px(&mut px, w, h, cx - 5, cy + k, g, 1.0);
+                        over_px(&mut px, w, h, cx + 5, cy + k, g, 1.0);
                     }
                 }
                 _ => {
-                    // agrandir : carré 7x7 en trait 1 px
-                    for g in -3..=3 {
-                        over_px(&mut px, w, h, cx + g, cy - 3, glyph, 1.0);
-                        over_px(&mut px, w, h, cx + g, cy + 3, glyph, 1.0);
-                        over_px(&mut px, w, h, cx - 3, cy + g, glyph, 1.0);
-                        over_px(&mut px, w, h, cx + 3, cy + g, glyph, 1.0);
+                    for k in -5..=5 {
+                        over_px(&mut px, w, h, cx + k, cy + k, g, 1.0);
+                        over_px(&mut px, w, h, cx + k, cy - k, g, 1.0);
                     }
                 }
             }
         }
     }
 
-    // 4) titre centré (police réelle yaor-ui, minuscule, design
-    //    macOS-like) : clair au focus, gris éteint sinon.
+    // 4) titre : centré en macOS-like, à gauche en Classique (Windows).
     if !title.is_empty() {
         let tw = yaor_ui::text::text_width(title, 11, yaor_ui::text::Weight::Regular);
-        let tx = (w - tw) / 2;
-        if tw <= w - 2 * (6 * BUTTON_W as i32 + 8) && tx > 0 {
-            let color = if focused { p.text_fg } else { p.text_gray };
+        let color = if focused { p.text_fg } else { p.text_gray };
+        let max_w = if mac {
+            w - 2 * (6 * BUTTON_W as i32 + 8)
+        } else {
+            w - 3 * BUTTON_W as i32 - 24
+        };
+        let tx = if mac { (w - tw) / 2 } else { 12 };
+        if tw <= max_w && tx > 0 {
             yaor_ui::text::draw_text(
                 &mut px,
                 w,
@@ -362,7 +431,7 @@ fn header_buffer(
         }
     }
 
-    MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (w, h), 1, Transform::Normal, None)
+    px
 }
 
 /// Buffers de la bordure de focus : soulignement de la barre de titre
@@ -441,13 +510,21 @@ impl HeaderBar {
     /// `decoration_state()` et paniqueraient « RefCell already
     /// borrowed » sinon.
     pub fn clicked_action(&self) -> Option<SsdClick> {
+        let mac = crate::config::is_macos();
+        let w = self.width;
         match self.pointer_loc.as_ref().map(|l| l.x) {
-            // fermer (la plus à gauche, v0.6 étape 4)
-            Some(x) if x < BUTTON_W as f64 => Some(SsdClick::Close),
-            // minimiser
-            Some(x) if x < 2.0 * BUTTON_W as f64 => Some(SsdClick::Minimize),
-            // agrandir
-            Some(x) if x < 3.0 * BUTTON_W as f64 => Some(SsdClick::ToggleMaximize),
+            // macOS-like : fermer (la plus à gauche), minimiser, agrandir.
+            Some(x) if mac && x < BUTTON_W as f64 => Some(SsdClick::Close),
+            Some(x) if mac && x < 2.0 * BUTTON_W as f64 => Some(SsdClick::Minimize),
+            Some(x) if mac && x < 3.0 * BUTTON_W as f64 => Some(SsdClick::ToggleMaximize),
+            // Classique : réduire, agrandir, fermer depuis la droite.
+            Some(x) if !mac && x >= w.saturating_sub(BUTTON_W) as f64 => Some(SsdClick::Close),
+            Some(x) if !mac && x >= w.saturating_sub(2 * BUTTON_W) as f64 => {
+                Some(SsdClick::ToggleMaximize)
+            }
+            Some(x) if !mac && x >= w.saturating_sub(3 * BUTTON_W) as f64 => {
+                Some(SsdClick::Minimize)
+            }
             // ailleurs dans la barre : déplacer la fenêtre
             Some(_) => Some(SsdClick::Move),
             None => None,
@@ -469,11 +546,26 @@ impl HeaderBar {
                 .unwrap_or(false)
         };
 
-        // zones (x logiques, DEPUIS LA GAUCHE — v0.6 étape 4) :
-        // close [0,32), minimize [32,64), maximize [64,96).
-        let close_hover = hover(&self.pointer_loc, 0, BUTTON_W);
-        let min_hover = hover(&self.pointer_loc, BUTTON_W, 2 * BUTTON_W);
-        let max_hover = hover(&self.pointer_loc, 2 * BUTTON_W, 3 * BUTTON_W);
+        // Zones de survol (x logiques) : À GAUCHE en macOS-like
+        // (fermer [0,32), minimiser [32,64), agrandir [64,96)), À DROITE
+        // en Classique (réduire, agrandir, fermer collé au bord droit).
+        let mac = crate::config::is_macos();
+        let (close_hover, min_hover, max_hover) = if mac {
+            (
+                hover(&self.pointer_loc, 0, BUTTON_W),
+                hover(&self.pointer_loc, BUTTON_W, 2 * BUTTON_W),
+                hover(&self.pointer_loc, 2 * BUTTON_W, 3 * BUTTON_W),
+            )
+        } else {
+            let r0 = width.saturating_sub(BUTTON_W);
+            let r1 = width.saturating_sub(2 * BUTTON_W);
+            let r2 = width.saturating_sub(3 * BUTTON_W);
+            (
+                hover(&self.pointer_loc, r0, width),
+                hover(&self.pointer_loc, r1, r0),
+                hover(&self.pointer_loc, r2, r1),
+            )
+        };
 
         // recalcul des survols AVANT la comparaison de cache : le
         // pointeur a pu bouger depuis le dernier rendu.
@@ -495,6 +587,7 @@ impl HeaderBar {
             close_hover,
             origin,
             material.is_some(),
+            mac,
         );
         if self.cache.as_ref() == Some(&key) {
             return;
@@ -507,6 +600,7 @@ impl HeaderBar {
             min_hover,
             max_hover,
             close_hover,
+            mac,
             origin,
             material.as_ref(),
         );
@@ -784,5 +878,55 @@ mod tests {
         let c = lighten(0xFF18_1C25, 0.28);
         assert_eq!(c & 0xFF00_0000, 0xFF00_0000);
         assert!(c & 0xFF > 0x2E, "composante bleue relevée");
+    }
+
+    /// Les décorations suivent le profil : boutons Windows à droite en
+    /// Classique, feux macOS à gauche en macOS-like. `YAOR_PREVIEW_DIR`
+    /// écrit les deux barres pour comparaison visuelle.
+    #[test]
+    fn decorations_suivent_le_profil() {
+        let (w, h) = (420, HEADER_H);
+        let pixels = |mac: bool| {
+            header_pixels(
+                w,
+                "Fichiers — Documents",
+                true,
+                false,
+                false,
+                false,
+                mac,
+                (0, 0),
+                None,
+            )
+        };
+        let win = pixels(false);
+        let mac = pixels(true);
+        assert_eq!(win.len(), (w * h * 4) as usize);
+        assert_ne!(win, mac, "les deux profils ne dessinent pas la même barre");
+
+        let at = |p: &[u8], x: i32, y: i32| {
+            let i = ((y * w + x) * 4) as usize;
+            (p[i + 2], p[i + 1], p[i])
+        };
+        // macOS : pastille rouge en haut-gauche (centre de la 1re pastille).
+        let (r, g, b) = at(&mac, 3 * BUTTON_W as i32 / 2, h / 2);
+        assert!(r > 180 && g < 150 && b < 150, "feu fermer rouge : {r},{g},{b}");
+        // Classique : aucune pastille à gauche (haut de la barre sombre),
+        // croix claire à droite.
+        let (r2, _g2, _b2) = at(&win, 3 * BUTTON_W as i32 / 2, 4);
+        assert!(r2 < 180, "pas de pastille rouge à gauche en Classique");
+        let (r3, g3, b3) = at(&win, w - BUTTON_W as i32 / 2, h / 2);
+        assert!(r3 > 150 && g3 > 150 && b3 > 150, "croix claire à droite");
+
+        if let Ok(dir) = std::env::var("YAOR_PREVIEW_DIR") {
+            std::fs::create_dir_all(&dir).unwrap();
+            for (nom, buf) in [("classic", &win), ("macos", &mac)] {
+                let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
+                for p in buf.chunks_exact(4) {
+                    out.extend_from_slice(&[p[2], p[1], p[0]]);
+                }
+                std::fs::write(format!("{dir}/ssd-{nom}.ppm"), out).unwrap();
+            }
+        }
     }
 }

@@ -199,12 +199,7 @@ impl Switcher {
             p.fill_rrect(r, 16, 0x30000000 | (th.accent & 0x00FFFFFF));
             p.stroke_rrect(r, 16, 2, th.accent);
         }
-        let mut style = app_style(&it.app_id);
-        if it.minimized {
-            style.top = yaor_ui::icons::mix(style.top, th.panel_bg, 0.5);
-            style.bottom = yaor_ui::icons::mix(style.bottom, th.panel_bg, 0.5);
-        }
-        p.tile(r.x + (r.w - 72) / 2, r.y + 16, 72, style, 0xFFFFFFFF);
+        paint_app_icon(p, th, &it.app_id, r.x + (r.w - 72) / 2, r.y + 16, 72, it.minimized);
         let name = if it.app_id.is_empty() { it.title.clone() } else { friendly(&it.app_id) };
         let t = fit_text(p, &name, r.w - 12, 11, Weight::Regular);
         let w = p.text_width(&t, 11, Weight::Regular);
@@ -223,16 +218,11 @@ impl Switcher {
         }
         // barre de titre factice : tuile + titre
         p.fill_rect(Rect { x: r.x + 14, y: r.y + 44, w: r.w - 28, h: 1 }, th.separator);
-        p.tile(r.x + 12, r.y + 10, 26, app_style(&it.app_id), 0xFFFFFFFF);
+        paint_app_icon(p, th, &it.app_id, r.x + 12, r.y + 10, 26, false);
         let t = fit_text(p, &it.title, r.w - 74, 12, Weight::Bold);
         p.text(&t, r.x + 46, r.y + 16, 12, Weight::Bold, th.text_fg);
         // corps : grande tuile centrée
-        let mut style = app_style(&it.app_id);
-        if it.minimized {
-            style.top = yaor_ui::icons::mix(style.top, th.panel_bg, 0.5);
-            style.bottom = yaor_ui::icons::mix(style.bottom, th.panel_bg, 0.5);
-        }
-        p.tile(r.x + (r.w - 64) / 2, r.y + 62, 64, style, 0xFFFFFFFF);
+        paint_app_icon(p, th, &it.app_id, r.x + (r.w - 64) / 2, r.y + 62, 64, it.minimized);
         let name = friendly(&it.app_id);
         let w = p.text_width(&name, 11, Weight::Regular);
         p.text(&name, r.x + (r.w - w) / 2, r.y + r.h - 24, 11, Weight::Regular, th.text_gray);
@@ -245,6 +235,35 @@ impl Switcher {
             p.text(lab, r.x + r.w - 14 - w, r.y + r.h - 24, 10, Weight::Bold, th.warn);
         }
     }
+}
+
+/// Dessine la tuile d'une application : icône RÉELLE (freedesktop, via
+/// yaor-assets) et repli sur la tuile-glyphe historique quand le système
+/// n'expose aucune icône. Une fenêtre minimisée reçoit un voile sombre.
+fn paint_app_icon(
+    p: &mut dyn Painter,
+    th: &Theme,
+    app_id: &str,
+    x: i32,
+    y: i32,
+    size: i32,
+    minimized: bool,
+) {
+    if let Some(img) = yaor_assets::app_icon(app_id, size.max(1) as u32) {
+        p.image(x, y, img.w as i32, img.h as i32, &img.to_argb8888());
+        if minimized {
+            p.fill_rrect(Rect { x, y, w: size, h: size }, (size / 5).max(4), 0x99000000);
+        }
+        return;
+    }
+    let mut style = app_style(app_id);
+    let mut glyph = 0xFFFFFFFF;
+    if minimized {
+        style.top = yaor_ui::icons::mix(style.top, th.panel_bg, 0.5);
+        style.bottom = yaor_ui::icons::mix(style.bottom, th.panel_bg, 0.5);
+        glyph = yaor_ui::icons::mix(0xFFFFFFFF, th.panel_bg, 0.4);
+    }
+    p.tile(x, y, size, style, glyph);
 }
 
 /// Nom lisible d'un `app_id` : « yaor-files » → « Fichiers », sinon l'id

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Icône de l'application interne « Réglages » (yaor-settings).
+     Le bureau ne décode que du PNG (ADR-018) : scripts/04_chroot_build.sh
+     phase icon-cache pré-rend ce SVG aux tailles hicolor. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="fond" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2E3440"/>
+      <stop offset="1" stop-color="#181B22"/>
+    </linearGradient>
+    <linearGradient id="ambre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFB25E"/>
+      <stop offset="1" stop-color="#E8862E"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#fond)"/>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="none" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="2"/>
+  <g fill="url(#ambre)">
+    <rect x="116" y="42" width="24" height="40" rx="8"/>
+    <rect x="116" y="42" width="24" height="40" rx="8" transform="rotate(45 128 128)"/>
+    <rect x="116" y="42" width="24" height="40" rx="8" transform="rotate(90 128 128)"/>
+    <rect x="116" y="42" width="24" height="40" rx="8" transform="rotate(135 128 128)"/>
+    <rect x="116" y="42" width="24" height="40" rx="8" transform="rotate(180 128 128)"/>
+    <rect x="116" y="42" width="24" height="40" rx="8" transform="rotate(225 128 128)"/>
+    <rect x="116" y="42" width="24" height="40" rx="8" transform="rotate(270 128 128)"/>
+    <rect x="116" y="42" width="24" height="40" rx="8" transform="rotate(315 128 128)"/>
+    <circle cx="128" cy="128" r="62"/>
+  </g>
+  <circle cx="128" cy="128" r="27" fill="#181B22"/>
+  <circle cx="128" cy="128" r="27" fill="none" stroke="#FFB25E" stroke-opacity="0.35" stroke-width="3"/>
+</svg>
