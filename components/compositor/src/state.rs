@@ -95,6 +95,11 @@ pub struct Yaor {
     /// Disposition automatique (v0.5 « Desktop Core ») : liste tiling
     /// (maître + pile) et fenêtres flottantes — moteur crate::policy.
     pub layout: crate::policy::LayoutState,
+    /// Fenêtres récemment créées qui n'ont pas encore pris le clavier :
+    /// au premier commit de leur surface, elles reçoivent le focus sans
+    /// attendre un clic (barre macOS-like : app active ; tiling : titre
+    /// de la fenêtre focusée). Vide en régime établi.
+    pub pending_focus: Vec<crate::element::WindowElement>,
     pub popups: PopupManager,
 
     pub pointer_location: Point<f64, Logical>,
@@ -255,6 +260,7 @@ impl Yaor {
             loop_signal,
             running: true.into(),
             layout: Default::default(),
+            pending_focus: Vec::new(),
             space: Space::default(),
             popups,
             pointer_location: (0.0, 0.0).into(),

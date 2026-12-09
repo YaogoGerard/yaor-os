@@ -83,13 +83,42 @@ impl smithay::wayland::compositor::CompositorHandler for Yaor {
             while let Some(parent) = get_parent(&root) {
                 root = parent;
             }
-            if let Some(window) = self
+            let toplevel_window = self
                 .space
                 .elements()
                 .find(|w| w.toplevel().map(|t| t.wl_surface().id() == root.id()).unwrap_or(false))
-                .cloned()
-            {
+                .cloned();
+            if let Some(window) = toplevel_window {
                 window.on_commit();
+                // Focus initial (v0.7.1) : une fenêtre qui se mappe prend le
+                // clavier sans attendre un clic. Les profils en dépendent :
+                // la barre macOS-like (nom de l'app active) et la barre
+                // tiling (titre de la fenêtre focusée) lisent l'état
+                // `activated` de wlr-foreign-toplevel ; sans focus posé,
+                // elles restaient sur « Finder » / sans titre (constat QA
+                // des trois profils du 09/12).
+                if let Some(pos) = self
+                    .pending_focus
+                    .iter()
+                    .position(|w| crate::policy::same_window(w, &window))
+                {
+                    self.pending_focus.remove(pos);
+                    let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+                    let focus = window
+                        .x11_surface()
+                        .map(|s| crate::focus::FocusTarget::X11(s.clone()))
+                        .or_else(|| {
+                            window
+                                .wl_surface()
+                                .map(|s| crate::focus::FocusTarget::Wl(s.into_owned()))
+                        });
+                    if let (Some(focus), Some(keyboard)) =
+                        (focus, self.seat.get_keyboard())
+                    {
+                        keyboard.set_focus(self, Some(focus), serial);
+                        crate::element::update_focused_decoration(self, Some(&window));
+                    }
+                }
             }
             // publication foreign-toplevel : titre/app_id arrivés avec le
             // commit (publish_all n'envoie que les changements — 1b.c).
@@ -256,7 +285,10 @@ impl XdgShellHandler for Yaor {
         // Recensement tiling (v0.5) avant la pose dans l'espace : la
         // boucle re-tile à la frame suivante selon la configuration.
         crate::policy::register(self, &window);
-        self.space.map_element(window, position, false);
+        self.space.map_element(window.clone(), position, false);
+        // Focus initial : la fenêtre prendra le clavier à son premier
+        // commit (voir `commit` ci-dessus) — sans attendre un clic.
+        self.pending_focus.push(window);
     }
 
     fn new_popup(&mut self, surface: PopupSurface, _positioner: PositionerState) {
