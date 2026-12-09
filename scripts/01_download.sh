@@ -160,8 +160,24 @@ while IFS=$'\t' read -r group name version url expected fname; do
     # (ashell dépend d'iced_layershell épinglé). Recopier cette sortie est la seule
     # façon de rendre un arbre à dépendance git compilable hors-ligne ;
     # l'ancien bloc écrit à la main ne couvrait que crates.io.
-    vendor_cfg="$( cd "$srcdir" && cargo vendor --versioned-dirs vendor )" \
-        || die "cargo vendor : échec pour $name"
+    if [[ "$name" == "rio" ]]; then
+        # Rio : le dossier source appartient à root (extraction 04) ; « cargo
+        # vendor » n'y peut pas créer vendor/. Son arbre est donc vendu dans le
+        # cache de build, à côté des sources (build/work/rio-vendor). La
+        # redirection vers ce cache est écrite par la phase de build (04) dans
+        # un CARGO_HOME dédié : le .cargo/config.toml amont (rustflags
+        # wasm/windows) reste intact et rien d'root-owned n'est modifié ici.
+        vendordir="$BUILD_DIR/work/rio-vendor"
+        rm -rf "$vendordir"
+        mkdir -p "$vendordir"
+        ( cd "$srcdir" && cargo vendor --versioned-dirs "$vendordir" ) >/dev/null \
+            || die "cargo vendor : échec pour $name"
+        log "arbre vendu : $vendordir (config de remplacement posée par l'étape 04)"
+        continue
+    else
+        vendor_cfg="$( cd "$srcdir" && cargo vendor --versioned-dirs vendor )" \
+            || die "cargo vendor : échec pour $name"
+    fi
     # Toutes les sources n'ont pas de dossier .cargo/ (findutils, par exemple).
     mkdir -p "$(dirname "$cfg")"
     # Une config amont peut ne pas finir par un saut de ligne (Rio) : sans ce

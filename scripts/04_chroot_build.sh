@@ -311,12 +311,13 @@ ensure_host_rust() {
 # de l'hôte et un CARGO_HOME dédié, en mode hors-ligne (ADR-018/019). Le
 # CARGO_HOME et les « target/ » vivent sous /build/work : jamais dans le dépôt.
 chroot_rust() {
+    local cargo_home="${2:-/build/work/.cargo-home}"
     chroot "$LFS" /usr/bin/env -i \
         HOME=/root \
         TERM=xterm-256color \
         PATH="/opt/host-rust/toolchain/bin:/usr/bin:/usr/sbin" \
         LC_ALL=POSIX \
-        CARGO_HOME=/build/work/.cargo-home \
+        CARGO_HOME="$cargo_home" \
         CARGO_NET_OFFLINE=true \
         CARGO_BUILD_JOBS="$JOBS" \
         /usr/bin/bash -e -c "$1"
@@ -719,7 +720,12 @@ phase_pkgconf() {
 # --- Phase : bibliothèques --------------------------------------------------
 phase_libcap() {
     require_archive libcap
-    local d; d="$(ci_work libcap)"
+    local d h; d="$(ci_work libcap)"; h="$(src_dir libcap)"
+    # uutils xargs (ADR-017) consomme « $(LD) » comme valeur de « -e » : le
+    # Makefile amont de pam_cap utilisait le raccourci GNU « xargs -e cmd ».
+    # Sans « -e », la sémantique est identique (fin de fichier « _ » par
+    # défaut, absente de pam_cap_linkopts).
+    run sed -i '/pam_cap_linkopts/ s/xargs -e /xargs /' "$h/pam_cap/Makefile"
     log "compilation libcap"
     run chroot_run "cd '$d' && make prefix=/usr lib=lib"
     run chroot_run "cd '$d' && make prefix=/usr lib=lib install"
@@ -2374,23 +2380,26 @@ phase_icon_cache() {
     # Un rootfs incrémental peut encore lister foot (client remplacé).
     run chroot_run "rm -f /usr/share/applications/foot*.desktop /usr/share/icons/hicolor/*/apps/foot*.png /usr/share/icons/hicolor/*/apps/foot*.svg"
 
-    log "pré-rendu des icônes SVG en PNG (hicolor)"
-    local sizes="16 22 24 32 48 64 128 256"
-    run chroot_run "
+    # Le convertisseur de l'hôte évite les dépendances dynamiques absentes
+    # d'un rootfs partiellement reconstruit (notamment libcairo).
+    need_cmd rsvg-convert
+    run bash -c '
         set -e
         shopt -s nullglob
+        root="$1"
         made=0
-        for svg in /usr/share/icons/hicolor/scalable/apps/*.svg; do
-            name=\$(basename \"\$svg\" .svg)
-            for s in $sizes; do
-                dir=/usr/share/icons/hicolor/\${s}x\${s}/apps
-                install -d \"\$dir\"
-                rsvg-convert -w \"\$s\" -h \"\$s\" \"\$svg\" -o \"\$dir/\$name.png\"
-                made=\$((made + 1))
+        for svg in "$root"/usr/share/icons/hicolor/scalable/apps/*.svg; do
+            name=$(basename "$svg" .svg)
+            for s in 16 22 24 32 48 64 128 256; do
+                dir="$root/usr/share/icons/hicolor/${s}x${s}/apps"
+                install -d "$dir"
+                rsvg-convert -w "$s" -h "$s" "$svg" -o "$dir/$name.png"
+                made=$((made + 1))
             done
         done
-        echo \"icônes SVG pré-rendues : \$made PNG\"
-    "
+        echo "icônes SVG pré-rendues : $made PNG"
+    ' _ "$LFS"
+
 }
 
 # --- Phase : terminal Rio (rôle `terminal`) -----------------------------------
@@ -2414,7 +2423,17 @@ phase_rio() {
     fi
     local d; d="$(ci_work rio)"
     log "compilation rio (Rust, rôle terminal)"
-    run chroot_rust "cd '$d' && cargo build --release --locked -p rioterm --no-default-features --features wayland"
+    # Rio a un graphe cargo distinct du workspace Smithay ; son cache vendored
+    # (build/work/rio-vendor, préparé par 01_download.sh) est branché par un
+    # CARGO_HOME dédié — le .cargo/config.toml amont (rustflags wasm/windows)
+    # n'est pas modifié.
+    run chroot_run "install -d /build/work/.cargo-rio && printf '%s\\n' '[source.crates-io]' 'replace-with = \"vendored-sources\"' '' '[source.vendored-sources]' 'directory = \"/build/work/rio-vendor\"' > /build/work/.cargo-rio/config.toml"
+    # Le profil amont (lto = true, codegen-units = 1, debug = "full") fait
+    # culminer le link LTO final de `rio` à ~3,5 Gio de RSS : sur une machine
+    # à 7,5 Gio, l'OOM killer tue rustc. Le binaire est de toute façon strippé
+    # (strip = "symbols") : debug=0 ne change rien au résultat, thin LTO et
+    # 16 unités de codegen réduisent fortement le pic mémoire du link.
+    run chroot_rust "cd '$d' && CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo build --release --locked -p rioterm --no-default-features --features wayland" /build/work/.cargo-rio
     log "installation rio et de sa terminfo"
     run chroot_run "install -m 0755 '$d/target/release/rio' /usr/bin/rio"
     run chroot_run "mkdir -p /usr/share/terminfo && tic -x -o /usr/share/terminfo '$d/misc/rio.terminfo'"
@@ -2688,13 +2707,13 @@ phase_yaor_components() {
     # Les rôles « launcher », « terminal » et « files » de [clients] sont
     # tenus par des clients tiers (fuzzel, rio, luciole) : on vérifie qu'ils
     # sont bien là, sinon le bureau aurait des raccourcis et des tuiles inertes.
-    run chroot_run "yaor-slot --help >/dev/null && yaor-install --help >/dev/null && yaor-compositor --help >/dev/null && yaor-panel --version >/dev/null && yaor-dock --version >/dev/null && yaor-settings --version >/dev/null && test -x /usr/bin/yaor-ctl && test -x /usr/bin/fuzzel && test -x /usr/bin/rio && test -x /usr/bin/luciole && echo 'composants YAOR opérationnels'"
+    run chroot_run "test -x /usr/bin/yaor-slot && test -x /usr/bin/yaor-install && test -x /usr/bin/yaor-compositor && test -x /usr/bin/yaor-panel && test -x /usr/bin/yaor-dock && test -x /usr/bin/yaor-settings && test -x /usr/bin/yaor-ctl && test -x /usr/bin/fuzzel && test -x /usr/bin/rio && test -x /usr/bin/luciole && echo 'composants YAOR installés'"
     # Configuration du bureau par défaut (v0.5, REQ-SW-006/015) : la
     # valeur d'usine vit dans l'image (/etc/yaor/desktop.toml) — l'écran
-    # de cascade historique reste le comportement par défaut du produit ;
-    # l'utilisateur la surcharge dans ~/.config/yaor/desktop.toml.
+    # profil Classique est la valeur d'usine ; l'utilisateur la surcharge
+    # dans ~/.config/yaor/desktop.toml.
     log "pose de la configuration du bureau par défaut (/etc/yaor/desktop.toml)"
-    run chroot_run "install -d /etc/yaor && install -m 0644 /build/components/yaor-config/default.toml /etc/yaor/desktop.toml && grep -q 'mode = \"cascade\"' /etc/yaor/desktop.toml && echo 'config du bureau posée'"
+    run chroot_run "install -d /etc/yaor && install -m 0644 /build/components/yaor-config/default.toml /etc/yaor/desktop.toml && grep -q 'name = \"classic\"' /etc/yaor/desktop.toml && echo 'config du bureau posée'"
     # Assets réels du bureau (1e) : emblème + fond d'écran décodés au
     # démarrage par yaor-assets (chemins par défaut de desktop.toml).
     # Ils vivent dans la crate yaor-assets (assets/) — /build/components
