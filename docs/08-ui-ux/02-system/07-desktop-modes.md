@@ -75,9 +75,11 @@ Rendu : `maquettes/ui-ux/screens/profil-macos.png`.
 Rendu : `maquettes/ui-ux/screens/profil-tiling.png`.
 
 - **Fenêtres organisées automatiquement** : maître + pile (layout
-  `master-stack`, ratio et gaps configurables) ;
+  `master-stack`, ratio et gaps configurables — 12 px par défaut, comme
+  la maquette) ;
 - **Barre supérieure** : espaces de travail (1-5), titre de la
-  fenêtre focusée, indicateur de layout, état système ;
+  fenêtre focusée, indicateur de layout, état système ; pas de taskbar
+  basse (contrairement à Classique) ;
 - **Navigation clavier** : focus, ratio, close/quit (raccourcis
   `keys.*` de la configuration) ;
 - **Espaces de travail** (`yaor-ctl workspace N`).

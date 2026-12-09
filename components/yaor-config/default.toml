@@ -32,7 +32,9 @@ name = "classic"
 # QA établies). « master-stack » : tiling maître + pile.
 mode = "cascade"
 ratio = 0.5
-gaps = 0
+# Gaps du maître+pile (maquette Tiling, façon Hyprland) : marge extérieure
+# et gouttières entre tuiles. 0 = pavage bord à bord (historique v0.5).
+gaps = 12
 
 [keys]
 focus_next = "Mod+Right"
@@ -62,7 +64,9 @@ alt_tab_prev = "Alt+Shift+Tab"
 # Fond d'écran réel (1e.fond) : image fournie, couvre tout l'écran.
 # Chemin vide = dégradé procédural aux couleurs de l'accent.
 [wallpaper]
-path = "/usr/share/yaor/fond_ecran.png"
+# Variante nuit (maquettes ui-ux) : même massif que le fond de marque,
+# assombri et flouté pour rester lisible sous le verre des surfaces.
+path = "/usr/share/yaor/fond_ecran_sombre.png"
 fit = "cover"
 
 # Emblème réel (1e.logo) : affiché dans la barre, la pilule taskbar

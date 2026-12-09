@@ -550,9 +550,9 @@ fn mac_app_fallback(app_id: &str) -> String {
     }
 }
 
-/// Taskbar visible pour un profil donné : elle appartient aux profils
-/// classique et tiling ; le profil macOS-like la remplace par le dock
-/// (étape 3). Profil absent = comportement historique (taskbar).
+/// Taskbar visible pour un profil donné : elle appartient au seul profil
+/// classique ; macOS-like la remplace par le dock, Tiling n'a que la barre
+/// haute (maquettes). Profil absent = comportement historique (taskbar).
 fn taskbar_visible(profile: Option<yaor_config::Profile>) -> bool {
     profile.is_none_or(|p| p.wants_taskbar())
 }
@@ -1103,7 +1103,9 @@ impl Panel {
     }
 
     fn draw_menubar(canvas: &mut [u8], cw: i32, ch: i32, active: &str) {
-        // Nom de l'app active en gras (grammaire macOS), puis les menus.
+        // Emblème YAOR à gauche (rôle du logo Apple dans la maquette/OS de
+        // référence), puis le nom de l'app active en gras et les menus.
+        draw_emblem(canvas, cw, ch, 8, (ch - 16) / 2, 16);
         text::draw_text(canvas, cw, ch, active, 34, 7, 11, Weight::Bold, th().text_fg);
         for (i, m) in MAC_MENUS.iter().enumerate() {
             let x = Self::mac_menu_x(active, i);
@@ -2779,12 +2781,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn taskbar_masquee_hors_profils_classique_et_tiling() {
+    fn taskbar_masquee_hors_profil_classique() {
         use yaor_config::Profile;
         // Profil absent : comportement historique (taskbar présente).
         assert!(taskbar_visible(None));
         assert!(taskbar_visible(Some(Profile::Classic)));
-        assert!(taskbar_visible(Some(Profile::Tiling)));
+        // Tiling : barre haute seule, la maquette ne montre aucune taskbar.
+        assert!(!taskbar_visible(Some(Profile::Tiling)));
         // macOS-like : le dock remplace la taskbar.
         assert!(!taskbar_visible(Some(Profile::Macos)));
     }

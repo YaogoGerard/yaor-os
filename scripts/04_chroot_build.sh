@@ -2722,6 +2722,7 @@ phase_yaor_components() {
     run chroot_run "install -d /usr/share/yaor && \
         install -m 0644 /build/components/yaor-assets/assets/logo.png /usr/share/yaor/logo.png && \
         install -m 0644 /build/components/yaor-assets/assets/fond_ecran.png /usr/share/yaor/fond_ecran.png && \
+        install -m 0644 /build/components/yaor-assets/assets/fond_ecran_sombre.png /usr/share/yaor/fond_ecran_sombre.png && \
         test -s /usr/share/yaor/logo.png && echo 'assets du bureau posés'"
     # Session graphique au démarrage (post-v0.6 « Caméléon ») : une unité
     # systemd lance le compositor après l'autologin (multi-user, logind

@@ -157,7 +157,8 @@ pub enum Profile {
     Classic,
     /// macOS-like : barre supérieure + dock centré, fenêtres flottantes.
     Macos,
-    /// Tiling : barre supérieure, maître + pile (v0.5), taskbar.
+    /// Tiling : barre supérieure (espaces, titre, état), maître + pile.
+    /// Pas de taskbar basse : la maquette Tiling n'en montre pas.
     Tiling,
 }
 
@@ -190,10 +191,13 @@ impl Profile {
     }
 
     /// Taskbar basse (`yaor-panel`, zone exclusive TASKBAR_H) visible ?
+    /// Seul le profil Classique en a une (maquette : taskbar Windows 11).
+    /// macOS-like la remplace par le dock ; Tiling n'a que la barre haute
+    /// (maquette Tiling : espaces + titre + état, aucune taskbar basse).
     pub fn wants_taskbar(self) -> bool {
         match self {
-            Profile::Classic | Profile::Tiling => true,
-            Profile::Macos => false,
+            Profile::Classic => true,
+            Profile::Macos | Profile::Tiling => false,
         }
     }
 
@@ -769,7 +773,10 @@ mod tests {
         let tiling = DesktopConfig::parse_str("[profile]\nname = \"tiling\"\n").unwrap();
         assert_eq!(tiling.profile.name, Some(Profile::Tiling));
         assert_eq!(tiling.layout_mode(), LayoutMode::MasterStack);
-        assert!(Profile::Tiling.wants_taskbar());
+        assert!(
+            !Profile::Tiling.wants_taskbar(),
+            "tiling : barre haute seule, pas de taskbar basse (maquette)"
+        );
         assert!(!Profile::Tiling.wants_dock());
     }
 
