@@ -42,7 +42,7 @@ flowchart TB
 | Conteneur | Responsabilité | Technologie |
 |---|---|---|
 | Applications | Clients Wayland / X11 | Wayland, XWayland |
-| YAOR Desktop | Panel, dock, notifications, centre, lanceur, sélecteur, réglages | Composants YAOR en Rust (`wl_shm`, layer-shell) + clients tiers par rôle (`fuzzel`, `foot`, `mako` en option) |
+| YAOR Desktop | Panel, dock, notifications, centre, lanceur, sélecteur, réglages | Composants YAOR en Rust (`wl_shm`, layer-shell) + clients tiers par rôle (`fuzzel`, `rio`, `luciole`, `mako` en option) |
 | YAOR Compositor | Composition, fenêtrage, entrées, raccourcis, lancement d'outils | Rust, Smithay 0.7 |
 | Pile graphique | EGL/GLES, DRM/KMS, entrée, audio | Mesa, libdrm, libinput, PipeWire |
 | Services système | Init, logind, seatd, D-Bus, réseau, stockage | systemd, iwd, udisks2 |

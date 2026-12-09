@@ -88,7 +88,7 @@ n'importe quelle implémentation, y compris en Rust.
 2. **Capture d'écran** : `ext-image-copy-capture-v1` débloque grim, les
    portails, l'enregistrement et la visio — c'est le plus gros manque
    fonctionnel du bureau.
-3. **IME** : `text-input-v3` + `input-method-v2` ; l'IME de foot est
+3. **IME** : `text-input-v3` + `input-method-v2` ; l'IME de Rio est
    aujourd'hui coupé faute de protocole.
 4. **Configuration des sorties** : résolution, orientation, échelle sans
    redémarrer la session.

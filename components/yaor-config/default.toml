@@ -142,15 +142,15 @@ dock = "yaor-dock"
 # rôle — Wayland natif, lit les .desktop, rendu cairo/pango. Chaîne vide
 # désactive le raccourci.
 launcher = "fuzzel"
-# Émulateur de terminal (tuile « Terminal » du menu) : foot (codeberg/dnkl,
-# MIT) tient le rôle — Wayland natif, client léger. Chaîne vide laisse la
+# Émulateur de terminal (tuile « Terminal » du menu) : Rio (MIT, Rust) tient
+# le rôle — émulateur GPU complet, Wayland natif. Chaîne vide laisse la
 # tuile inerte.
-terminal = "foot"
-# Gestionnaire de fichiers (tuile « Fichiers ») : yazi (MIT, Rust) tient le
-# rôle — client terminal complet (aperçu, renommage en masse, archives,
-# recherche), lancé dans le client `terminal` (foot -e yazi). Chaîne vide
+terminal = "rio"
+# Gestionnaire de fichiers (tuile « Fichiers ») : Luciole (MIT, C++/Wayland)
+# tient le rôle — client graphique natif (aperçu, archives, recherche),
+# lancé directement par le panel, sans terminal intermédiaire. Chaîne vide
 # laisse la tuile inerte.
-files = "yazi"
+files = "luciole"
 
 # Dock du profil macOS-like (v0.6 étape 2, `yaor-dock`) : barre
 # flottante centrée en bas, sans zone exclusive (les fenêtres gardent

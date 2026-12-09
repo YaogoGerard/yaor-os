@@ -157,13 +157,19 @@ while IFS=$'\t' read -r group name version url expected fname; do
     section "Vendoring $name ($version)"
     # « cargo vendor » imprime sur sa sortie standard la configuration de
     # remplacement complète : crates.io ET les dépendances git épinglées
-    # (yazi dépend d'un fork ratatui). Recopier cette sortie est la seule
+    # (ashell dépend d'iced_layershell épinglé). Recopier cette sortie est la seule
     # façon de rendre un arbre à dépendance git compilable hors-ligne ;
     # l'ancien bloc écrit à la main ne couvrait que crates.io.
     vendor_cfg="$( cd "$srcdir" && cargo vendor --versioned-dirs vendor )" \
         || die "cargo vendor : échec pour $name"
     # Toutes les sources n'ont pas de dossier .cargo/ (findutils, par exemple).
     mkdir -p "$(dirname "$cfg")"
+    # Une config amont peut ne pas finir par un saut de ligne (Rio) : sans ce
+    # garde-fou, la section générée se collerait au dernier « ] » et le TOML
+    # deviendrait invalide.
+    if [[ -s "$cfg" && -n "$(tail -c 1 "$cfg")" ]]; then
+        printf '\n' >> "$cfg"
+    fi
     printf '%s\n' "$vendor_cfg" >> "$cfg"
     log "dépendances vendues : $name"
 done < "$MANIFEST"

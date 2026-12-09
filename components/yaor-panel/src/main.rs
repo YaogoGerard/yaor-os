@@ -132,8 +132,8 @@ fn pin_style(label: &str) -> (yaor_ui::icons::AppStyle, bool) {
     use yaor_ui::icons::{app_style, AppStyle};
     use yaor_ui::Icon;
     match label {
-        "Fichiers" => (app_style("yazi"), true),
-        "Terminal" => (app_style("foot"), true),
+        "Fichiers" => (app_style("luciole"), true),
+        "Terminal" => (app_style("rio"), true),
         "Réglages" => (app_style("yaor-settings"), true),
         "Profils" => (AppStyle { icon: Icon::Layers, top: 0xFF2DD4BF, bottom: 0xFF0D9488 }, true),
         "Web" => (AppStyle { icon: Icon::Globe, top: 0xFF4FA3FF, bottom: 0xFF2563EB }, false),
@@ -1584,22 +1584,6 @@ impl Panel {
             ),
         }
     }
-
-    /// Lance un client terminal (gestionnaire de fichiers TUI : yazi) dans
-    /// le terminal du rôle `terminal`. Si le terminal est désactivé, on ne
-    /// lance rien : un TUI sans terminal n'aurait pas de surface.
-    fn launch_in_terminal(&self, bin: &str) {
-        let (cfg, _) = yaor_config::DesktopConfig::load();
-        let term = cfg.clients.for_profile(cfg.profile.name).terminal;
-        if term.is_empty() {
-            eprintln!(
-                "{PROG}: [{:.3}] terminal désactivé : {bin} non lancé",
-                uptime()
-            );
-            return;
-        }
-        self.launch_args(&term, &["-e", bin]);
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2021,9 +2005,9 @@ impl PointerHandler for Panel {
                                         match *label {
                                             "Fichiers" => {
                                                 // Gestionnaire de fichiers : rôle `files`
-                                                // de [clients] (yazi par défaut). C'est un
-                                                // client terminal, exécuté dans le client
-                                                // `terminal` (foot -e yazi).
+                                                // de [clients] (luciole par défaut). C'est un
+                                                // client graphique Wayland : on le lance
+                                                // directement, sans terminal intermédiaire.
                                                 let (cfg, _) = yaor_config::DesktopConfig::load();
                                                 let files = cfg
                                                     .clients
@@ -2035,12 +2019,12 @@ impl PointerHandler for Panel {
                                                         uptime()
                                                     );
                                                 } else {
-                                                    self.launch_in_terminal(&files);
+                                                    self.launch(&files);
                                                 }
                                             }
                                             "Terminal" => {
                                                 // Le terminal est un rôle de [clients] :
-                                                // un client open source (foot) le tient sans
+                                                // un client open source (rio) le tient sans
                                                 // recompiler le panel.
                                                 let (cfg, _) = yaor_config::DesktopConfig::load();
                                                 let term =

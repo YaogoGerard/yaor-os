@@ -44,8 +44,8 @@ que s'il apporte une fonction qui manque.** La règle appliquée ici est donc :
 | Notifications | swaync | Vala/GTK4 | MIT | 1 334 (SwayOSD) | 0.12.7 | **Écarté** : json-glib + libadwaita + vala + blueprint-compiler |
 | Fichiers | strata | Rust/GTK4 | MIT | 1 740 | v1.2.2 (2026-11-24) | **Écarté** : tire gstreamer, poppler-rs, sourceview5, ashpd, resvg, ureq — des dizaines de Mio de dépendances pour un explorateur |
 | Fichiers | flux | Rust/GTK4 | — | 57 | v0.8.0 | **Écarté** : trop jeune, licence à clarifier |
-| Fichiers | yazi | Rust/TUI | MIT | 43 932 | v26.9.1 (2026-09-01) | **Retenu** : gestionnaire complet (aperçu, renommage en masse, archives, recherche), aucune bibliothèque système nouvelle (Lua vendu), s'exécute dans `foot` ; remplace `yaor-files` |
-| Terminal | foot | C | MIT | — | 1.21.0 | **Retenu** (fait) : le plus léger des émulateurs complets |
+| Fichiers | yazi | Rust/TUI | MIT | 43 932 | v26.9.1 (2026-09-01) | **Retenu le 06/12/2026**, puis **remplacé par Luciole le 08/12/2026** : gestionnaire complet, mais TUI lancé dans un terminal ; Luciole offre la même fonction en client graphique natif |
+| Terminal | foot | C | MIT | — | 1.21.0 | **Retenu le 06/12/2026**, puis **remplacé par Rio le 08/12/2026** : émulateur VT complet, mais sans rendu GPU ni split ; Rio est retenu sous la même contrainte de toolchain |
 | Verrouillage | — | Rust | — | — | — | **Aucun candidat mature** → implémenter `ext-session-lock-v1` dans le compositor, ou adopter gtklock (C, GTK4) |
 | Portails | xdg-desktop-portal + `-wlr` | C | LGPL | — | — | **Manquant dans l'image** — bloquant pour les applications Flatpak, la capture d'écran et les sélecteurs de fichiers |
 | Visionneuse | loupe | Rust/GTK4 | GPL-3.0 | — | — | **Candidat** (Rust, GNOME) ; exige libadwaita |
@@ -95,6 +95,25 @@ que s'il apporte une fonction qui manque.** La règle appliquée ici est donc :
    `ninja install` ; l'entrée `foot`/`foot-direct` est donc compilée juste après
    l'installation par le même `tic`, sans `-e`.
 
+10. **Terminal → Rio, gestionnaire de fichiers → Luciole** (amendement du 08/12/2026) :
+    `foot` et `yazi` cèdent leurs rôles par défaut. **Rio 0.5.20** (MIT, Rust, rôle
+    `terminal`) est retenu pour son émulateur GPU complet (scrollback, split, sixel,
+    truecolor) et son option `-e` compatible avec le lanceur ; il exige Rust ≥ 1.96.1,
+    couvert par la toolchain de l'hôte (1.99). Réserves mesurées le 08/12/2026 : le
+    cœur `wgpu` reste lié (dépendance non optionnelle de rioterm 0.5.20 — la fonction
+    `wgpu` n'ajoute que les filtres librashader, non activés) et quelques crates X11
+    (x11rb, x11-dl) demeurent compilées via les défauts de `rio-backend`, sans backend
+    X11 actif. **Luciole 1.0.0** (MIT, C++23/Wayland,
+    rôle `files`) remplace `yazi` : client graphique natif (aperçu, archives, recherche,
+    ACL), lancé **directement** par le panel sans terminal intermédiaire. Build :
+    `phase_rio` (cargo vendorisé, Wayland seul) et `phase_luciole` (Meson, GCC 16.2 du
+    chroot) ; sources nouvellement épinglées `libattr`, `libacl`, `libarchive`,
+    `tomlplusplus`, `nlohmann_json`, `stb` et `librsvg2` 2.56.4 (la 2.40.23 de GTK
+    n'est qu'un sous-projet, sans `.pc` ni API moderne). La compilation hors-ligne
+    depuis les arbres vendus a été vérifiée sur l'hôte le 08/12/2026 (binaires
+    produits, `--version` OK) ; la mesure PSS de Luciole et de Rio en QEMU reste à
+    rejouer avant de les déclarer « adoptés » au sens de la règle des +5 %.
+
 ## Budget et mesure
 
 - Mesure : PSS (`smem -P`), RSS, et nombre de processus, après 60 s d'inactivité, dans
@@ -113,10 +132,11 @@ que s'il apporte une fonction qui manque.** La règle appliquée ici est donc :
 | `ext-session-lock-v1` | **Fait côté compositor** | `SessionLockManagerState` + rendu plein écran des surfaces de verrou sur fond noir, entrées routées vers le verrou ; aucun client de verrou n'est encore livré (swaylock/gtklock à évaluer) |
 | `ext-data-control-v1` | **Fait** | `DataControlState` + `delegate_ext_data_control!` : gestionnaires de presse-papiers (ADR-032) |
 | `ext-image-copy-capture-v1` / screencopy | **À faire** | Aucun module Smithay ; requis par les portails (capture, partage d'écran) |
-| `text-input-v3` / `input-method-v2` | **À faire** | Smithay fournit `text_input` et `input_method` ; conditionne l'IME de foot |
+| `text-input-v3` / `input-method-v2` | **À faire** | Smithay fournit `text_input` et `input_method` ; conditionne l'IME de Rio |
 | `xdg-desktop-portal` + backend | **À faire** | Absent de l'image ; bloque Flatpak et sélecteurs de fichiers |
 | Barre alternative (ashell/wayle) | **ashell mesurée : non adoptée par défaut** | ashell 0.12.1 compilée hors-ligne (vendoring 937 Mio incluant iced_layershell/softbuffer/hyprland git) et exécutée en QEMU derrière `[clients.macos] bar = "ashell"` : surfaces layer-shell mappées, `ext-workspace-v1` lié (client générique confirmé), rendu tiny-skia (wgpu sans Vulkan sur virtio, repli logiciel assumé). **PSS 28,3 Mio vs `yaor-panel` 3,7–3,9 Mio (×7)** → dépasse la règle des +5 %, `yaor-panel` reste le défaut ; ashell reste sélectionnable par `[clients]`. Coûts enregistrés : bibliothèque cliente `libpulse` ajoutée à l'image (phase `pulseaudio`, daemon désactivé, ≈ 1 Mio) et `libclang` hôte monté en lecture seule pour bindgen (outil de build, jamais livré — patron ADR-019). Anomalie : une instance du premier boot est sortie silencieusement (~15 s, non reproduite au boot suivant) ; le launcher ne récoltait pas les enfants morts (corrigé : `Launcher::reap` périodique). wayle (GTK4, couramment 60–120 Mio) n'est plus candidat crédible au défaut : écart mémoire supérieur au candidat déjà mesuré |
-| Gestionnaire de fichiers (yazi) | **Fait, mesuré** | `phase_yazi` + entrée `sources/manifest.tsv` + rôle `files` de `[clients]` ; `yaor-files` retiré. Preuves 07/12/2026 : `yazi --version` → 26.9.1 dans le rootfs ; lancement `foot -e yazi` rendu en QEMU (bouton taskbar « yazi: root ») ; PSS foot 6,2 Mo, yazi 22,9 Mo (application lancée à la demande, non résidente) |
+| Gestionnaire de fichiers (Luciole) | **Validé en QEMU (rendu), PSS à mesurer** | `phase_luciole` + `phase_libattr`/`phase_libacl`/`phase_libarchive` + `phase_tomlplusplus`/`phase_nlohmann_json`/`phase_stb` + `phase_librsvg2` + entrées `sources/manifest.tsv` + rôle `files` de `[clients]` ; le panel lance Luciole directement. Preuves 08/12/2026 : `luciole --version` → « 1.0.0 (yaor) » (hôte + rootfs) ; rendu QEMU complet sur le compositor remanié — Wayland/xdg-shell, GLES 3.1 softpipe (repli logiciel sans pilote DRM QEMU), taskbar « root - Luciole » (capture `yaor-luciole-qemu`). Reste : PSS propre (l'échantillon série était brouillé) et lancement par la tuile du panel |
+| Terminal (Rio) | **Compilé (hôte + chroot) ; correctif rendu CPU à livrer en ISO** | `phase_rio` (cargo `--locked`, backend X11 coupé) + terminfo `xterm-rio` + entrée `sources/manifest.tsv` + rôle `terminal` de `[clients]`. Outil de build `glslang` 16.1.0 (`phase_glslang`, requis par le build.rs de sugarloaf) installé puis **retiré de l'image** (`remove_glslang_tool`, ADR-019) ; foot/yazi purgés (`remove_replaced_clients`). **Constat QEMU 08/12** : sugarloaf panique sans `libvulkan.so.1` (image sans Vulkan — mesa softpipe sans LLVM) → correctif câblé : config `renderer.use-cpu = true` livrée dans `/usr/share/rio/config.toml` (backend CPU de sugarloaf) + `RIO_CONFIG_HOME` dans `yaor-session.service` + copie `/root/.config/rio`. Reste : ISO corrigée, lancement et mesure PSS en QEMU |
 
 Aucun composant n'est annoncé comme remplacé avant d'être compilé, mesuré et validé en
 QEMU. La présente ADR autorise l'évaluation ; elle ne proclame pas les candidats adoptés.

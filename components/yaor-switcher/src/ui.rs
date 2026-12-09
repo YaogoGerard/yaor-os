@@ -252,6 +252,10 @@ impl Switcher {
 pub fn friendly(app_id: &str) -> String {
     match app_id {
         "yaor-files" => "Fichiers".into(),
+        "luciole" | "dev.noctalia.luciole" | "dev.noctalia.luciole-chooser" => {
+            "Fichiers".into()
+        }
+        "rio" | "rioterm" => "Terminal".into(),
         "foot" => "Terminal".into(),
         "yaor-settings" => "Réglages".into(),
         "yaor-center" => "Centre de contrôle".into(),

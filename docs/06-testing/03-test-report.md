@@ -17,6 +17,42 @@ D-Bus et YN1 rendues, `foot -e yazi` fonctionnel. La cible mémoire REQ-NF-002 a
 le 07/12/2026 en une cible par composant résident (E-10 clos) : chaque composant tient sous
 6 Mo PSS.
 
+> **Note du 08/12/2026 —** les rôles `terminal` et `files` ont changé de fournisseur après
+> cette session : **Rio 0.5.20** remplace `foot` et **Luciole 1.0.0** remplace `yazi`
+> (client graphique lancé directement, sans terminal intermédiaire). Compilation
+> hors-ligne vérifiée deux fois le 08/12/2026 : sur l'hôte depuis les arbres vendus
+> (`rio --version` → « rioterm 0.5.20 », `luciole --version` → « 1.0.0 (yaor) »), puis
+> **dans le chroot** — phases `libattr`/`libacl`/`libarchive`/`tomlplusplus`/
+> `nlohmann_json`/`stb`/`librsvg2`/`luciole`/`glslang`/`rio` toutes PASS (outils de
+> build `glslang` installés puis retirés de l'image ; foot/yazi purgés du rootfs), et
+> **ISO desktop reconstruite** : `out/yaor-desktop-x86_64-0.2.0.iso` (216 Mio,
+> 14:46). Les résultats `foot -e yazi` ci-dessous restent les preuves de la session
+> du 07/12/2026 ; la validation QEMU de Rio/Luciole est consignée ci-dessous.
+>
+> **Première validation QEMU (08/12/2026, ISO 14:46) —** session `yaor-session` active
+> avec le **compositor remanié** (superviseur/re-tile événementiel, 36 tests unitaires
+> verts). **Luciole : PASS fonctionnel** — connexion Wayland complète
+> (`compositor=yes shm=yes xdg-shell=yes xdg-output=yes`), EGL en repli logiciel
+> (**GLES 3.1, softpipe, Mesa 26.2.5**) malgré l'absence de pilote DRM QEMU,
+> interface entièrement rendue (onglets, panneau d'aperçu, décorations serveur) et
+> bouton taskbar « root - Luciole » (capture `yaor-luciole-qemu`) ; ~2,5 s/frame en
+> softpipe sous QEMU. **Rio : échec attendu puis corrigé** — sugarloaf panique sans
+> `libvulkan.so.1` (absent de l'image) ; le correctif (`renderer.use-cpu = true`,
+> config `/usr/share/rio/config.toml` via `RIO_CONFIG_HOME` dans `yaor-session.service`)
+> est câblé dans `phase_rio` et sera validé à la prochaine ISO. Mesures PSS à reprendre
+> proprement sur l'ISO corrigée (lecture série brouillée par les échappements console).
+>
+> **Validation QEMU finale (09/12/2026) —** ISO desktop repackée à l'identique depuis
+> l'EROFS livré (kernel et initrd inchangés, empreintes comparées) avec deux correctifs :
+> `RIO_CONFIG_HOME` (rendu CPU) et variables `HOME`/`XDG_*` du service de session.
+> **Rio : PASS** — panneau bash rendu par Mesa softpipe, processus vivant (PSS ≈ 17 Mo).
+> **Luciole : PASS** — la tuile « Fichiers » lance `luciole` **directement** (journal
+> panneau : « lancement luciole (pid 471) », aucun `rio -e`), la fenêtre s'affiche
+> (`root - Luciole` dans la barre des tâches) et reste vivante après 30 s ; le défaut
+> `HOME must be an absolute path` a disparu. **fuzzel** : `terminal=rio {cmd}`.
+> foot/footclient/yazi absents de l'image. Captures : `menu-6`, `after-files-6`,
+> `after-files-6b` (session QA du 09/12/2026).
+
 ## 1. Objet et périmètre
 
 | Élément | Valeur |
@@ -107,7 +143,7 @@ les contrôles bloquants de clôture.
 | Profils à chaud | **PASS** — 5 cycles classic→macos→tiling + cycle de contrôle ; dock présent seulement en macos, taskbar visible en classic/tiling ; retour à classic sans perte de session |
 | Notifications D-Bus | **PASS** — `GetServerInformation` (« YAOR Notifications », « YAOR », « 0.2.0 »), `GetCapabilities` (`body`, `actions`), `Notify` → identifiant rendu, jeton dans `/run/user/0/yaor/history.log` |
 | Notifications YN1 | **PASS** — `yaor-notify -a yazi -t 1200 YN1QA7734 …` ; jeton présent dans l'historique |
-| Locale / `foot -e yazi` | **PASS** — `LANG=C.UTF-8 locale charmap` → UTF-8 ; foot 1.21.0 démarre (fini l'échec `setlocale`), yazi rendu dans foot avec bouton « yazi: root » en taskbar (capture `yaor-foot-yazi`) ; PSS foot 6,2 Mo, yazi 22,9 Mo (application lancée à la demande, non résidente) |
+| Locale / `foot -e yazi` (avant remplacement) | **PASS** — `LANG=C.UTF-8 locale charmap` → UTF-8 ; foot 1.21.0 démarre (fini l'échec `setlocale`), yazi rendu dans foot avec bouton « yazi: root » en taskbar (capture `yaor-foot-yazi`) ; PSS foot 6,2 Mo, yazi 22,9 Mo (application lancée à la demande, non résidente) |
 | PSS au repos (profil classic) | panel 3,70–3,95 Mo ; notifyd 2,45–3,16 Mo ; dock (macos) 1,82 Mo |
 
 ## 4c. Évaluation ashell derrière `[clients]` (07/12/2026)

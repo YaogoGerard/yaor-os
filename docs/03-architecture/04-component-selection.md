@@ -76,21 +76,22 @@ capacités/visibilités de workspace suivent le profil effectif.
 | Lanceur riche | [Vicinae](https://github.com/vicinaehq/vicinae) | Command palette, extensions, calcul, fichiers, presse-papiers ; release 0.31 du 30/11/2026 ; option layer-shell Qt activée par défaut | C++/Qt6 + Node/TypeScript ; fonctionnalités fenêtres/espaces et empreinte à valider ; risque de coût supérieur au lanceur minimal | Option riche si Fuzzel ne suffit pas ; non sélectionnée |
 | Lanceur en grille | [nwg-drawer](https://github.com/nwg-piotr/nwg-drawer) | Grille, catégories, épinglage et barre d'alimentation ; MIT | GTK3 + Go ; intégration surtout Sway/Hyprland, adaptation YAOR non démontrée | À évaluer seulement si besoin de grille |
 | Lanceur unifié | [Walker](https://github.com/abenz1267/walker) + [Elephant](https://github.com/abenz1267/elephant) | Rust côté Walker ; apps, calcul, commandes, fichiers, fenêtres et WirePlumber | GTK4/gtk4-layer-shell, daemon Elephant et Protobuf ; README Elephant dit explicitement « development is on hold » | **Ne pas retenir actuellement** tant que le backend reste en pause |
-| Terminal | [foot](https://codeberg.org/dnkl/foot) | Wayland natif, MIT, release 1.21.0 ; émulateur VT complet (scrollback, sélection, OSC 52, sixel) ; rendu fcft + pixman, aucune boîte à outils graphique | Interface volontairement minimale ; IME coupé (`xx-text-input` non exposé par YAOR) ; dépendances C à épingler hors ligne (fcft, tllist) | **Sélectionné** (rôle `terminal`, défaut) ; `yaor-term` retiré, écart E-07 clos |
-| Gestionnaire de fichiers | [yazi](https://github.com/sxyazi/yazi) | Rust, MIT, release 26.9.1 du 01/09/2026 ; client terminal complet (aperçu, renommage en masse, archives, recherche, onglets) ; aucune bibliothèque système nouvelle, Lua vendu | TUI et non fenêtre GTK ; lancé par le panel dans `foot -e yazi` ; dépendance git `ratatui` à vendre hors-ligne | **Sélectionné** (rôle `files`, défaut) ; `yaor-files` retiré du workspace et de l'image |
+| Terminal | [Rio](https://github.com/raphamorim/rio) | Rust, MIT, release 0.5.20 ; émulateur complet (scrollback, sélection, OSC 52, sixel, split, truecolor), Wayland natif ; option `-e` compatible avec le lanceur YAOR | Rendu **CPU** (`renderer.use-cpu = true`, config livrée dans `/usr/share/rio/config.toml` via `RIO_CONFIG_HOME`) : sugarloaf panique sans `libvulkan.so.1`, absent de l'image (mesa softpipe sans LLVM) ; cœur `wgpu` quand même lié (dépendance non optionnelle), filtres librashader non activés ; backend X11 coupé ; dépendances cargo vendues hors-ligne ; Rust ≥ 1.96.1 | **Sélectionné** (rôle `terminal`, défaut) ; `foot` et `yaor-term` retirés, écart E-07 clos |
+| Gestionnaire de fichiers | [Luciole](https://github.com/noctalia-dev/luciole) | C++23, Wayland natif (sans GTK), MIT, release 1.0.0 ; navigateur graphique complet (aperçu, archives, recherche, ACL, partages réseau, onglets) ; lancé directement comme application | C++23/GCC 16.2 (toolchain du chroot) ; nouvelles dépendances C à épingler hors-ligne (libarchive, libacl, libattr, TOML++, nlohmann_json, en-tête stb, librsvg 2.56.4 système — la 2.40.23 de GTK n'a ni `.pc` ni l'API moderne) ; GVfs et codecs restent des intégrations optionnelles | **Sélectionné** (rôle `files`, défaut) ; `yaor-files` et `yazi` retirés du workspace et de l'image |
 | Sélecteur / Alt+Tab | Aucun remplaçant retenu | Waybar taskbar peut activer des fenêtres via foreign-toplevel | Aucun client testé ne remplace la politique YAOR (Alt+Tab au relâchement, overview, espaces) | Garder le client actuel jusqu'à preuve d'équivalence |
 | Réglages YAOR | Aucun remplaçant direct établi | `yaor-ctl` donne déjà une voie CLI à la configuration YAOR | Réglages profile/theme et validation TOML sont spécifiques ; ne pas choisir un panneau générique qui écrit un second format | Garder le chemin de configuration unique ; réévaluer après PoC |
 
 ## Shortlist et premier pilote (à valider)
 
 La recherche du 01/12/2026 a conduit à deux remplacements effectifs : le **lanceur**
-passe à Fuzzel (rôle `launcher` de `[clients]`), et le **terminal** passe à foot (rôle
+passe à Fuzzel (rôle `launcher` de `[clients]`), et le **terminal** passe à Rio (rôle
 `terminal`) — `yaor-launcher` et `yaor-term` sont retirés du dépôt. Le second solde
 l'écart E-07 du rapport de test (« `yaor-term` = tampon de lignes, `vim`/`htop`
-inutilisables ») : foot est un émulateur VT complet. L'amendement du 06/12/2026 ajoute un
-troisième remplacement : le **gestionnaire de fichiers** passe à **yazi** (rôle `files`) et
-`yaor-files` est retiré. yazi est un client terminal, donc il ne tire aucune nouvelle
-bibliothèque graphique : il est lancé dans `foot`.
+inutilisables ») : Rio est un émulateur GPU complet. L'amendement du 08/12/2026 ajoute un
+troisième remplacement : le **gestionnaire de fichiers** passe à **Luciole** (rôle `files`)
+et `yaor-files` est retiré. Luciole est un client graphique Wayland natif : le panel le
+lance directement, sans terminal intermédiaire, et il remplace aussi `yazi` et `foot`
+comme implémentations par défaut des rôles `files` et `terminal`.
 Les autres fonctions YAOR (barre, dock, notifications, sélecteur, réglages) restent en place :
 la cohérence avec les maquettes et la signature de profil demeure un critère fort, et les
 candidats restants n'ont pas encore démontré leur équivalence. La shortlist ci-dessous classe
@@ -101,7 +102,8 @@ les candidats par risque d'intégration, pas par popularité.
 | 1 | **Ashell** (barre) | Rust, backend Wayland générique documenté sur `ext-workspace-v1` + foreign-toplevel, donc directement testable depuis le pilote v0.8 ; client isolé, retrait trivial | GPL-3.0 ; ne couvre que la barre ; pile GTK4/WGPU à chiffrer ; thème Braise à réécrire |
 | 2 | **Wayle** (shell) | MIT, Rust, barre + notifications + OSD + contrôles dans un seul processus | Duplique des fonctions YAOR déjà livrées ; modules orientés Hyprland/Niri/Mango ; dépendances NM/UPower/BlueZ hors choix YAOR |
 | 3 | **Fuzzel** (lanceur) | Wayland natif, MIT, très léger, remplacement direct du lanceur — **retenu**, `yaor-launcher` supprimé | Perd calculatrice, recherche d'apps YAOR et intégration au profil ; dépendances C (fcft, tllist, utf8proc) |
-| — | **foot** (terminal) | Émulateur VT complet, Wayland natif, MIT — **retenu**, `yaor-term` supprimé | Dépendances C (fcft, tllist) ; IME à couvrir quand la couche texte sera exposée |
+| — | **Rio** (terminal) | Émulateur GPU complet, Wayland natif, MIT — **retenu**, `yaor-term` supprimé | Dépendances cargo à vendre ; rendu GPU à mesurer sur llvmpipe/QEMU |
+| — | **Luciole** (fichiers) | Navigateur graphique Wayland natif, MIT — **retenu**, `yaor-files` supprimé | C++23/GCC 16.2 ; nouvelles dépendances C (libarchive, ACL, TOML++, JSON, stb) et librsvg 2.56.4 système à maintenir |
 | — | SwayNotificationCenter / mako | Solutions matures de notifications | Doublon avec `yaor-notifyd` : la règle « un besoin, un fournisseur » impose de retirer l'un des deux. Depuis le 07/12/2026, `yaor-notifyd` et `mako` implémentent le même contrat `org.freedesktop.Notifications`, donc le choix ne change plus le client : mako reste l'alternative standards-only, `yaor-notifyd` le défaut car il alimente l'historique `yaor_notify` |
 | — | Vicinae | Palette riche | Qt6 + Node/TypeScript : coût de build hors-ligne et empreinte élevés pour un besoin déjà couvert |
 | — | Walker + Elephant | Fonctions proches | Elephant est explicitement en pause amont |
@@ -128,7 +130,8 @@ porteur du projet. Aucun composant YAOR n'est retiré avant cette validation.
 Sources amont consultées les 01–02/12/2026 : Waybar README + `waybar-wlr-taskbar(5)` ;
 Ashell README, protocole générique et release 0.12.1 ; Wayle guide/README et release 0.7.1 ;
 SwayNotificationCenter README/release ; mako README/release ; Fuzzel README/release ;
-foot README + `foot.ini(5)` + `meson_options.txt` (release 1.21.0) ;
+Rio README + `misc/rio.terminfo` + `frontends/rioterm/Cargo.toml` (release 0.5.20) ;
+Luciole `meson.build` + `meson_options.txt` + packaging `v1.0.0` ;
 Vicinae README/CMake/release ; nwg-drawer README ; Walker/Elephant README. Les versions
 et capacités doivent être revalidées au moment d'épingler les sources. Ce relevé est un
 pré-tri, pas une décision d'adoption.

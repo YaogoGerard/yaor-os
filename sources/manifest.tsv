@@ -133,7 +133,6 @@ base	libxshmfence	1.3.3	https://xorg.freedesktop.org/archive/individual/lib/libx
 base	xkbcomp	1.5.0	https://xorg.freedesktop.org/archive/individual/app/xkbcomp-1.5.0.tar.xz	2ac31f26600776db6d9cd79b3fcd272263faebac7eb85fb2f33c7141b8486060	xkbcomp-1.5.0.tar.xz
 base	xwayland	24.1.14	https://xorg.freedesktop.org/archive/individual/xserver/xwayland-24.1.14.tar.xz	4eb6b98d678299a4b96138d886345b294130695760345ef84596225a8224078a	xwayland-24.1.14.tar.xz
 rust	smithay	0.7.0	https://github.com/Smithay/smithay/archive/refs/tags/v0.7.0.tar.gz	938fe52d5df1deada45525d3b908d3e71fa8d87cfd88bbe7b1f820e9805f31d9	smithay-0.7.0.tar.gz
-rust	yazi	26.9.1	https://github.com/sxyazi/yazi/archive/refs/tags/v26.9.1.tar.gz	66857f1b670469daf258edd0bb2ea51d9ad3e2cab4eea9684028c80059fd6862	yazi-26.9.1.tar.gz
 rust	ashell	0.12.1	https://github.com/MalpenZibo/ashell/archive/refs/tags/0.12.1.tar.gz	092c09555c06711a03d9cc9324eacce08257e14862d8f2dc3a528041bec08b41	ashell-0.12.1.tar.gz
 base	freetype	2.15.0	https://gitlab.freedesktop.org/freetype/freetype/-/archive/VER-2-15-0/freetype-VER-2-15-0.tar.gz	87c7f1f8699b91e89f773f7dcfa505b044e1dae67f62a55d4e29c3afdcac4fb8	freetype-2.15.0.tar.gz
 base	libpng	1.6.47	https://downloads.sourceforge.net/libpng/libpng-1.6.47.tar.xz	b213cb381fbb1175327bd708a77aab708a05adde7b471bc267bd15ac99893631	libpng-1.6.47.tar.xz
@@ -155,7 +154,6 @@ base	fcft	3.3.1	https://deb.debian.org/debian/pool/main/f/fcft/fcft_3.3.1.orig.t
 base	tllist	1.1.0	https://deb.debian.org/debian/pool/main/t/tllist/tllist_1.1.0.orig.tar.gz	85d33ecfa67b47ddf9586fda37b74d6f09c5b630275efdda6ab9d044e5da0ac2	tllist-1.1.0.tar.gz
 base	jetbrains-mono	2.304	https://github.com/google/fonts/raw/main/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf	48715a42ec242c21e9f02692891e147d022299a52e48d5e413e1a942193ffeda	jetbrains-mono-variable.ttf
 base	jetbrains-mono-italic	2.304	https://github.com/google/fonts/raw/main/ofl/jetbrainsmono/JetBrainsMono-Italic%5Bwght%5D.ttf	85ae2a5cd3f56baf1ce1c21a851322c58e3d8fbe8e8ad4a4d090a820dd7fe558	jetbrains-mono-variable-italic.ttf
-base	foot	1.21.0	https://deb.debian.org/debian/pool/main/f/foot/foot_1.21.0.orig.tar.gz	5af8d028ddcf33129fa0c38e0d4eaf4d24b695650522cac49d88a8d41366588f	foot-1.21.0.tar.gz
 base	libjpeg-turbo	3.1.0	https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.0/libjpeg-turbo-3.1.0.tar.gz	9564c72b1dfd1d6fe6274c5f95a8d989b59854575d4bbee44ade7bc17aa9bc93	libjpeg-turbo-3.1.0.tar.gz
 base	libtiff	4.7.0	https://download.osgeo.org/libtiff/tiff-4.7.0.tar.gz	67160e3457365ab96c5b3286a0903aa6e78bdc44c4bc737d2e486bcecb6ba976	tiff-4.7.0.tar.gz
 base	cmake	3.31.6	https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6.tar.gz	653427f0f5014750aafff22727fb2aa60c6c732ca91808cfb78ce22ddd9e55f0	cmake-3.31.6.tar.gz
@@ -164,3 +162,13 @@ base	libcroco	0.6.13	https://download.gnome.org/sources/libcroco/0.6/libcroco-0.
 base	librsvg	2.40.23	https://gitlab.gnome.org/GNOME/librsvg/-/archive/librsvg-gtk-2.40.23/librsvg-librsvg-gtk-2.40.23.tar.gz	103e407bf99bceac90f39a04aa7b1599bdb98d220cc2aff75454d74230fe2905	librsvg-gtk-2.40.23.tar.gz
 base	scdoc	1.11.2	https://git.sr.ht/~sircmpwn/scdoc/archive/1.11.2.tar.gz	e9ff9981b5854301789a6778ee64ef1f6d1e5f4829a9dd3e58a9a63eacc2e6f0	scdoc-1.11.2.tar.gz
 base	pulseaudio	17.0	https://freedesktop.org/software/pulseaudio/releases/pulseaudio-17.0.tar.xz	053794d6671a3e397d849e478a80b82a63cb9d8ca296bd35b73317bb5ceb87b5	pulseaudio-17.0.tar.xz
+rust	rio	0.5.20	https://github.com/raphamorim/rio/archive/refs/tags/v0.5.20.tar.gz	f2823b69b2ba4b4107382835a7196192c7ad193e5a4acd1da6b140da9820a8b0	rio-0.5.20.tar.gz
+rust	librsvg2	2.56.4	https://download.gnome.org/sources/librsvg/2.56/librsvg-2.56.4.tar.xz	ea87fdcf5159348fcb08b14c43e91a9d3d9e45dc2006a875d1711bb65b6740f5	librsvg-2.56.4.tar.xz
+base	glslang	16.1.0	https://github.com/KhronosGroup/glslang/archive/refs/tags/16.1.0.tar.gz	32c605822ed63a0cdc2d24f318c3d912fa14e58573aff1d8eac0cf69f1a6b6d2	glslang-16.1.0.tar.gz
+base	luciole	1.0.0	https://github.com/noctalia-dev/luciole/archive/refs/tags/v1.0.0.tar.gz	024324a26a445ee009e6363c702c669dc2ea383b2148cf37000b3277ebf8a61f	luciole-1.0.0.tar.gz
+base	libattr	2.5.2	https://download.savannah.gnu.org/releases/attr/attr-2.5.2.tar.gz	39bf67452fa41d0948c2197601053f48b3d78a029389734332a6309a680c6c87	attr-2.5.2.tar.gz
+base	libacl	2.3.2	https://download.savannah.nongnu.org/releases/acl/acl-2.3.2.tar.xz	97203a72cae99ab89a067fe2210c1cbf052bc492b479eca7d226d9830883b0bd	acl-2.3.2.tar.xz
+base	libarchive	3.8.3	https://github.com/libarchive/libarchive/releases/download/v3.8.3/libarchive-3.8.3.tar.xz	90e21f2b89f19391ce7b90f6e48ed9fde5394d23ad30ae256fb8236b38b99788	libarchive-3.8.3.tar.xz
+base	tomlplusplus	3.4.0	https://github.com/marzer/tomlplusplus/archive/refs/tags/v3.4.0.tar.gz	8517f65938a4faae9ccf8ebb36631a38c1cadfb5efa85d9a72e15b9e97d25155	tomlplusplus-3.4.0.tar.gz
+base	nlohmann_json	3.12.0	https://github.com/nlohmann/json/archive/refs/tags/v3.12.0.tar.gz	4b92eb0c06d10683f7447ce9406cb97cd4b453be18d7279320f7b2f025c10187	json-3.12.0.tar.gz
+base	stb	f1c79c02	https://github.com/nothings/stb/archive/f1c79c02822848a9bed4315b12c8c8f3761e1296.tar.gz	a39b0f2d96d9b64171ac1fd73295b7c5866f904e653b379da886d050a6900db9	stb-f1c79c02.tar.gz

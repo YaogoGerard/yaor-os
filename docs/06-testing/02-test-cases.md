@@ -423,12 +423,14 @@ protocole standard `wlr-foreign-toplevel-management` v1
 panel : requêtes `activate`/`unset_minimized`). Rendus
 `taskbar-{barre,focus-w1,w2-minimisee,w2-restauree}.png`.
 
-**Remplacements de clients (06/12/2026) —** les tuiles « Terminal » et « Fichiers » du
-menu ne nomment plus de binaire en dur : elles résolvent les rôles `terminal` et `files`
-de `[clients]`. Le défaut est `foot` pour le terminal et `yazi` pour les fichiers, lancé
-dans le terminal du rôle (`foot -e yazi`) ; une chaîne vide laisse la tuile inerte.
-Vérification : ouvrir le menu, cliquer « Fichiers » → yazi s'affiche dans foot ; idem
-« Terminal » → foot seul.
+**Remplacements de clients (06/12/2026, révisé le 08/12/2026) —** les tuiles « Terminal »
+et « Fichiers » du menu ne nomment plus de binaire en dur : elles résolvent les rôles
+`terminal` et `files` de `[clients]`. Le défaut est `rio` pour le terminal et `luciole`
+pour les fichiers ; ce dernier est un client graphique Wayland lancé **directement**,
+sans terminal intermédiaire. Une chaîne vide laisse la tuile inerte.
+Vérification : ouvrir le menu, cliquer « Fichiers » → Luciole s'ouvre dans sa propre
+fenêtre ; « Terminal » → Rio seul. Surcharger `[clients]` avec un autre binaire dans
+`~/.config/yaor/desktop.toml` doit changer le lancement sans recompiler le panel.
 
 TEST-UI-001 est **refermé** (REQ-SW-008 « de type Windows-like » :
 barre + menu + fenêtres flottantes + décorations serveur + taskbar
@@ -552,7 +554,7 @@ une valeur hors bornes est refusée (code 2), sans repli silencieux.
 **Vérifie :** REQ-SW-029
 
 1. Vérifier que `yaor-notifyd` tourne et que `notify.sock` existe.
-2. `yaor-notify -a yazi "Titre" "Corps"` : la carte s'affiche.
+2. `yaor-notify -a luciole "Titre" "Corps"` : la carte s'affiche.
 3. Vérifier la présence de la ligne dans `history.log`.
 4. Activer `dnd`, envoyer une notification normale : carte absente, historique présent.
 5. Envoyer une notification critique : carte affichée malgré `dnd`.

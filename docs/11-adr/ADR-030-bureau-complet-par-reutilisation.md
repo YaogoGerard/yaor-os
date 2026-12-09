@@ -10,6 +10,12 @@
 > profit de `fuzzel` et `yaor-term` au profit de `foot`. La parité n'est pas complète
 > pour le lanceur (ni calcul ni `> commande`, écart n° 9 de `99-review.md`) ; ce
 > point reste un écart assumé, pas une parité démontrée.
+>
+> **Mise à jour (08/12/2026).** Les rôles `terminal` et `files` changent encore de
+> fournisseur : `foot` cède la place à **Rio 0.5.20** et `yazi` à **Luciole 1.0.0**,
+> client graphique Wayland lancé directement (ADR-031, amendement du 08/12/2026). La
+> clause de parité reste le critère : les deux composants doivent être mesurés en QEMU
+> avant d'être déclarés adoptés au sens de la règle des +5 %.
 
 ## Contexte
 

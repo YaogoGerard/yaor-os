@@ -229,7 +229,7 @@ pub struct ClientOverride {
 /// Le choix du client devient une donnée de configuration, pas du code :
 /// un profil peut remplacer la barre, les notifications, le dock, le
 /// lanceur, le terminal ou le gestionnaire de fichiers par un client open
-/// source (Ashell, SwayNC, mako, fuzzel, foot, yazi…) sans recompiler le
+/// source (Ashell, SwayNC, mako, fuzzel, Rio, Luciole…) sans recompiler le
 /// compositor. Un nom nu est cherché dans `/usr/bin`, un chemin absolu est
 /// pris tel quel, une chaîne vide désactive le client. Le profil reste
 /// l'autorité sur *quels rôles existent* (la barre est voulue des trois
@@ -248,9 +248,9 @@ pub struct ClientsConfig {
     pub launcher: String,
     /// Émulateur de terminal (tuile « Terminal » du menu).
     pub terminal: String,
-    /// Gestionnaire de fichiers (tuile « Fichiers » du menu). Le programme
-    /// est un client terminal : le panel l'exécute dans le client `terminal`
-    /// (`foot -e yazi` par défaut).
+    /// Gestionnaire de fichiers (tuile « Fichiers » du menu). C'est un client
+    /// graphique Wayland (`luciole` par défaut) : le panel le lance directement,
+    /// sans terminal intermédiaire.
     pub files: String,
     /// Surcharges par profil : clés « classic », « macos », « tiling ».
     #[serde(flatten)]
@@ -264,8 +264,8 @@ impl Default for ClientsConfig {
             notifications: "yaor-notifyd".to_string(),
             dock: "yaor-dock".to_string(),
             launcher: "fuzzel".to_string(),
-            terminal: "foot".to_string(),
-            files: "yazi".to_string(),
+            terminal: "rio".to_string(),
+            files: "luciole".to_string(),
             by_profile: HashMap::new(),
         }
     }
@@ -847,7 +847,7 @@ mod tests {
         assert_eq!(base.bar, "yaor-panel");
         assert_eq!(base.notifications, "yaor-notifyd");
         assert_eq!(base.dock, "yaor-dock");
-        assert_eq!(base.files, "yazi");
+        assert_eq!(base.files, "luciole");
         assert_eq!(cfg.clients.for_profile(Some(Profile::Classic)), base);
 
         // Surcharge d'un seul rôle pour un seul profil : les autres
@@ -889,21 +889,21 @@ mod tests {
 
     #[test]
     fn clients_terminal_defaut_et_surcharge() {
-        // Défaut : foot (client tiers, rôle terminal) ; surcharge possible
+        // Défaut : Rio (client tiers, rôle terminal) ; surcharge possible
         // par profil, chaîne vide = tuile Terminal inerte.
         let cfg = DesktopConfig::parse_str("").unwrap();
-        assert_eq!(cfg.clients.for_profile(None).terminal, "foot");
+        assert_eq!(cfg.clients.for_profile(None).terminal, "rio");
         let cfg =
             DesktopConfig::parse_str("[clients]\nterminal = \"kgx\"\n").unwrap();
         assert_eq!(cfg.clients.for_profile(None).terminal, "kgx");
         let cfg = DesktopConfig::parse_str(
-            "[clients]\nterminal = \"foot\"\n[clients.tiling]\nterminal = \"/usr/bin/foot\"\n",
+            "[clients]\nterminal = \"rio\"\n[clients.tiling]\nterminal = \"/usr/bin/rio\"\n",
         )
         .unwrap();
-        assert_eq!(cfg.clients.for_profile(Some(Profile::Classic)).terminal, "foot");
+        assert_eq!(cfg.clients.for_profile(Some(Profile::Classic)).terminal, "rio");
         assert_eq!(
             cfg.clients.for_profile(Some(Profile::Tiling)).terminal,
-            "/usr/bin/foot",
+            "/usr/bin/rio",
             "la surcharge de profil prime sur le défaut"
         );
         let cfg = DesktopConfig::parse_str("[clients]\nterminal = \"\"\n").unwrap();
@@ -912,18 +912,18 @@ mod tests {
 
     #[test]
     fn clients_fichiers_defaut_et_surcharge() {
-        // Défaut : yazi (client tiers Rust, rôle files) ; le panel le lance
-        // dans le terminal configuré. Chaîne vide = tuile Fichiers inerte.
+        // Défaut : Luciole (client graphique Wayland, rôle files), lancé
+        // directement par le panel. Chaîne vide = tuile Fichiers inerte.
         let cfg = DesktopConfig::parse_str("").unwrap();
-        assert_eq!(cfg.clients.for_profile(None).files, "yazi");
+        assert_eq!(cfg.clients.for_profile(None).files, "luciole");
         let cfg = DesktopConfig::parse_str(
-            "[clients]\nfiles = \"yazi\"\n[clients.macos]\nfiles = \"/usr/bin/yazi\"\n",
+            "[clients]\nfiles = \"luciole\"\n[clients.macos]\nfiles = \"/usr/bin/luciole\"\n",
         )
         .unwrap();
-        assert_eq!(cfg.clients.for_profile(Some(Profile::Classic)).files, "yazi");
+        assert_eq!(cfg.clients.for_profile(Some(Profile::Classic)).files, "luciole");
         assert_eq!(
             cfg.clients.for_profile(Some(Profile::Macos)).files,
-            "/usr/bin/yazi",
+            "/usr/bin/luciole",
             "la surcharge de profil prime sur le défaut"
         );
         let cfg = DesktopConfig::parse_str("[clients]\nfiles = \"\"\n").unwrap();

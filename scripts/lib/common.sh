@@ -84,8 +84,14 @@ YAOR_IMAGE_EXCLUDES=(
     # Conversions de jeux de caractères de glibc : UTF-8 et ASCII sont
     # intégrés à glibc ; le reste (16 Mio) n'a pas d'usage v0.2. L'archive
     # locale runtime C.UTF-8 (dans /usr/lib/locale, pas /usr/share/i18n)
-    # est conservée explicitement pour les clients GTK et foot.
+    # est conservée explicitement pour les clients GTK et Rio.
     '/usr/lib/gconv/*'
+    # Composants legacy remplacés par Rio + Luciole (ADR-031) : ne pas livrer
+    # dans l'image finale.
+    '/usr/bin/foot*' '/usr/share/foot*' '/usr/share/applications/foot*.desktop'
+    '/usr/share/icons/hicolor/*/apps/foot*' '/usr/share/bash-completion/completions/foot*'
+    '/usr/share/fish/vendor_completions.d/foot*' '/usr/lib/systemd/user/foot*'
+    '/usr/bin/yazi'
 )
 
 # yaor_rsync_image <src> <dst> [keep|drop] — synchronise l'arborescence livrée en

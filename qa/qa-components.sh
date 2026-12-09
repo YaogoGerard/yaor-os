@@ -17,7 +17,7 @@ running yaor-notifyd && ok "yaor-notifyd tourne" || ko "yaor-notifyd absent"
 
 # --- aller-retour : le jeton CALCULÉ doit arriver dans l'historique
 t="QA$((1234 * 7))x"
-yaor-notify -a yazi -t 1500 "$t" "corps de test" ; rc=$?
+yaor-notify -a luciole -t 1500 "$t" "corps de test" ; rc=$?
 [ "$rc" = 0 ] && ok "yaor-notify code 0" || ko "yaor-notify code $rc"
 sleep 1
 grep -q "$t" "$rt/history.log" 2>/dev/null && ok "historique contient le jeton" || ko "historique sans le jeton"

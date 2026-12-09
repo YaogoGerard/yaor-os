@@ -54,8 +54,8 @@ livré : la capacité existe côté compositor, sans parcours utilisateur encore
 |---|---|---|
 | Installateur | `yaor-install` | GPT (systemd-repart), écriture de l'image, noyau sur l'ESP, Limine |
 | Slots | `yaor-slot` | État A/B, sélection, retour arrière ; piloté par `yaor-slot.service` et `yaor-slot-confirm.service` |
-| Terminal | `foot` (client tiers) | Émulateur VT complet ; rôle `terminal` de `[clients]` (ADR-030). `yaor-term` retiré |
-| Fichiers | `yazi` (client tiers) | Gestionnaire de fichiers terminal complet ; rôle `files` de `[clients]`, lancé dans `foot` (ADR-031, amendement 06/12/2026). `yaor-files` retiré |
+| Terminal | `rio` (client tiers) | Émulateur GPU complet, Wayland natif ; rôle `terminal` de `[clients]` (ADR-030, amendement 08/12/2026). `foot` et `yaor-term` retirés |
+| Fichiers | `luciole` (client tiers) | Gestionnaire de fichiers graphique Wayland natif (aperçu, archives, recherche, ACL) ; rôle `files` de `[clients]`, lancé directement par le panel (ADR-031, amendement 08/12/2026). `yazi` et `yaor-files` retirés |
 
 ## 4. Préparation GPU
 

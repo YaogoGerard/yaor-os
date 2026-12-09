@@ -72,7 +72,9 @@ Les critères détaillés et l'état des preuves sont dans `01-product/06-milest
    nécessaires. *(Note du 06/12/2026 : ADR-031 a depuis acté le remplacement de
    `yaor-launcher` par `fuzzel`, de `yaor-term` par `foot` et de `yaor-files` par
    `yazi` ; la parité du lanceur n'est pas complète — ni calcul ni `> commande`,
-   écart n° 9 de `99-review.md`.)*
+   écart n° 9 de `99-review.md`. **Amendement du 08/12/2026 :** `foot` et `yazi` ont
+   eux-mêmes cédé leurs rôles par défaut à `rio` (terminal) et `luciole`
+   (gestionnaire de fichiers graphique), cf. ADR-031.)*
 
 ### Étape C — Construire l'expérience complète
 

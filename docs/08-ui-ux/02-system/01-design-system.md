@@ -54,7 +54,7 @@ vérifiée avec la même règle.
 | Interface | Inter | Regular 400 | Libellés, corps, menus |
 | Interface forte | Inter | SemiBold 600 | Titres, boutons, focus |
 | Chiffres | Inter (chiffres tabulaires) | 400/600 | Horloge, jauges, pourcentages |
-| Terminal | JetBrains Mono | 400 | texte du terminal (`foot`) |
+| Terminal | JetBrains Mono | 400 | texte du terminal (`rio`) |
 
 Inter est incorporée (OFL, `components/yaor-ui/assets/Inter-LICENSE.txt`), sans
 dépendance externe. Le terminal utilise **JetBrains Mono** (OFL,
