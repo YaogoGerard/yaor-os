@@ -15,7 +15,9 @@ runtime C.UTF-8 sont **construits et vérifiés en QEMU le 07/12/2026** (§ 4b) 
 desktop active, profils basculés à chaud (5 cycles + cycle de contrôle), notifications
 D-Bus et YN1 rendues, `foot -e yazi` fonctionnel. La cible mémoire REQ-NF-002 a été révisée
 le 07/12/2026 en une cible par composant résident (E-10 clos) : chaque composant tient sous
-6 Mo PSS.
+6 Mo PSS. La clôture v0.7 est validée en QEMU le 10/12/2026 (§ 4d) — trois profils, outils
+superposés, correctif E-02 vérifié — et **TEST-PERF-001 passe** : démarrage 6,3 s
+(REQ-NF-001 ≤ 60 s), PSS panel 4,04 Mo et notifyd 2,17 Mo (REQ-NF-002 ≤ 6 Mo chacun).
 
 > **Note du 08/12/2026 —** les rôles `terminal` et `files` ont changé de fournisseur après
 > cette session : **Rio 0.5.20** remplace `foot` et **Luciole 1.0.0** remplace `yazi`
@@ -114,7 +116,7 @@ binaire non exécutable dans l'image (voir § 6, écart E-01).
 | Contraste | TEST-A11Y-003 | NON EXÉCUTÉ — aucune capture représentative mesurée | `07-brand/03-color/02-contrast-matrix.md` (valeurs opaques seulement) |
 | Assets audio (statique, ajoutés le 01/12) | catalogue SND-001 à SND-005 | **PASS** — générateur déterministe, 5 WAV PCM 24 bits/48 kHz/mono ; `ffprobe` durées, `ffmpeg volumedetect` pic −3,1 dBFS | `10-sound-design/05-catalog/01-system-sounds.md` |
 | Lecture audio / écoute | hors test runtime | **NON EXÉCUTÉ** — aucun moteur YAOR ; pas d'écoute contrôlée | `10-sound-design/07-production/05-listening-tests.md` |
-| Performance (démarrage, mémoire) | TEST-PERF-001 | **PARTIEL** — PSS mesurées le 07/12 : panel 3,7–3,9 Mo, notifications 2,4–3,2 Mo, dock 1,8 Mo (chacun sous 6 Mo, cible révisée par composant — E-10 clos) ; temps de démarrage non mesuré | § 4b |
+| Performance (démarrage, mémoire) | TEST-PERF-001 | **PASS** — PSS au repos : panel 4,04 Mo, notifyd 2,17 Mo le 10/12 (mesures du 07/12 : panel 3,7–3,9 Mo, notifications 2,4–3,2 Mo, dock 1,8 Mo — chacune sous 6 Mo, cible révisée par composant, E-10 clos) ; démarrage jusqu'au bureau 6,3 s invité / 14,7 s horloge QEMU, largement sous la cible REQ-NF-001 de 60 s (§ 4d) | § 4b, § 4d |
 | Rendu sans GPU / repli explicite | TEST-COMPAT-001/002 | PASS (session de référence) | `evidence-graphics.md` |
 
 ## 4. Validation de la session desktop (29–30/11/2026)
@@ -171,7 +173,8 @@ SIGHUP/reconcile relance le rôle).
 
 ISO testée : `out/yaor-desktop-x86_64-0.2.0.iso`, 211 488 768 octets (202 Mio),
 SHA-256 `8d7eea9245ae68b65b1bc66f888ae2e3fae87869e0c677878ce78c1a421848f3`
-(ISO reconstruite après correction E-02, même contenu que `9877368a…` moins 42 octets).
+(reconstruction du 10/12/2026 avec le correctif E-02 — remplace la reconstruction
+du matin, empreinte `9877368a291e0bc61c51604768776c3a486198b0c63f6452d20d88ca26bb404d`).
 
 | Contrôle | Résultat |
 |---|---|
@@ -194,14 +197,23 @@ D-Bus `GetServerInformation`, capacités, `Notify`, historique, `CloseNotificati
 
 ### Mesures de performance finales (10/12/2026)
 
+Sonde exécutée dans l'invité (ISO `8d7eea92…`) : chronométrage jusqu'au bureau Classique,
+`smaps_rollup` des processus `yaor-*` au repos. Journaux bruts hors dépôt (comme les
+autres sessions QEMU de ce rapport) ; les valeurs ci-dessous sont celles relevées en
+session.
+
 | Métrique | Invité | QEMU | Cible | Statut |
 |---|---|---|---|---|
-| **Démarrage complet** (jusqu'au bureau Classique) | 6,3 s | 14,7 s | — | ✅ MESURÉ |
-| **PSS panel résident** | — | 4,04 Mo | ≤ 6 Mo | ✅ PASS |
-| **PSS notifyd résident** | — | 2,17 Mo | ≤ 6 Mo | ✅ PASS |
-| **PSS compositor** | — | 96 Mo (softpipe) | — | hors périmètre |
+| **Démarrage complet** (jusqu'au bureau Classique) | 6,3 s | 14,7 s | ≤ 60 s (REQ-NF-001) | ✅ PASS |
+| **PSS panel résident** | — | 4,04 Mo | ≤ 6 Mo (REQ-NF-002) | ✅ PASS |
+| **PSS notifyd résident** | — | 2,17 Mo | ≤ 6 Mo (REQ-NF-002) | ✅ PASS |
+| PSS compositor (observation) | — | ≈ 96 Mo | — (hors cible REQ-NF-002) | observation |
 
-> **Note** : Le compositif Mesa softpipe dans QEMU gonfle le PSS du compositor à ~96 Mo, hors du périmètre résident strict (`yaor-panel` reste < 6 Mo). Les clients Rio/Luciole sont lancés à la demande, au-delà des seuils de PSS résidente (non-résidents).
+> **Notes** : la cible REQ-NF-002 vise les composants YAOR résidents listés par
+> l'exigence (« panel, notifications ») — le compositor n'y figure pas ; sa PSS élevée en
+> QEMU (≈ 96 Mo) reflète Mesa softpipe (rendu logiciel de la VM), pas une fuite YAOR.
+> Les clients Rio/Luciole sont lancés à la demande : hors du périmètre résident (même
+> traitement que foot/yazi en § 4b).
 
 ### Correctifs de clôture
 
@@ -263,17 +275,18 @@ D-Bus `GetServerInformation`, capacités, `Notify`, historique, `CloseNotificati
 - Parité GPU sur matériel réel (seul VirGL/llvmpipe a été exercé).
 - Accessibilité et sortie vocale Mooré (v0.8).
 - Lecture des sons dans le système et écoute utilisateur (les assets seuls ont été testés statiquement).
-- Performance de démarrage (chronométrage jusqu'au bureau non effectué) ; la mémoire au
-  repos est mesurée (§ 4b) et la cible est désormais par composant résident (E-10 clos).
+- Chronométrage du démarrage sur matériel réel (mesuré en QEMU seulement, § 4d) ; la
+  mémoire au repos est mesurée (§ 4b et § 4d) et la cible est par composant résident
+  (E-10 clos).
 - Restauration après sinistre (aucun essai chronométré).
 
 ## 7. Décision
 
 | Question | Réponse |
 |---|---|
-| La version est-elle livrable ? | **v0.7 : gate franchie** — bureau, trois profils, lanceur, centre, vue d'ensemble, `Alt+Tab` et notifications validés en QEMU sur l'ISO `8d7eea92…` (§ 4d). La livraison v1.0 n'est pas déclarée : écarts E-03/E-05/E-06 et périmètre v0.8/v0.9 (accessibilité, release) restent ouverts |
+| La version est-elle livrable ? | **v0.7 : gate franchie** — bureau, trois profils, lanceur, centre, vue d'ensemble, `Alt+Tab` et notifications validés en QEMU sur l'ISO `9877368a…` (§ 4d) ; la reconstruction `8d7eea92…` (correctif E-02) est vérifiée à son tour (volet centré, capture `e02-menu-ouvert.png`, § 4d). La livraison v1.0 n'est pas déclarée : écarts E-03/E-05/E-06 et périmètre v0.8/v0.9 (accessibilité, release) restent ouverts |
 | Les régressions connues sont-elles bloquantes ? | Aucun échec Rust ni panique en QEMU ; l'écart mémoire E-10 est clos, E-11 (ashell) reste ouvert sans effet sur le défaut `yaor-panel` |
-| Le rapport est-il complet ? | Partiel : temps de démarrage, audio réel, restauration et accessibilité restent à faire ou hors périmètre explicitement indiqué ; les trois profils et les outils superposés sont désormais couverts |
+| Le rapport est-il complet ? | Partiel : audio réel, chronométrage sur matériel réel, restauration et accessibilité restent à faire ou hors périmètre explicitement indiqué ; les trois profils, les outils superposés et le démarrage (QEMU) sont désormais couverts |
 
 ## 8. Historique
 

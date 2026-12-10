@@ -8,7 +8,8 @@
 //
 // Redesign v0.6 (passation) : la barre suit le PROFIL — volet menu +
 // taskbar dessinées d'après docs/05-ui-ux/design/ (Classique.png : pas de
-// barre haute, menu bas-gauche, taskbar basse ; macOS-like.png : barre de
+// barre haute, taskbar basse centrée, volet menu centré au-dessus d'elle
+// (Windows 11) ; macOS-like.png : barre de
 // menus + dialog « Profils de bureau » ; Tiling.png : espaces 1-5 + tray).
 // Les libellés sont rendus par la police réelle yaor-ui::text (Noto Sans
 // Regular/Bold embarquée — minuscules + accents), plus de bitmap 5x7.
@@ -98,8 +99,8 @@ const BAR_H: u32 = 24;
 /// Largeur du bouton menu (px logiques) — profil sans élection.
 const BTN_W: u32 = 60;
 /// Dimensions du volet menu (design Classique à l'échelle 1280 :
-/// 450x528 à 1920 → 300x352) : ancré bas-gauche au-dessus de la
-/// taskbar (marge 10 px au-dessus de la zone exclusive de la taskbar).
+/// 450x528 à 1920 → 300x352) : centré horizontalement, au-dessus de
+/// la taskbar (marge 10 px au-dessus de la zone exclusive de la taskbar).
 const MENU_W: u32 = 300;
 const MENU_H: u32 = 352;
 const MENU_GAP: i32 = 10;
@@ -622,18 +623,19 @@ struct Panel {
     pointer: Option<wl_pointer::WlPointer>,
 }
 
-/// Rendu du volet menu dans un canvas `cw`×`ch` (pur : aucune dépendance
-/// Wayland — testé et rendu en image hors session).
-/// Position ÉCRAN de la surface du volet — la même calcul que le compositor :
-/// centré horizontalement (ancre BOTTOM sans ancre latérale), posé au-dessus
-/// de la taskbar (zone exclusive + marge) ou du bas de l'écran sinon.
-/// `paint_menu` échantillonne le flou à cette origine (E-02).
+/// Position ÉCRAN de la surface du volet — le même calcul que la LayerMap
+/// du compositor : centré horizontalement (ancre BOTTOM sans ancre
+/// latérale), posé au-dessus de la taskbar (zone exclusive + marge) ou du
+/// bas de l'écran sinon.
 fn menu_origin(cw: i32, ch: i32, taskbar_visible: bool) -> (i32, i32) {
     let (sw, sh) = screen();
     let tb = if taskbar_visible { TASKBAR_H as i32 } else { 0 };
     ((sw - cw) / 2, sh - tb - MENU_GAP - ch)
 }
 
+/// Rendu du volet menu dans un canvas `cw`×`ch` (pur : aucune dépendance
+/// Wayland — testé et rendu en image hors session). Le flou du fond est
+/// échantillonné à la position ÉCRAN du volet [`menu_origin`] (E-02).
 fn paint_menu(canvas: &mut [u8], cw: i32, ch: i32, taskbar_visible: bool) {
     paint_bg(
         canvas,

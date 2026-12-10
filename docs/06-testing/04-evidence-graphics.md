@@ -651,3 +651,22 @@ Second défaut : `icon theme not found` — aucun `index.theme` dans
 
 Preuve : captures `v07f2-lanceur` (Luciole/Rio + curseur), `v07f2-lanceur-filtre`
 (frappe « rio » échoyée, liste filtrée), `probe-v07-final.py` 8/8.
+
+## E-02 — flou du volet menu échantillonné à sa position écran (10/12/2026)
+
+Sonde QEMU (ISO `8d7eea92…`, correctif E-02 embarqué, 18:15) : le volet menu du profil
+Classique est ouvert par le panel (couche Overlay, ancre `BOTTOM` sans ancre latérale —
+la LayerMap du compositor le centre horizontalement au-dessus de la zone exclusive de la
+taskbar). Le correctif `menu_origin()` (`components/yaor-panel/src/main.rs`) fait
+échantillonner le flou du fond à cette position écran calculée — la même que le
+compositor — au lieu de l'ancienne origine bas-gauche fixe (marge 20 px) ; le verre du
+volet est ainsi aligné avec le fond qu'il recouvre.
+
+| Contrôle | Mesure |
+|---|---|
+| Journal panel | `menu ouvert` [14.210] → `menu : rendu 300x352` [14.270] → `menu fermé` [17.820] |
+| Volet centré | capture `e02-menu-ouvert` : volet 300×352 centré au-dessus de la taskbar, flou continu avec le fond |
+| Repli (volet fermé) | capture `e02-menu-ferme` : bureau Classique sans volet |
+| Test unitaire | `origine_du_volet_egale_a_sa_position_ecran` (`cargo test -p yaor-panel`, 5/5) |
+
+Captures : `/tmp/opencode/e02-{bureau,menu-ferme,menu-ouvert}.png`.

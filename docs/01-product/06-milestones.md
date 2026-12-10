@@ -883,9 +883,10 @@ multi-écrans).
 ## v0.7 — Identité et shell expérimental (gate franchie le 10/12/2026)
 
 **État :** Braise/verre, profils, panneaux, dock et clients YAOR sont validés en QEMU sur
-l'ISO `9877368a…` (rapport `06-testing/03-test-report.md`, § 4d). La clôture ne vaut pas
-livraison v1.0 : les écarts de release (E-02/E-05/E-06) et le périmètre v0.8/v0.9
-restent ouverts.
+l'ISO `9877368a…` (rapport `06-testing/03-test-report.md`, § 4d) ; la reconstruction
+`8d7eea92…` avec le correctif E-02 est vérifiée à son tour (volet centré, § 4d). La clôture
+ne vaut pas livraison v1.0 : les écarts de release (E-05/E-06 — E-02 corrigé le 10/12) et
+le périmètre v0.8/v0.9 restent ouverts.
 
 **Clôture :**
 
