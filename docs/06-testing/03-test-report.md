@@ -1,8 +1,8 @@
 # Rapport de test : YAOR OS v0.7
 
-> **Version** 0.10 · **Statut** En relecture · **Dernière mise à jour** 07/12/2026
+> **Version** 0.11 · **Statut** En relecture · **Dernière mise à jour** 10/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
-> **Vérifié le** 07/12/2026 (session QEMU, § 4b) · **Périmètre** build + session desktop + clients tiers
+> **Vérifié le** 10/12/2026 (session QEMU, § 4d) · **Périmètre** build + session desktop + trois profils + outils superposés + clients tiers
 
 Ce rapport consigne les résultats **mesurés** de la version 0.7 (« Verre » + identité
 « Braise »). Il ne remplace pas les cas de test (`06-testing/02-test-cases.md`) ni les preuves
@@ -167,17 +167,78 @@ seulement à la réconciliation) — corrigé par `Launcher::reap` appelé toute
 boucle principale (avertissement + libération du slot ; pas de respawn automatique, le
 SIGHUP/reconcile relance le rôle).
 
+## 4d. Clôture v0.7 — bureau, profils et outils superposés (10/12/2026)
+
+ISO testée : `out/yaor-desktop-x86_64-0.2.0.iso`, 211 488 768 octets (202 Mio),
+SHA-256 `9877368a291e0bc61c51604768776c3a486198b0c63f6452d20d88ca26bb404d`
+(commit courant, correctifs frame callbacks et thème d'icônes inclus).
+
+| Contrôle | Résultat |
+|---|---|
+| Boot + session | **PASS** — autologin, `yaor-session` active, compositor + panel + notifyd, socket Wayland publiée |
+| Profil Classique | **PASS** — barre 24 px, taskbar centrée à icônes seules (emblème + recherche, horloge/zone de notification à droite), dock absent (capture `pf-start-classic`) |
+| Profil macOS-like | **PASS** — barre 24 px avec menus «  Finder/Fichier/Édition… », date en français ; dock 4 tuiles (emblème, Luciole, Rio, Réglages) (capture `pf-macos`) |
+| Profil Tiling | **PASS** — barre 24 px, espaces 1–5 (1 actif), indicateur « [ ] = maître+pile », CPU, zone de notification ; dock arrêté (capture `pf-tiling`) |
+| Bascule à chaud | **PASS** — classic → macos → tiling → classic par `yaor-ctl profile set`, jetons compositor/panel/dock concordants, retour au profil d'usine sans perte de session (capture `pf-back-classic`) |
+| Lanceur (`Mod+Space`) | **PASS** — entrées Luciole et Rio avec icônes, champ de recherche et curseur rendus, frappe « rio » affichée, liste filtrée, Entrée lance Rio (captures `v07f2-lanceur`, `v07f2-lanceur-filtre`) |
+| Centre (`Mod+n`) et vue d'ensemble (`Mod+o`) | **PASS** — lancés par le compositor, Échap ferme (`v07f2-centre`, `v07f2-overview`) |
+| Sélecteur `Alt+Tab` | **PASS** — deux fenêtres Rio en cartes, sélection ambre, relâchement d'Alt referme le sélecteur (mesure hors processus zombies) (`v07f2-alttab`, `v07f2-apres-alttab`) |
+| Notifications | **PASS** — démon présent, capacités `body`/`actions`, `Notify` → identifiant, `CloseNotification` → `NotificationClosed` raison 3, repli YN1 code 0 avec historique |
+| Dock et taskbar actifs | **PASS** — clic sur une tuile du dock lance l'application fermée (`yaor-settings`) ; clic sur l'icône active de la taskbar minimise, second clic restaure (`probe-fonctionnel`, 3/3) |
+
+Sondes : `qa/qa-components.sh` exécuté tel quel dans l'invité, 16/16 PASS (démon, socket,
+aller-retour YN1, DND, code 2, centre et sélecteur vivants/configurés, instance unique,
+D-Bus `GetServerInformation`, capacités, `Notify`, historique, `CloseNotification`) ;
+`probe-v07-final.py` 8/8, `probe-notif.py` 7/7, `probe-profiles-final.py` 9/9,
+`probe-fonctionnel.py` 3/3.
+
+### Correctifs de clôture
+
+| Défaut | Cause | Correctif |
+|---|---|---|
+| Lanceur vide : bordure et curseur dessinés, aucun texte, frappe non échoyée | Le compositor n'envoyait de frame callback qu'aux fenêtres de l'espace ; les surfaces layer-shell (fuzzel) restaient figées sur leur première image | Comptabilité de scan-out et `send_frame` pour les couches de chaque sortie (`post_repaint`, `update_primary_scanout_output`) |
+| Icônes absentes des entrées du lanceur, journal `icon theme not found` | Aucun `index.theme` dans `/usr/share/icons/hicolor` | `index.theme` hicolor livré par la configuration ; `icon-theme=hicolor` explicite dans `fuzzel.ini` |
+
+### Écarts acceptés pour v0.7
+
+- Fond d'écran sombre assumé (la maquette et les captures OS diffèrent ; la cible reste
+  l'OS réel, traitement de l'image identique sur les trois profils).
+- Batterie et son absents des modules de la VM (matériel émulé incomplet) : zones
+  silencieusement omises, sans erreur.
+- Taskbar Classique à icônes seules, centrée (Windows 11) ; les libellés de fenêtre vivent
+  dans la barre Tiling.
+- Modules RAM/disque du profil Tiling non implémentés ; la barre affiche espaces,
+  disposition, CPU, notifications et date.
+- Les tuiles du dock agissent (lancement/activation/minimisation) mais n'ont ni survol
+  animé ni menu contextuel.
+- Lanceur : pas de calcul (`2+3*4`) ni de syntaxe `> commande` (écart n° 9, à trancher
+  au chantier suivant).
+
+### Limites fonctionnelles du shell v0.7
+
+- Applications livrées : Luciole (éditeur), Rio (terminal) et Réglages YAOR ; ni
+  gestionnaire de fichiers ni navigateur web.
+- Terminal : Rio uniquement ; `foot` a été retiré de l'image lors du remplacement.
+- Réglages : apparence (plat/verre, flou, opacité, saturation, rayon, ombre, animations)
+  et teinte d'accent ; les profils se changent par le menu du panel ou `yaor-ctl`.
+- Notifications : pile YAOR (D-Bus et socket YN1), historique en fichier, sans démon tiers
+  ni centre d'historique graphique.
+- Réseau et audio : le shell n'expose pas de panneau réseau ; l'audio passe par PipeWire et
+  le widget de volume est masqué si `amixer` est absent (cas de la VM).
+- Le bureau n'est pas un environnement complet : ces limites sont celles admises pour la
+  base de migration v0.8.
+
 ## 5. Écarts connus
 
 | ID | Écart | Effet | Réponse | Responsable | Échéance |
 |---|---|---|---|---|---|
 | E-01 | Un build sans `PKG_CONFIG_SYSROOT_DIR` lie les bibliothèques de l'hôte | `yaor-session` sort en 127 dans l'image | Build documenté avec le rootfs de référence ; vérifier `readelf -d` avant livraison | Mainteneur | Fait (procédure) |
 | E-02 | Menu décalé de 36 px possible (`MENU_GAP`) | Flou du volet subtilement décalé | Constante `paint_menu` à ajuster après capture | Mainteneur | v0.8 |
-| E-03 | Alt+Tab dépend du premier état de modificateurs | Sélecteur inopérant si l'état n'arrive pas | Vérifier en session ; repli clavier à définir | Mainteneur | v0.8 |
+| E-03 | Alt+Tab dépend du premier état de modificateurs | Sélecteur inopérant si l'état n'arrive pas | Vérifié en QEMU le 10/12 : deux fenêtres, cartes, validation au relâchement d'Alt (§ 4d) | Mainteneur | Fait (vérifié) |
 | E-04 | Volume masqué sans `amixer` | Contrôle absent du centre | Comportement voulu (pas de repli silencieux) ; documenter | Mainteneur | Fait (documenté) |
 | E-05 | Sondes pixel historiques obsolètes | Faux négatifs QA | Ré-étalonner avec `anim_ms = 0` | Mainteneur | v0.8 |
 | E-06 | Flou limité au fond d'écran | Pas de flou des fenêtres derrière une barre | `GlPainter` prévu (`gl-preparation-v07.md`) | Mainteneur | v0.8 |
-| E-07 | `yaor-term` = tampon de lignes | `vim`/`htop` inutilisables | `yaor-term` retiré : `foot` 1.21.0 (émulateur VT complet) tient le rôle `terminal` ; vérifié en QEMU le 07/12, yazi inclus | Mainteneur | Fait (QEMU 07/12) |
+| E-07 | `yaor-term` = tampon de lignes | `vim`/`htop` inutilisables | `yaor-term` retiré ; `foot` 1.21.0 a tenu le rôle (vérifié QEMU 07/12, yazi inclus), puis a été remplacé par Rio pour le bureau v0.7 ; vérifié QEMU 10/12 (§ 4d) | Mainteneur | Fait (Rio, 10/12) |
 | E-08 | Validation matérielle réelle absente | Compatibilité non prouvée hors QEMU | Campagne matérielle à planifier | Mainteneur | Avant v1.0 |
 | E-09 | Locale `C.UTF-8` absente de l'image | `foot` refusait de démarrer (`setlocale`) | Phase `locale` du build : `localedef` génère C.UTF-8, archive de 468 Kio livrée, sources i18n toujours exclues | Mainteneur | Fait (build 07/12, vérifié QEMU) |
 | E-10 | Cumul PSS panel+notifications ≈ 6,9–7,1 Mo | Dépassait la cible combinée 6 Mo d'environ 1 Mo | Cible révisée le 07/12/2026 : ≤ 6 Mo PSS par composant résident, mesuré et tenu ; le cumul cesse d'être un critère (SRS REQ-NF-002, SAD, cas de test mis à jour) | Mainteneur | Fait (décision 07/12) |
@@ -185,7 +246,6 @@ SIGHUP/reconcile relance le rôle).
 
 ## 6. Ce qui n'a pas été testé
 
-- Session graphique de l'ISO corrigée (contrôle bloquant, § 4).
 - Interopérabilité des protocoles `ext-idle-notify-v1`, `ext-session-lock-v1` et
   `ext-data-control-v1` : aucun client de verrouillage ou de veille n'est livré.
 - Parcours de verrouillage/déverrouillage et reprise après veille (aucun essai).
@@ -200,12 +260,17 @@ SIGHUP/reconcile relance le rôle).
 
 | Question | Réponse |
 |---|---|
-| La version est-elle livrable ? | **Non déclarée** : les contrôles bloquants du 01/12 (session QEMU, correctifs panel et locale) sont levés le 07/12 ; reste la revue des écarts E-02/E-03/E-05/E-06 |
-| Les régressions connues sont-elles bloquantes ? | Aucun nouveau échec Rust ni panique en QEMU ; l'écart mémoire E-10 a été clos par la révision de REQ-NF-002 (07/12), il n'était pas une régression fonctionnelle |
-| Le rapport est-il complet ? | Partiel : temps de démarrage, audio réel, restauration et accessibilité restent à faire ou hors périmètre explicitement indiqué |
+| La version est-elle livrable ? | **v0.7 : gate franchie** — bureau, trois profils, lanceur, centre, vue d'ensemble, `Alt+Tab` et notifications validés en QEMU sur l'ISO `9877368a…` (§ 4d). La livraison v1.0 n'est pas déclarée : écarts E-02/E-03/E-05/E-06 et périmètre v0.8/v0.9 (accessibilité, release) restent ouverts |
+| Les régressions connues sont-elles bloquantes ? | Aucun échec Rust ni panique en QEMU ; l'écart mémoire E-10 est clos, E-11 (ashell) reste ouvert sans effet sur le défaut `yaor-panel` |
+| Le rapport est-il complet ? | Partiel : temps de démarrage, audio réel, restauration et accessibilité restent à faire ou hors périmètre explicitement indiqué ; les trois profils et les outils superposés sont désormais couverts |
 
 ## 8. Historique
 
+- v0.11 (10/12/2026) : clôture v0.7 en QEMU sur l'ISO
+  `9877368a291e0bc61c51604768776c3a486198b0c63f6452d20d88ca26bb404d` (§ 4d) — trois
+  profils et bascule à chaud, dock/taskbar actifs, lanceur rendu (correctif frame callbacks
+  layer-shell), centre, vue d'ensemble, `Alt+Tab` et notifications D-Bus/YN1 ; `index.theme`
+  hicolor livré ; TEST-UI-006/007 complets ; écarts acceptés consignés.
 - v0.10 (07/12/2026) : évaluation ashell 0.12.1 derrière `[clients.macos]` (§ 4c) —
   compilée hors-ligne, `ext-workspace-v1` lié, rendu tiny-skia, PSS 28,3 Mo (×7 vs panel)
   → défaut inchangé (`yaor-panel`), ashell sélectionnable ; `libpulse` cliente ajoutée à

@@ -21,11 +21,11 @@ mesurer d'abord, fixer un budget ensuite, sans inventer de cible.
 
 - **v0.1–v0.5** : fondation, système, base graphique, compositor et Desktop Core documentés
   comme atteints dans `milestones.md`.
-- **v0.6** : profils et bascule à chaud implémentés ; clôture formelle à revalider sur
-  l'image courante.
-- **v0.7** : identité Braise/verre et plusieurs clients YAOR existent, mais le rapport de
-  test est partiel et le bureau ne satisfait pas encore la cible de complétude. Ils sont un
-  prototype, pas une preuve de release.
+- **v0.6** : profils et bascule à chaud vérifiés sur l'image du 10/12/2026 (trois profils,
+  retour au profil d'usine, § 4d du rapport).
+- **v0.7** : identité Braise/verre et clients YAOR ; gate franchie en QEMU le 10/12/2026
+  (rapport § 4d), mais le bureau reste un shell expérimental, pas une preuve de release :
+  les limites et écarts acceptés sont consignés, la complétude fonctionnelle vise v0.8.
 - **Direction acceptée** : conserver `yaor-compositor`, inventorier les lacunes du desktop,
   évaluer des applications existantes compatibles, migrer une fonction à la fois.
 

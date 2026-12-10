@@ -629,3 +629,25 @@ les tuiles 1-3 tombaient hors surface et n'étaient **jamais routés**
 d'une fenêtre dans une tuile épinglée change le nombre de tuiles).
 Le symptôme « le clic status-bar fonctionne, le clic dock non » ne
 désigne donc pas le routage mais la géométrie de la surface.
+
+### Leçon de diagnostic (layer-shell et frame callbacks)
+
+Symptôme : `fuzzel` dessinait sa bordure et son curseur, mais **aucun texte**, et la
+frappe restait sans écho — alors que le lancement au clavier fonctionnait. Le journal ne
+montrait qu'un échec de cache (`/root/.cache`) et de thème d'icônes, sans message de
+police (`fc-match Inter` correct).
+
+Cause : le compositor ne servait les frame callbacks qu'aux fenêtres de l'espace
+(`post_repaint` → `space.elements()`), jamais aux surfaces layer-shell rendues à part.
+Un client piloté par la frame (fuzzel) restait donc figé sur sa première image. Correctif :
+parcourir `layer_map_for_output(output)` dans `post_repaint` et `update_primary_scanout_output`,
+puis appeler `LayerSurface::send_frame` avec la même comptabilité de scan-out que les
+fenêtres. Les clients YAOR (panel, dock, centre, switcher) dessinent par timer et ne
+révélaient pas le défaut ; tout client layer-shell piloté par la frame l'aurait subi.
+
+Second défaut : `icon theme not found` — aucun `index.theme` dans
+`/usr/share/icons/hicolor`. Le thème hicolor est désormais livré par la configuration et
+`fuzzel.ini` le nomme explicitement, ce qui rend les icônes des entrées.
+
+Preuve : captures `v07f2-lanceur` (Luciole/Rio + curseur), `v07f2-lanceur-filtre`
+(frappe « rio » échoyée, liste filtrée), `probe-v07-final.py` 8/8.

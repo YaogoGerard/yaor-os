@@ -1,6 +1,6 @@
 # Revue de conformité documentaire : RECIPE v4.0
 
-> **Version** 0.8 · **Statut** En relecture · **Dernière mise à jour** 06/12/2026
+> **Version** 0.9 · **Statut** En relecture · **Dernière mise à jour** 10/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** référent technique et référent protection des données à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -59,7 +59,8 @@ dans la foulée (renvoi vers `TEST-SEC-001`, étape 1).
 3. La restauration n'a pas fait l'objet d'un essai documenté.
 4. Aucun test utilisateur réel ni test d'écoute n'a été mené.
 5. Les assets sonores sont livrés mais pas intégrés à un moteur.
-6. L'ISO v0.7 et le démarrage du bureau doivent être revalidés après les derniers commits.
+6. L'ISO v0.7 et le démarrage du bureau sont revalidés en QEMU le 10/12/2026 sur
+   `9877368a…` (rapport § 4d) ; la validation matérielle réelle reste hors QEMU (E-08).
 7. Les caractéristiques du logo sont des spécifications de travail ; antériorité, droits et
    validation graphique indépendante restent ouverts.
 8. `ext-idle-notify-v1`, `ext-session-lock-v1` et `ext-data-control-v1` sont exposés par le

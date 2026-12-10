@@ -1,6 +1,6 @@
 # Cas de test : YAOR OS
 
-> **Version** 0.8 · **Statut** Brouillon · **Dernière mise à jour** 06/12/2026
+> **Version** 0.9 · **Statut** Brouillon · **Dernière mise à jour** 10/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -575,9 +575,11 @@ une valeur hors bornes est refusée (code 2), sans repli silencieux.
    vendeur `YAOR`.
 7. `busctl --user call … GetCapabilities` : `as` contenant `body` et `actions`
    (aucune capacité non tenue annoncée).
-8. `busctl --user call … Notify susssasa{sv}i "busctl" 0 "" "Titre D-Bus" "Corps" 0 0 -1`
+8. `busctl --user call … Notify susssasa{sv}i "busctl" 0 "" "Titre D-Bus" "Corps" 0 0 0`
    puis `… CloseNotification u <id>` : la carte apparaît puis disparaît, et
    `busctl --user monitor` montre `NotificationClosed` avec la raison 3.
+   (Le délai `0` signifie « sans expiration » ; `-1` est pris pour une option de
+   `busctl` et doit s'écrire après `--`.)
 9. `yaor-notify "Repli"` avec `DBUS_SESSION_BUS_ADDRESS` invalide : code 0, carte
    affichée par le socket YN1 (aucun bus requis).
 
@@ -590,9 +592,12 @@ DND respecté sauf critique, identifiants cohérents entre D-Bus et YN1. Script 
 **Vérifie :** REQ-SW-030
 
 1. `Mod+n` : le centre de contrôle s'ouvre ; volume masqué si `amixer` absent.
-2. `Mod+Space` : `fuzzel` s'ouvre ; rechercher une application et la lancer.
+2. `Mod+Space` : `fuzzel` s'ouvre ; le champ de recherche et les entrées sont
+   rendus (texte et icônes), la frappe s'affiche et filtre la liste ; lancer
+   une application.
 3. `Mod+o` : la vue d'ensemble affiche les fenêtres ; Échap ferme.
-4. `Alt+Tab` maintenu : le sélecteur parcourt les fenêtres ; relâcher Alt valide.
+4. `Alt+Tab` maintenu : le sélecteur parcourt les fenêtres ; relâcher Alt valide
+   et referme le sélecteur.
 
 Résultat attendu : chaque outil s'ouvre et se ferme ; une seule instance par outil ;
 aucune surface plein écran résidente.

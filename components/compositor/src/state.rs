@@ -473,6 +473,22 @@ pub fn update_primary_scanout_output(
         });
     });
 
+    // Couches layer-shell : elles sont rendues hors de l'espace, mais un
+    // client qui ne redessine qu'à la frame (fuzzel) a besoin de la même
+    // comptabilité de sortie que les fenêtres — sans elle, ses frame
+    // callbacks sont traités comme « non visibles » et bridés à 1 Hz.
+    for layer in layer_map_for_output(output).layers() {
+        layer.with_surfaces(|surface, states| {
+            update_surface_primary_scanout_output(
+                surface,
+                output,
+                states,
+                render_element_states,
+                default_primary_scanout_output_compare,
+            );
+        });
+    }
+
     if let crate::render::CursorImageStatus::Surface(ref surface) = cursor_status {
         with_surfaces_surface_tree(surface, |surface, states| {
             update_surface_primary_scanout_output(
@@ -569,4 +585,12 @@ pub fn post_repaint(
             }
         }
     });
+
+    // Couches layer-shell (barre, notifications, lanceur, sélecteur) : rendues
+    // hors de l'espace, elles doivent recevoir la frame comme les fenêtres.
+    // Sans cela, un client piloté par les frame callbacks (fuzzel) dessine sa
+    // première image puis se fige — texte et frappe jamais repeints.
+    for layer in layer_map_for_output(output).layers() {
+        layer.send_frame(output, time, throttle, surface_primary_scanout_output);
+    }
 }

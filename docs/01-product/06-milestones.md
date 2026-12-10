@@ -1,6 +1,6 @@
 # Jalons : YAOR OS
 
-> **Version** 0.4 · **Statut** En relecture · **Dernière mise à jour** 05/12/2026
+> **Version** 0.5 · **Statut** En relecture · **Dernière mise à jour** 10/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 > **Décisions liées** ADR-000 (#21), ADR-003, ADR-011, ADR-015, ADR-022
@@ -880,21 +880,25 @@ fenêtres » (`7c4edd7`), étape 4 « XWayland » (`4ee641b`), étape 5
 côté. Enchaînement : v0.5 Desktop Core (tiling, moteur de configuration,
 multi-écrans).
 
-## v0.7 — Identité et shell expérimental (implémenté en partie, gate non passée)
+## v0.7 — Identité et shell expérimental (gate franchie le 10/12/2026)
 
-**État :** Braise/verre, profils, panneaux, dock et clients YAOR existent dans le code. Le
-rapport de test marque encore la validation UI comme partielle ; l'ISO de test courante vient
-d'être reconstruite pour QEMU et l'essai souris est en cours. Cela n'autorise pas à déclarer
-v0.7 atteinte ni à considérer les maquettes comme satisfaites.
+**État :** Braise/verre, profils, panneaux, dock et clients YAOR sont validés en QEMU sur
+l'ISO `9877368a…` (rapport `06-testing/03-test-report.md`, § 4d). La clôture ne vaut pas
+livraison v1.0 : les écarts de release (E-02/E-05/E-06) et le périmètre v0.8/v0.9
+restent ouverts.
 
-**À fermer avant d'utiliser v0.7 comme base de migration :**
+**Clôture :**
 
-- [ ] Confirmer dans QEMU l'affichage du bureau, les entrées souris/clavier et les trois
-  profils sur une image issue du commit courant.
-- [ ] Comparer les captures aux maquettes et enregistrer les écarts acceptés/refusés.
-- [ ] Exécuter `qa/qa-components.sh` et compléter TEST-UI-006/007 ; mettre à jour le rapport.
-- [ ] Documenter les limites (fichiers, terminal, notifications standard, réseau/audio,
-  réglages) sans prétendre que le shell est complet.
+- [x] Confirmer dans QEMU l'affichage du bureau, les entrées souris/clavier et les trois
+  profils sur une image issue du commit courant (classic, macOS-like, tiling ; bascule à
+  chaud et retour au profil d'usine).
+- [x] Comparer les captures aux maquettes et enregistrer les écarts acceptés/refusés
+  (fond sombre, taskbar icônes seules, modules Tiling, tuiles du dock, lanceur).
+- [x] Exécuter `qa/qa-components.sh` (16/16 PASS dans l'invité) et les sondes de clôture,
+  compléter TEST-UI-006/007 et mettre à jour le rapport (sondes 8/8, 7/7, 9/9, 3/3).
+- [x] Documenter les limites (fichiers, terminal, notifications standard, réseau/audio,
+  réglages) sans prétendre que le shell est complet (rapport § 4d, « Limites
+  fonctionnelles du shell v0.7 »).
 
 ## v0.8 — Desktop complet OSS-first et accessibilité (planifié)
 
