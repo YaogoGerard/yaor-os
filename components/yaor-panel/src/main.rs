@@ -1160,7 +1160,15 @@ impl Panel {
         let title = entries
             .iter()
             .find(|e| e.activated)
-            .map(|e| e.title.clone())
+            .map(|e| {
+                if e.title.is_empty() {
+                    // Rio et quelques clients ne publient pas de titre :
+                    // Hyprland affiche alors l'application, pas du vide.
+                    yaor_assets::app_name(&e.app_id).unwrap_or_default()
+                } else {
+                    e.title.clone()
+                }
+            })
             .unwrap_or_default();
         if !title.is_empty() {
             let mut t = title;

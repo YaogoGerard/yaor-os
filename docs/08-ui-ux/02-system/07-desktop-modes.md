@@ -83,8 +83,10 @@ Rendu : `maquettes/ui-ux/screens/profil-tiling.png`.
   `master-stack`, ratio et gaps configurables — 12 px par défaut, comme
   la maquette) ;
 - **Barre supérieure** : espaces de travail (1-5), titre de la
-  fenêtre focusée, indicateur de layout, état système ; pas de taskbar
-  basse (contrairement à Classique) ;
+  fenêtre focusée — repli sur le nom de l'application quand le client
+  ne publie pas de titre (cas de Rio), comme la barre de Hyprland —,
+  indicateur de layout, état système ; pas de taskbar basse
+  (contrairement à Classique) ;
 - **Navigation clavier** : focus, ratio, close/quit (raccourcis
   `keys.*` de la configuration) ;
 - **Espaces de travail** (`yaor-ctl workspace N`).
