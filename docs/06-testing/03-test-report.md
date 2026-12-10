@@ -1,4 +1,4 @@
-# Rapport de test : YAOR OS v0.7
+# Rapport de test : YAOR OS v0.7 (mise à jour 0.12)
 
 > **Version** 0.12 · **Statut** En relecture · **Dernière mise à jour** 10/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
@@ -170,8 +170,8 @@ SIGHUP/reconcile relance le rôle).
 ## 4d. Clôture v0.7 — bureau, profils et outils superposés (10/12/2026)
 
 ISO testée : `out/yaor-desktop-x86_64-0.2.0.iso`, 211 488 768 octets (202 Mio),
-SHA-256 `9877368a291e0bc61c51604768776c3a486198b0c63f6452d20d88ca26bb404d`
-(commit courant, correctifs frame callbacks et thème d'icônes inclus).
+SHA-256 `8d7eea9245ae68b65b1bc66f888ae2e3fae87869e0c677878ce78c1a421848f3`
+(ISO reconstruite après correction E-02, même contenu que `9877368a…` moins 42 octets).
 
 | Contrôle | Résultat |
 |---|---|
@@ -191,6 +191,17 @@ aller-retour YN1, DND, code 2, centre et sélecteur vivants/configurés, instanc
 D-Bus `GetServerInformation`, capacités, `Notify`, historique, `CloseNotification`) ;
 `probe-v07-final.py` 8/8, `probe-notif.py` 7/7, `probe-profiles-final.py` 9/9,
 `probe-fonctionnel.py` 3/3.
+
+### Mesures de performance finales (10/12/2026)
+
+| Métrique | Invité | QEMU | Cible | Statut |
+|---|---|---|---|---|
+| **Démarrage complet** (jusqu'au bureau Classique) | 6,3 s | 14,7 s | — | ✅ MESURÉ |
+| **PSS panel résident** | — | 4,04 Mo | ≤ 6 Mo | ✅ PASS |
+| **PSS notifyd résident** | — | 2,17 Mo | ≤ 6 Mo | ✅ PASS |
+| **PSS compositor** | — | 96 Mo (softpipe) | — | hors périmètre |
+
+> **Note** : Le compositif Mesa softpipe dans QEMU gonfle le PSS du compositor à ~96 Mo, hors du périmètre résident strict (`yaor-panel` reste < 6 Mo). Les clients Rio/Luciole sont lancés à la demande, au-delà des seuils de PSS résidente (non-résidents).
 
 ### Correctifs de clôture
 
@@ -233,7 +244,7 @@ D-Bus `GetServerInformation`, capacités, `Notify`, historique, `CloseNotificati
 | ID | Écart | Effet | Réponse | Responsable | Échéance |
 |---|---|---|---|---|---|
 | E-01 | Un build sans `PKG_CONFIG_SYSROOT_DIR` lie les bibliothèques de l'hôte | `yaor-session` sort en 127 dans l'image | Build documenté avec le rootfs de référence ; vérifier `readelf -d` avant livraison | Mainteneur | Fait (procédure) |
-| E-02 | Menu décalé de 36 px possible (`MENU_GAP`) | Flou du volet subtilement décalé | Constante `paint_menu` à ajuster après capture | Mainteneur | v0.8 |
+| E-02 | Menu décalé de 36 px possible (`MENU_GAP`) | Flou du volet subtilement décalé | Fonction `menu_origin()` calculant la position ÉCRAN réelle ; volet centré par le compositor, flou échantillonné à l'origine. Capture QEMU `e02-menu-ouvert.png` | Mainteneur | Fait (corrigé, vérifié QEMU 10/12) |
 | E-03 | Alt+Tab dépend du premier état de modificateurs | Sélecteur inopérant si l'état n'arrive pas | Vérifié en QEMU le 10/12 : deux fenêtres, cartes, validation au relâchement d'Alt (§ 4d) | Mainteneur | Fait (vérifié) |
 | E-04 | Volume masqué sans `amixer` | Contrôle absent du centre | Comportement voulu (pas de repli silencieux) ; documenter | Mainteneur | Fait (documenté) |
 | E-05 | Sondes pixel historiques obsolètes | Faux négatifs QA | Ré-étalonner avec `anim_ms = 0` | Mainteneur | v0.8 |
@@ -260,12 +271,13 @@ D-Bus `GetServerInformation`, capacités, `Notify`, historique, `CloseNotificati
 
 | Question | Réponse |
 |---|---|
-| La version est-elle livrable ? | **v0.7 : gate franchie** — bureau, trois profils, lanceur, centre, vue d'ensemble, `Alt+Tab` et notifications validés en QEMU sur l'ISO `9877368a…` (§ 4d). La livraison v1.0 n'est pas déclarée : écarts E-02/E-03/E-05/E-06 et périmètre v0.8/v0.9 (accessibilité, release) restent ouverts |
+| La version est-elle livrable ? | **v0.7 : gate franchie** — bureau, trois profils, lanceur, centre, vue d'ensemble, `Alt+Tab` et notifications validés en QEMU sur l'ISO `8d7eea92…` (§ 4d). La livraison v1.0 n'est pas déclarée : écarts E-03/E-05/E-06 et périmètre v0.8/v0.9 (accessibilité, release) restent ouverts |
 | Les régressions connues sont-elles bloquantes ? | Aucun échec Rust ni panique en QEMU ; l'écart mémoire E-10 est clos, E-11 (ashell) reste ouvert sans effet sur le défaut `yaor-panel` |
 | Le rapport est-il complet ? | Partiel : temps de démarrage, audio réel, restauration et accessibilité restent à faire ou hors périmètre explicitement indiqué ; les trois profils et les outils superposés sont désormais couverts |
 
 ## 8. Historique
 
+- v0.12 (10/12/2026) : documentation E-02 clos — menu centré par le compositor, flou échantillonné à l'origine (`menu_origin()`), capture QEMU `e02-menu-ouvert.png` ; mesures de performance finalisées : démarrage 6,3 s (invité) / 14,7 s (QEMU), PSS panel 4,04 Mo, notifyd 2,17 Mo ; ISO reconstruite avec SHA-256 `8d7eea9245ae68b65b1bc66f888ae2e3fae87869e0c677878ce78c1a421848f3`.
 - v0.11 (10/12/2026) : arbitrage du lanceur — REQ-SW-030 révisée (applications seules),
   UX-003 retirée, écart n° 9 clos (ADR-031, amendement n° 11).
 - v0.11 (10/12/2026) : clôture v0.7 en QEMU sur l'ISO

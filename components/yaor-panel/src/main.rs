@@ -624,17 +624,22 @@ struct Panel {
 
 /// Rendu du volet menu dans un canvas `cw`×`ch` (pur : aucune dépendance
 /// Wayland — testé et rendu en image hors session).
-fn paint_menu(canvas: &mut [u8], cw: i32, ch: i32, taskbar_visible: bool) {
-    // Volet ancré bas-gauche : marge gauche 20, marge basse MENU_GAP au-dessus
-    // de la taskbar lorsqu'elle est visible (zone exclusive TASKBAR_H), ou du
-    // bas de l'écran sinon (E-02).
-    let (_, sh) = screen();
+/// Position ÉCRAN de la surface du volet — la même calcul que le compositor :
+/// centré horizontalement (ancre BOTTOM sans ancre latérale), posé au-dessus
+/// de la taskbar (zone exclusive + marge) ou du bas de l'écran sinon.
+/// `paint_menu` échantillonne le flou à cette origine (E-02).
+fn menu_origin(cw: i32, ch: i32, taskbar_visible: bool) -> (i32, i32) {
+    let (sw, sh) = screen();
     let tb = if taskbar_visible { TASKBAR_H as i32 } else { 0 };
+    ((sw - cw) / 2, sh - tb - MENU_GAP - ch)
+}
+
+fn paint_menu(canvas: &mut [u8], cw: i32, ch: i32, taskbar_visible: bool) {
     paint_bg(
         canvas,
         cw,
         ch,
-        (20, sh - tb - MENU_GAP - ch),
+        menu_origin(cw, ch, taskbar_visible),
         th_radius(),
     );
 
@@ -2694,6 +2699,22 @@ mod tests {
         assert!(long.contains(':'), "l'heure suit la date");
     }
 
+    /// E-02 : l'origine PEINTE du volet doit être sa position ÉCRAN réelle —
+    /// centré horizontalement (ancre BOTTOM sans ancre latérale), au-dessus
+    /// de la taskbar (zone exclusive + marge) ou du bas de l'écran sinon.
+    #[test]
+    fn origine_du_volet_egale_a_sa_position_ecran() {
+        let (sw, sh) = screen();
+        // Taskbar visible (profil classique).
+        let (ox, oy) = menu_origin(MENU_W as i32, MENU_H as i32, true);
+        assert_eq!(ox, (sw - MENU_W as i32) / 2, "volet centré (E-02)");
+        assert_eq!(oy, sh - TASKBAR_H as i32 - MENU_GAP - MENU_H as i32);
+        // Sans taskbar (autres profils) : collé au bas, même marge.
+        let (ox, oy) = menu_origin(MENU_W as i32, MENU_H as i32, false);
+        assert_eq!(ox, (sw - MENU_W as i32) / 2);
+        assert_eq!(oy, sh - MENU_GAP - MENU_H as i32);
+    }
+
     /// Rend le menu et la taskbar (VRAI code de dessin) sur le fond d'écran :
     /// `YAOR_PREVIEW_DIR=/tmp/x cargo test -p yaor-panel apercu` écrit les
     /// images ; sans la variable, le test vérifie seulement l'absence de
@@ -2786,7 +2807,7 @@ mod tests {
                     .unwrap_or_else(|| vec![24u8; (sw * sh * 4) as usize]);
                 let mut menu = vec![0u8; (mw * mh * 4) as usize];
                 paint_menu(&mut menu, mw, mh, true);
-                yaor_ui::blit(&mut d, sw, sh, 20, sh - TASKBAR_H as i32 - MENU_GAP - mh, &menu, mw, mh);
+                yaor_ui::blit(&mut d, sw, sh, (sw - mw) / 2, sh - TASKBAR_H as i32 - MENU_GAP - mh, &menu, mw, mh);
                 let mut tb = vec![0u8; (tw * th_ * 4) as usize];
                 paint_taskbar(&mut tb, tw, th_, &items);
                 yaor_ui::blit(&mut d, sw, sh, 0, sh - th_, &tb, tw, th_);

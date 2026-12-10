@@ -15,7 +15,7 @@
 [Transfer]
 # Vérification de la source : le digest SHA-256 de l'artefact est toujours
 # vérifié par (sd-pull) ; « Verify=no » évite d'exiger la signature du
-# manifeste « SHA256SUMS.asc » (point ouvert ADR-007).
+# manifeste « SHA256SUMS.gpg » (point ouvert ADR-007).
 Verify=no
 # Protection de la version en cours (« %A » = IMAGE_VERSION, ADR-022).
 ProtectVersion=%A

@@ -55,7 +55,7 @@ workspace = ["Mod+1", "Mod+2", "Mod+3", "Mod+4", "Mod+5"]
 workspace_send = ["Mod+Shift+1", "Mod+Shift+2", "Mod+Shift+3", "Mod+Shift+4", "Mod+Shift+5"]
 
 # Outils de bureau v0.7 (clients layer-shell lancés par le compositor) :
-launcher = "Mod+Space"      # recherche : applications, calcul, « > commande »
+launcher = "Mod+Space"      # recherche : applications
 center = "Mod+n"            # centre de contrôle : réseau, son, luminosité, notifications
 overview = "Mod+o"          # vue d'ensemble de toutes les fenêtres
 alt_tab = "Alt+Tab"         # sélecteur ; la sélection est validée au relâchement d'Alt
