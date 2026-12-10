@@ -601,3 +601,31 @@ Aucun changement compositor/panel : le panel fermait bien (jeton
    dans la bande basse est bien routé vers la surface taskbar du
    panel (`taskbar : presse a (188, 12)`), et le clic hors fenêtre
    retire le focus clavier (comportement bureau standard).
+## v0.8 — ressemblance fonctionnelle des profils (10/12/2026)
+
+Sonde `probe-fonctionnel.py` (QEMU, ISO `sha256 6c4c5175…`, 10/12/2026
+02:05) : **OK** sur trois gestes réels, plus aucune décoration inerte.
+
+| Profil | Geste | Mesure |
+|---|---|---|
+| macOS-like, aucune fenêtre | le dock affiche l'emblème + les trois applications épinglées ; surface **274×72** | journal `dock : rendu 4 tuile(s) 274x72` |
+| macOS-like | clic sur la tuile « Réglages » (épinglée, fermée) | journal `dock : lancement yaor-settings (pid 503)` ; processus `yaor-settings` présent ; fenêtre ouverte |
+| Classique | clic sur le bouton de l'application active | journal `taskbar : minimisation envoyee` ; fenêtre disparue |
+| Classique | second clic | journal `taskbar : activation envoyee` ; fenêtre restaurée, bouton souligné |
+
+Captures : `/tmp/opencode/fn-{macos-dock,macos-settings,classic-avant,
+classic-minimise,classic-restaure}.png` (archives QA
+`~/yaor-qa/renders/`).
+
+### Leçon de diagnostic (layer-shell ancré, tuiles épinglées)
+
+Une surface layer ancrée bas **visible dès le démarrage** doit demander
+la largeur de son contenu complet dans le `set_size` initial. Le dock
+demandait `geom.width(0)` (tuile d'emblème seule, 76 px) : il peignait
+bien 4 tuiles mais la surface restait 76 px de large, donc les clics sur
+les tuiles 1-3 tombaient hors surface et n'étaient **jamais routés**
+(journal muet, aucune erreur). Correctif : largeur initiale
+`geom.width(PINNED.len())`, plus `sync_size()` sur `AppId` (la fusion
+d'une fenêtre dans une tuile épinglée change le nombre de tuiles).
+Le symptôme « le clic status-bar fonctionne, le clic dock non » ne
+désigne donc pas le routage mais la géométrie de la surface.

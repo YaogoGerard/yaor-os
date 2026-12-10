@@ -23,11 +23,12 @@ Rendu : `maquettes/ui-ux/screens/profil-classique.png`.
 
 - **Taskbar en bas, façon Windows 11** : groupe **centré** — bouton
   Démarrer (emblème), bouton Recherche puis cibles 40×40 (icône réelle
-  de chaque application, soulignement ambre de la fenêtre active) —
+  de chaque application, soulignement ambre de la fenêtre active ; un
+  clic sur l'application déjà active la **minimise**, comme Windows 11) —
   et zone d'état à droite (réseau, son, batterie, heure et date
-  empilées) ;
-- **Menu d'applications** centré au-dessus de la taskbar (recherche +
-  épinglées) ;
+  empilées ; le tray ouvre le centre de contrôle) ;
+- **Menu d'applications** centré au-dessus de la taskbar (champ de
+  recherche qui ouvre le lanceur, épinglées) ;
 - **Fenêtres flottantes** : placement libre centré, empilement,
   raise au clic, move/resize interactifs, minimiser/restaurer ;
 - **Décorations serveur** : barre de titre + réduire/agrandir/fermer
@@ -61,8 +62,12 @@ Rendu : `maquettes/ui-ux/screens/profil-macos.png`.
 - **Barre de menus supérieure** : nom de l'application active en gras
   (résolu depuis son `.desktop`, « Finder » sans fenêtre active), menus
   Fichier…Aide, « Profils », puis zone d'état à droite ;
-- **Dock** centré en bas : icône réelle de chaque application (repli
-  tuile-glyphe), lanceur YAOR, point d'état, survol qui soulève la tuile ;
+- **Dock** centré en bas : applications **épinglées toujours visibles**
+  (Fichiers, Terminal, Réglages) puis applications ouvertes non épinglées
+  — une tuile par application, comme macOS —, icône réelle (repli
+  tuile-glyphe), lanceur YAOR (ouvre le lanceur d'applications),
+  point d'état, survol qui soulève la tuile ; cliquer une application
+  fermée la lance, une application ouverte la restaure/active ;
 - **Fenêtres flottantes** aux « feux tricolores » macOS (rouge fermer,
   jaune minimiser, vert agrandir, à gauche, grisés sans focus) ;
 - **Dialog « Profils de bureau »** : cartes Classique / macOS-like /

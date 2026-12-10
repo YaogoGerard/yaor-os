@@ -6,11 +6,12 @@
 // macOS (le profil classique, lui, garde sa taskbar pleine largeur ancrée
 // bas avec zone exclusive).
 //
-// Contenu : une tuile d'emblème (lanceur, image `logo.path`) puis une tuile
-// par fenêtre publiée par le compositor (protocole wlr-foreign-toplevel-
-// management, même canal que la taskbar : titre, app_id, focus, minimisée).
-// Clic sur une tuile = restauration si minimisée puis activation ; un point
-// ambre sous la tuile marque la fenêtre focusée. Rendu logiciel wl_shm
+// Contenu : une tuile d'emblème (lanceur d'applications) puis les
+// applications épinglées (toujours visibles, même fermées) et les
+// applications ouvertes non épinglées — une tuile par app_id, comme macOS.
+// Clic sur une application fermée = lancement ; ouverte = restauration si
+// minimisée puis activation ; l'emblème ouvre le lanceur fuzzel. Un point
+// ambre sous la tuile marque l'application focusée. Rendu logiciel wl_shm
 // Argb8888 **prémultiplié** : la barre est arrondie sur fond transparent
 // (yaor-ui, étape 2).
 //
@@ -19,6 +20,7 @@
 // Connexion : WAYLAND_DISPLAY sous XDG_RUNTIME_DIR (socket du compositor).
 
 use std::os::fd::AsRawFd;
+use std::process::Command;
 
 use smithay_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
@@ -136,14 +138,14 @@ impl Geometry {
         }
     }
 
-    /// Nombre de tuiles : l'emblème (lanceur) + une par fenêtre.
-    fn tiles(windows: usize) -> usize {
-        windows + 1
+    /// Nombre de tuiles : l'emblème (lanceur) + une par application.
+    fn tiles(apps: usize) -> usize {
+        apps + 1
     }
 
-    /// Largeur de la barre pour `windows` fenêtres publiées.
-    fn width(&self, windows: usize) -> u32 {
-        let n = Self::tiles(windows) as u32;
+    /// Largeur de la barre pour `apps` tuiles d'application.
+    fn width(&self, apps: usize) -> u32 {
+        let n = Self::tiles(apps) as u32;
         self.pad * 2 + n * self.icon + n.saturating_sub(1) * self.gap
     }
 
@@ -220,18 +222,21 @@ struct Dock {
     exit: bool,
 }
 
-/// Vue minimale d'une fenêtre pour le dock (sans handle Wayland : le rendu
-/// est testable et rendu en image hors session).
+/// Vue minimale d'une application pour le dock (sans handle Wayland : le
+/// rendu est testable et rendu en image hors session). Une tuile par
+/// application, comme macOS — pas une par fenêtre.
 struct DockItem {
     app_id: String,
+    running: bool,
     activated: bool,
     minimized: bool,
 }
 
 /// Rendu du dock (identité v0.7) : barre de verre, logo YAOR comme lanceur,
-/// une tuile d'application dessinée par fenêtre (icône + dégradé), pastille
-/// d'état dessous, survol = la tuile se soulève. Pur : aucune dépendance
-/// Wayland.
+/// une tuile d'application (icône + dégradé), pastille d'état dessous,
+/// survol = la tuile se soulève. Les applications épinglées restent
+/// affichées fermées ; un séparateur ouvre la zone des apps non épinglées,
+/// comme le dock de macOS. Pur : aucune dépendance Wayland.
 #[allow(clippy::too_many_arguments)]
 fn paint_dock(
     canvas: &mut [u8],
@@ -240,6 +245,7 @@ fn paint_dock(
     geom: &Geometry,
     theme: &Theme,
     items: &[DockItem],
+    pinned: usize,
     hovered: Option<usize>,
     emblem: Option<(&[u8], i32)>,
     kit: Option<&yaor_ui::GlassKit>,
@@ -287,8 +293,10 @@ fn paint_dock(
             continue;
         };
 
-        // Séparateur vertical entre le lanceur et les fenêtres.
-        if i == 1 {
+        // Séparateur vertical entre les applications épinglées et les
+        // applications ouvertes non épinglées (dock macOS). Rien après les
+        // épinglées s'il n'y a aucune application supplémentaire.
+        if i == 1 + pinned && items.len() > pinned {
             let sx = tx - geom.gap as i32 / 2;
             let sh = tile / 2;
             let sy = ty + (tile - sh) / 2;
@@ -297,22 +305,22 @@ fn paint_dock(
             }
         }
 
-        // Tuile d'application dessinée ; une fenêtre minimisée est fondue.
+        // Tuile d'application dessinée ; une application minimisée est fondue.
         // Icône RÉELLE (freedesktop) au premier plan, tuile-glyphe en repli.
         let real = {
             let pad = 6;
             blit_app_icon(canvas, w, h, &item.app_id, tx + pad, ty + lift + pad, tile - pad * 2)
         };
         if real {
-            // Fenêtre minimisée et sans focus : voile sombre sur l'icône
-            // (même lecture que la tuile-glyphe fondue).
-            if item.minimized && !item.activated {
+            // Minimisée et sans focus : voile sombre sur l'icône (même
+            // lecture que la tuile-glyphe fondue).
+            if item.running && item.minimized && !item.activated {
                 fill_rrect_premul(canvas, w, h, tx, ty + lift, tile, tile, 8, 0x66000000);
             }
         } else {
             let mut style = yaor_ui::app_style(&item.app_id);
             let mut glyph = 0xFFFFFFFF;
-            if item.minimized && !item.activated {
+            if item.running && item.minimized && !item.activated {
                 style.top = yaor_ui::icons::mix(style.top, theme.panel_bg, 0.55);
                 style.bottom = yaor_ui::icons::mix(style.bottom, theme.panel_bg, 0.55);
                 glyph = yaor_ui::icons::mix(0xFFFFFFFF, theme.panel_bg, 0.4);
@@ -320,9 +328,9 @@ fn paint_dock(
             yaor_ui::draw_tile(canvas, w, h, tx, ty + lift, tile, style, glyph);
         }
 
-        // Pastille d'état : pilule accent = focus, point gris = ouverte,
-        // rien si minimisée.
-        if !item.minimized {
+        // Pastille d'état : pilule accent = app focus, point gris = ouverte,
+        // rien si fermée (une épinglée fermée reste pleine, comme macOS).
+        if item.running && !item.minimized {
             let cx = tx + tile / 2;
             if item.activated {
                 fill_rrect(canvas, w, h, cx - 6, h - 7, 12, 4, 2, theme.accent);
@@ -340,6 +348,69 @@ struct Entry {
     app_id: String,
     activated: bool,
     minimized: bool,
+}
+
+/// Applications épinglées du dock (macOS-like) : toujours visibles, même
+/// fermées, comme les icônes permanentes du dock macOS. Couple
+/// (app_id Wayland, binaire lancé quand l'application est fermée).
+const PINNED: &[(&str, &str)] = &[
+    ("dev.noctalia.luciole", "luciole"),
+    ("rio", "rio"),
+    ("yaor-settings", "yaor-settings"),
+];
+
+/// Tuile logique du dock : une par application (jamais une par fenêtre).
+#[derive(Clone, Debug)]
+struct Tile {
+    app_id: String,
+    /// Binaire à lancer si l'application est fermée (épinglées seulement).
+    bin: Option<&'static str>,
+    running: bool,
+    activated: bool,
+    minimized: bool,
+}
+
+/// Construit les tuiles : épinglées d'abord (état lu dans les fenêtres
+/// publiées), puis applications ouvertes non épinglées, une seule tuile
+/// par app_id comme macOS.
+fn tiles(entries: &[Entry]) -> Vec<Tile> {
+    let snapshot: Vec<(&str, bool, bool)> = entries
+        .iter()
+        .map(|e| (e.app_id.as_str(), e.activated, e.minimized))
+        .collect();
+    tiles_from(&snapshot)
+}
+
+/// Cœur pur de [`tiles`] : instantané `(app_id, active, minimisée)` des
+/// fenêtres, testable sans handles Wayland.
+fn tiles_from(windows: &[(&str, bool, bool)]) -> Vec<Tile> {
+    let mut out: Vec<Tile> = Vec::new();
+    for &(app, bin) in PINNED {
+        let window = windows.iter().find(|(id, _, _)| *id == app);
+        out.push(Tile {
+            app_id: app.to_string(),
+            bin: Some(bin),
+            running: window.is_some(),
+            activated: window.is_some_and(|(_, active, _)| *active),
+            minimized: window.is_some_and(|(_, _, min)| *min),
+        });
+    }
+    for &(app, activated, minimized) in windows {
+        if PINNED.iter().any(|(pinned, _)| *pinned == app) {
+            continue;
+        }
+        if out.iter().any(|t| t.app_id == app) {
+            continue;
+        }
+        out.push(Tile {
+            app_id: app.to_string(),
+            bin: None,
+            running: true,
+            activated,
+            minimized,
+        });
+    }
+    out
 }
 
 impl Dock {
@@ -392,13 +463,14 @@ impl Dock {
             // Fond transparent : wl_shm ne garantit pas un buffer vierge
             // (slots réutilisés) — paint_dock efface avant de peindre.
             let (sw, sh) = GLASS.screen();
-            let items: Vec<DockItem> = self
-                .entries
+            let apps = tiles(&self.entries);
+            let items: Vec<DockItem> = apps
                 .iter()
-                .map(|e| DockItem {
-                    app_id: e.app_id.clone(),
-                    activated: e.activated,
-                    minimized: e.minimized,
+                .map(|t| DockItem {
+                    app_id: t.app_id.clone(),
+                    running: t.running,
+                    activated: t.activated,
+                    minimized: t.minimized,
                 })
                 .collect();
             let kit = GLASS.kit();
@@ -409,6 +481,7 @@ impl Dock {
                 &self.geom,
                 &self.theme,
                 &items,
+                PINNED.len(),
                 self.hovered,
                 self.emblem.as_deref().map(|px| (px, self.emblem_px as i32)),
                 kit.as_deref(),
@@ -423,16 +496,15 @@ impl Dock {
             .attach_to(self.layer.wl_surface())
             .expect("attach dock");
         self.layer.commit();
-        let focus = self
-            .entries
+        let focus = tiles(&self.entries)
             .iter()
-            .position(|e| e.activated)
+            .position(|t| t.activated)
             .map(|i| (i + 1).to_string())
             .unwrap_or_else(|| "-".into());
         eprintln!(
             "{PROG}: [{:.3}] dock : rendu {} tuile(s) {}x{} focus={}",
             uptime(),
-            Geometry::tiles(self.entries.len()),
+            Geometry::tiles(tiles(&self.entries).len()),
             w,
             h,
             focus
@@ -449,7 +521,7 @@ impl Dock {
         if !self.configured || !self.visible {
             return;
         }
-        let target = self.geom.width(self.entries.len());
+        let target = self.geom.width(self.tile_count());
         if target != self.width {
             self.layer.set_size(target, self.geom.height);
             self.layer.commit();
@@ -470,7 +542,7 @@ impl Dock {
             // Largeur inconnue : on redemande celle du contenu actuel.
             self.width = 0;
             self.layer
-                .set_size(self.geom.width(self.entries.len()), self.geom.height);
+                .set_size(self.geom.width(self.tile_count()), self.geom.height);
             self.layer.commit();
         }
     }
@@ -527,22 +599,50 @@ impl Dock {
         }
     }
 
-    /// Clic sur une tuile : emblème = lanceur (visuel pour l'instant),
-    /// fenêtre = restauration si minimisée puis activation.
+    /// Nombre de tuiles d'application affichées (hors emblème).
+    fn tile_count(&self) -> usize {
+        tiles(&self.entries).len()
+    }
+
+    /// Clic sur une tuile : emblème = lanceur d'applications (fuzzel, rôle
+    /// « Spotlight/Launchpad »), application ouverte = restauration si
+    /// minimisée puis activation, application épinglée fermée = lancement.
     fn click(&mut self, x: f64) {
-        let Some(idx) = self.geom.hit(self.entries.len(), x) else {
+        let apps = tiles(&self.entries);
+        let Some(idx) = self.geom.hit(apps.len(), x) else {
             eprintln!("{PROG}: [{:.3}] dock : clic hors tuile x={x}", uptime());
             return;
         };
         if idx == 0 {
-            eprintln!("{PROG}: [{:.3}] dock : emblème (visuel)", uptime());
+            self.launch("fuzzel");
+            return;
+        }
+        let Some(tile) = apps.get(idx - 1) else {
+            return;
+        };
+        if !tile.running {
+            if let Some(bin) = tile.bin {
+                self.launch(bin);
+            }
             return;
         }
         let Some(seat) = self.seat_object.clone() else {
             eprintln!("{PROG}: [{:.3}] dock : seat absent", uptime());
             return;
         };
-        let Some(entry) = self.entries.get(idx - 1) else {
+        // Une tuile = une application : privilégie sa fenêtre active, sinon
+        // une fenêtre non minimisée, sinon la première.
+        let window = self
+            .entries
+            .iter()
+            .find(|e| e.app_id == tile.app_id && e.activated)
+            .or_else(|| {
+                self.entries
+                    .iter()
+                    .find(|e| e.app_id == tile.app_id && !e.minimized)
+            })
+            .or_else(|| self.entries.iter().find(|e| e.app_id == tile.app_id));
+        let Some(entry) = window else {
             return;
         };
         if entry.minimized {
@@ -551,6 +651,20 @@ impl Dock {
         }
         entry.handle.activate(&seat);
         eprintln!("{PROG}: [{:.3}] dock : activation envoyée idx={idx}", uptime());
+    }
+
+    /// Lance un binaire du bureau dans la session courante (environnement
+    /// WAYLAND_DISPLAY/DISPLAY hérité du compositor).
+    fn launch(&self, bin: &str) {
+        eprintln!("{PROG}: [{:.3}] dock : lancement {bin} demandé", uptime());
+        match Command::new(bin).spawn() {
+            Ok(child) => eprintln!(
+                "{PROG}: [{:.3}] dock : lancement {bin} (pid {})",
+                uptime(),
+                child.id()
+            ),
+            Err(e) => eprintln!("{PROG}: [{:.3}] dock : échec lancement {bin} : {e}", uptime()),
+        }
     }
 }
 
@@ -654,7 +768,7 @@ impl LayerShellHandler for Dock {
         // Largeur calculée par le dock, validée par le compositor (borner à
         // la sortie) : on dessine EXACTEMENT la taille annoncée.
         self.width = if configure.new_size.0 == 0 {
-            self.geom.width(self.entries.len())
+            self.geom.width(self.tile_count())
         } else {
             configure.new_size.0
         };
@@ -737,7 +851,7 @@ impl PointerHandler for Dock {
             let x = event.position.0;
             match event.kind {
                 Enter { .. } | Motion { .. } => {
-                    let hovered = self.geom.hit(self.entries.len(), x);
+                    let hovered = self.geom.hit(self.tile_count(), x);
                     if hovered != self.hovered {
                         self.hovered = hovered;
                         self.draw();
@@ -855,6 +969,9 @@ impl Dispatch<ZwlrForeignToplevelHandleV1, ()> for Dock {
                 if let Some(e) = state.entries.iter_mut().find(|e| e.handle == *handle) {
                     e.app_id = app_id;
                 }
+                // L'identité décide de la tuile (une par application, les
+                // épinglées fusionnent) : la largeur peut changer.
+                state.sync_size();
             }
             ToplevelEvent::State { state: bytes } => {
                 let (minimized, activated) = decode(&bytes);
@@ -1040,8 +1157,13 @@ fn main() -> std::process::ExitCode {
     // SIGHUP qui élit le profil macOS-like.
     layer.set_anchor(Anchor::BOTTOM);
     layer.set_margin(0, 0, geom.margin_bottom as i32, 0);
+    // Visible d'emblée (profil macOS-like au démarrage) : largeur des
+    // applications épinglées, qui sont affichées même sans fenêtre. Un
+    // `geom.width(0)` ne demanderait que la tuile d'emblème (76 px) et le
+    // dock resterait trop étroit pour ses tuiles.
+    let initial_apps = if visible { PINNED.len() } else { 0 };
     layer.set_size(
-        if visible { geom.width(0) } else { 1 },
+        if visible { geom.width(initial_apps) } else { 1 },
         if visible { geom.height } else { 1 },
     );
     layer.set_exclusive_zone(0);
@@ -1143,11 +1265,11 @@ mod tests {
         let logo = yaor_assets::load_image(std::path::Path::new(&format!("{assets}/logo.png")))
             .map(|img| yaor_assets::resize(&img, emblem_px as u32, emblem_px as u32).to_argb8888());
         let items = vec![
-            DockItem { app_id: "dev.noctalia.luciole".into(), activated: true, minimized: false },
-            DockItem { app_id: "rio".into(), activated: false, minimized: false },
-            DockItem { app_id: "yaor-settings".into(), activated: false, minimized: false },
-            DockItem { app_id: "firefox".into(), activated: false, minimized: false },
-            DockItem { app_id: "vlc".into(), activated: false, minimized: true },
+            DockItem { app_id: "dev.noctalia.luciole".into(), running: true, activated: true, minimized: false },
+            DockItem { app_id: "rio".into(), running: true, activated: false, minimized: false },
+            DockItem { app_id: "yaor-settings".into(), running: false, activated: false, minimized: false },
+            DockItem { app_id: "firefox".into(), running: true, activated: false, minimized: false },
+            DockItem { app_id: "vlc".into(), running: true, activated: false, minimized: true },
         ];
         let (w, h) = (geom.width(items.len()) as i32, geom.height as i32);
         let mut bar = vec![0u8; (w * h * 4) as usize];
@@ -1158,6 +1280,7 @@ mod tests {
             &geom,
             &theme,
             &items,
+            PINNED.len(),
             Some(2),
             logo.as_deref().map(|p| (p, emblem_px)),
             Some(&kit),
@@ -1229,12 +1352,50 @@ mod tests {
         assert_eq!(g.hit(1, 65.9), Some(0));
         // Espace entre deux tuiles : aucun clic.
         assert_eq!(g.hit(2, 68.0), None);
-        // Tuile 1 : 76 px (première fenêtre).
+        // Tuile 1 : 76 px (première application).
         assert_eq!(g.hit(2, 76.0), Some(1));
         // Hors de la barre, à droite.
         assert_eq!(g.hit(2, (g.width(2) + 5) as f64), None);
-        // Une seule fenêtre : la tuile 2 n'existe pas.
+        // Une seule application : la tuile 2 n'existe pas.
         assert_eq!(g.hit(1, g.tile_x(2) as f64), None);
+    }
+
+    #[test]
+    fn tuiles_epinglees_toujours_visibles_et_une_par_application() {
+        // Rio active, Luciole ouverte, deux fenêtres Firefox, Réglages fermé.
+        let windows = [
+            ("rio", true, false),
+            ("dev.noctalia.luciole", false, false),
+            ("firefox", false, false),
+            ("firefox", false, true),
+        ];
+        let t = tiles_from(&windows);
+        // Les trois épinglées + une seule tuile Firefox.
+        assert_eq!(t.len(), PINNED.len() + 1);
+        assert_eq!(t[0].app_id, "dev.noctalia.luciole");
+        assert!(t[0].running, "Luciole ouverte");
+        assert_eq!(t[1].app_id, "rio");
+        assert!(t[1].running && t[1].activated, "Rio active");
+        assert_eq!(t[2].app_id, "yaor-settings");
+        assert!(!t[2].running, "Réglages épinglé mais fermé");
+        assert_eq!(t[3].app_id, "firefox");
+        assert!(t[3].running && !t[3].minimized, "première fenêtre Firefox");
+        // Deux fenêtres de la même app ne créent jamais deux tuiles.
+        assert_eq!(t.iter().filter(|t| t.app_id == "firefox").count(), 1);
+    }
+
+    #[test]
+    fn largeur_initiale_couvre_les_epinglees() {
+        let g = geometrie();
+        // Dock visible sans aucune fenêtre : la largeur couvre l'emblème ET
+        // les trois épinglées (sinon les tuiles sont hors surface, comme le
+        // montrait la sonde fonctionnelle).
+        assert_eq!(g.width(PINNED.len()), g.width(3));
+        assert!(g.width(PINNED.len()) > g.width(0));
+        // La dernière épinglée est cliquable dans cette largeur.
+        let x = g.tile_x(3) as f64 + g.icon as f64 / 2.0;
+        assert_eq!(g.hit(PINNED.len(), x), Some(3));
+        assert!(x < g.width(PINNED.len()) as f64);
     }
 
 }

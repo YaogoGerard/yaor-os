@@ -439,6 +439,16 @@ changement de profil à chaud (étape 3 : TEST-UI-004).
 Maquettes SVG, rendus cibles des trois profils et identité visuelle
 livrés dans `maquettes/ui-ux/screens/` et `docs/07-brand/`.
 
+**Ressemblance fonctionnelle (10/12/2026) —** deux gestes Windows 11
+s'ajoutent et sont vérifiés par la sonde `probe-fonctionnel.py`
+(QEMU, ISO `143856b6…` puis image corrigée) :
+- clic sur le bouton de l'application **déjà active** dans la taskbar :
+  elle est minimisée (second clic : restaurée) — journal
+  `taskbar : minimisation envoyee` / `activation envoyee` ;
+- clic sur le champ de recherche du menu Démarrer : le lanceur
+  d'applications s'ouvre (rôle de la recherche Windows 11), le volet se
+  referme — journal `menu : recherche -> fuzzel`.
+
 ### TEST-UI-002 — Profil macOS-like
 **Vérifie :** REQ-SW-009
 
@@ -460,8 +470,10 @@ sont **pas rejoués** dans la revue documentaire du 05/12/2026.
 | centrage | barre centrée horizontalement | bord gauche ≈ bord droit (±2 px) sur le screendump |
 | aucune zone réservée | une fenêtre maximisée occupe tout l'écran, le dock la recouvre | différence de tiling nulle vs sans dock |
 | transparence | hors de la barre, le fond d'écran reste visible (pas de rectangle noir) | pixels du screendump égaux au fond (±2) |
-| tuiles | emblème + une tuile par fenêtre, liseré ambre sur la fenêtre focusée | liserés ambre comptés, journal `dock : rendu N tuile(s)` |
+| tuiles | emblème + une tuile par **application** — les trois épinglées (Luciole, Rio, Réglages) restent visibles fermées, une seule tuile par `app_id` | journal `dock : rendu N tuile(s)`, largeur surface = 274 px pour 4 tuiles |
 | activation | clic sur une tuile restaure puis active la fenêtre | journal `dock : activation envoyée idx=…` et focus effectif |
+| lancement | clic sur une application épinglée fermée la lance | journal `dock : lancement yaor-settings (pid …)` ; sonde fonctionnelle du 10/12/2026 |
+| lanceur | clic sur l'emblème YAOR ouvre le lanceur d'applications (`fuzzel`) | journal `dock : lancement fuzzel` |
 
 Régressions attendues vertes : TEST-UI-001 (profil classique inchangé),
 TEST-DESK-001/002 (configuration et tiling).

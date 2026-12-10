@@ -1406,6 +1406,12 @@ impl Panel {
             eprintln!("{PROG}: [{:.3}] taskbar : entree absente idx={idx}", uptime());
             return;
         };
+        // Windows 11 : cliquer l'application DÉJÀ ACTIVE la minimise.
+        if entry.activated && !entry.minimized {
+            entry.handle.set_minimized();
+            eprintln!("{PROG}: [{:.3}] taskbar : minimisation envoyee idx={idx}", uptime());
+            return;
+        }
         if entry.minimized {
             entry.handle.unset_minimized();
             eprintln!("{PROG}: [{:.3}] taskbar : restauration envoyee idx={idx}", uptime());
@@ -2119,6 +2125,17 @@ impl PointerHandler for Panel {
                     if let Press { button, .. } = event.kind {
                         if button == 0x110 {
                             let (x, y) = (x as i32, y as i32);
+                            // Champ de recherche du volet : ouvre le
+                            // lanceur d'applications (rôle de la recherche
+                            // Windows 11 dans le menu Démarrer).
+                            if (20..MENU_W as i32 - 20).contains(&x)
+                                && (72..102).contains(&y)
+                            {
+                                eprintln!("{PROG}: [{:.3}] menu : recherche -> fuzzel", uptime());
+                                self.close_menu();
+                                self.launch("fuzzel");
+                                return;
+                            }
                             // Grille ÉPINGLÉES : tuiles (même géométrie
                             // que draw_menu). Câblage : Fichiers et
                             // Terminal lancent les apps internes,
