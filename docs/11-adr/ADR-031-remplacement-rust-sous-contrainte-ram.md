@@ -4,6 +4,8 @@
 - **Date** : 02/12/2026
 - **Décideurs** : porteur du projet, mainteneur
 - **Complète** : ADR-030 (bureau complet par réutilisation)
+- **Amendements** : 06/12/2026 (yazi), 07/12/2026 (outils de build), 08/12/2026 (Rio,
+  Luciole), 10/12/2026 (arbitrage lanceur, calcul et `> commande` retirés)
 
 ## Contexte
 
@@ -85,6 +87,21 @@ que s'il apporte une fonction qui manque.** La règle appliquée ici est donc :
    `--bind`. `phase_jemalloc` préconstruit donc jemalloc 5.3.1 avec le préfixe attendu et
    `JEMALLOC_OVERRIDE` fait sauter ce configure ; l'artefact reste sous `/build/work` et
    n'entre pas dans l'image.
+
+11. **Arbitrage du lanceur — calcul et `> commande` retirés** (amendement du 10/12/2026) :
+    REQ-SW-030 exigeait un lanceur couvrant applications, calcul et syntaxe `> commande`,
+    héritage de l'ancien `yaor-launcher`. `fuzzel`, retenu comme défaut, ne fournit ni
+    l'un ni l'autre, et le candidat à plugins (`anyrun`, GTK4) n'a jamais été construit ni
+    mesuré. L'écart est tranché par **révision de l'exigence** plutôt que par adoption :
+    (a) aucun test utilisateur réel n'a démontré le besoin (UX-003 n'a jamais été jouée) ;
+    (b) un lanceur à plugins ajoute un toolkit et des processus dont l'empreinte PSS
+    n'est pas mesurée, au risque de violer la règle des +5 % sans gain démontré ;
+    (c) le calcul et l'exécution de commande restent accessibles par le terminal Rio
+    (toujours en taskbar/dock). REQ-SW-030 est révisée en conséquence, UX-003 est retirée
+    du plan de tests et l'écart n° 9 de `99-review.md` est clos. `anyrun` reste l'option
+    `launcher` de `[clients]` (décision 5 inchangée) : si le besoin réapparaît, il passe
+    par le circuit complet (build hors-ligne → mesure PSS → validation visuelle) avant
+    toute adoption par défaut.
 
 9. **Outils de build ajoutés par les clients** (07/12/2026) : deux dépendances strictement
    nécessaires à la construction, jamais installées comme composants du bureau.

@@ -1,6 +1,6 @@
 # Design system : YAOR OS
 
-> **Version** 0.5 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
+> **Version** 0.6 · **Statut** Brouillon · **Dernière mise à jour** 10/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -95,7 +95,7 @@ restaure le rendu opaque v0.6.
 | Volet menu | Recherche, épinglées, utilisateur, alimentation | idem |
 | Carte de notification | Titre, corps, application, action de fermeture | `05-design/02-components.md` |
 | Centre de contrôle | Réseau, volume, luminosité, batterie, silence, verre, historique | idem |
-| Lanceur | Applications et mode dmenu (`fuzzel`) ; ni calcul ni `> commande` (écart n° 9, `99-review.md`) | idem |
+| Lanceur | Applications et mode dmenu (`fuzzel`) ; calcul et `> commande` hors périmètre (REQ-SW-030 révisée, ADR-031) | idem |
 | Sélecteur | Alt+Tab et vue d'ensemble | idem |
 | Réglages | Thème, bureau | idem |
 

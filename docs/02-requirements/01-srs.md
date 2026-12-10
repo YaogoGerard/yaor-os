@@ -1,6 +1,6 @@
 # SRS : spécification des exigences logicielles
 
-> **Version** 0.6 · **Statut** Brouillon · **Dernière mise à jour** 01/12/2026
+> **Version** 0.7 · **Statut** Brouillon · **Dernière mise à jour** 10/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 > **Décisions liées** ADR-000 à ADR-032
@@ -45,7 +45,7 @@ Méthodes de vérification : **T** test, **D** démonstration, **I** inspection,
 | REQ-SW-027 | Le bureau DOIT proposer une matière « verre » configurable (flou, opacité, teinte, rayon) appliquée au panel, au dock, au menu, aux barres de titre et aux outils superposés. | ADR-027 | v0.7 | T, D |
 | REQ-SW-028 | Le bureau DOIT proposer l'identité « Braise » (palette, typographie Inter, icônes vectorielles) comme thème par défaut, et le préset `flat` DOIT rester disponible. | ADR-028 | v0.7 | T, D |
 | REQ-SW-029 | Le système DOIT fournir des notifications locales (démon + CLI) même sans D-Bus : canal standard `org.freedesktop.Notifications` quand un bus est présent, repli YN1 sinon, avec historique persistant et mode « ne pas déranger ». | ADR-028, ADR-032 | v0.7 | T |
-| REQ-SW-030 | Le bureau DOIT fournir un centre de contrôle, un lanceur de recherche (applications, calcul, `> commande`) et un sélecteur Alt+Tab / vue d'ensemble. | ADR-028 | v0.7 | T, D |
+| REQ-SW-030 | Le bureau DOIT fournir un centre de contrôle, un lanceur de recherche d'applications et un sélecteur Alt+Tab / vue d'ensemble. (Révisée le 10/12/2026 : le calcul et la syntaxe `> commande` de l'ancien `yaor-launcher` sortent du périmètre — besoin non démontré et coût d'un lanceur à plugins incompatible avec la règle mémoire d'ADR-031 ; un tel lanceur reste sélectionnable par `[clients]`.) | ADR-028, ADR-031 | v0.7 | T, D |
 | REQ-SW-031 | Les raccourcis du bureau (lanceur, centre, vue d'ensemble, Alt+Tab) DOIVENT être définis dans la configuration `[keys]` et exécutés par le compositor. | ADR-028 | v0.7 | T |
 | REQ-SW-032 | Le rendu du bureau DOIT rester fonctionnel sans accélération GPU (rendu logiciel) et NE DOIT PAS échouer silencieusement lorsque le GPU est indisponible. | RG-012, ADR-024 | v0.4 | T |
 | REQ-SW-033 | L'image système DOIT fournir PipeWire et WirePlumber comme pile audio, sans remplacer cette fonction par un service audio YAOR concurrent. | ADR-024, RG-001 | v0.3 | T, I |

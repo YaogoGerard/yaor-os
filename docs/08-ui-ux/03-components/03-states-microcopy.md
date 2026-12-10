@@ -1,6 +1,6 @@
 # États et microcopie : YAOR OS
 
-> **Version** 0.2 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
+> **Version** 0.3 · **Statut** Brouillon · **Dernière mise à jour** 10/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -16,8 +16,9 @@ produit ; un nouveau message suit le même format.
 | Historique de notifications vide | « Aucune notification » |
 | Recherche sans résultat | « Aucun résultat » |
 
-> Le message « Tapez une commande après > » a été retiré : `fuzzel` ne fournit pas le
-> mode `> commande` (écart n° 9, `99-review.md`).
+> Le message « Tapez une commande après > » a été retiré : le mode `> commande` est
+> hors périmètre depuis la révision de REQ-SW-030 (10/12/2026, ADR-031 ; ex-écart
+> n° 9, clos).
 
 ## 2. États de chargement et de succès
 

@@ -1,6 +1,6 @@
 # Composants logiciels : YAOR OS
 
-> **Version** 0.5 · **Statut** Brouillon · **Dernière mise à jour** 06/12/2026
+> **Version** 0.6 · **Statut** Brouillon · **Dernière mise à jour** 10/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -42,7 +42,7 @@ livré : la capacité existe côté compositor, sans parcours utilisateur encore
 | Dock | `yaor-dock` | Dock flottant centré du profil macOS-like, sans zone exclusive |
 | Notifications | `yaor-notifyd`, `yaor-notify` ; `mako` (rôle `notifications`) | Démon YN1 (socket, historique, DND) et CLI d'envoi ; `mako` est sélectionnable par `[clients]` mais n'alimente pas l'historique |
 | Centre de contrôle | `yaor-center` | Réseau, volume, luminosité, batterie, silence, bascule verre, historique, alimentation |
-| Lanceur | `fuzzel` (client tiers) | Recherche d'applications et exécution ; rôle `launcher` de `[clients]` (ADR-030). `yaor-launcher` retiré — ni calculatrice ni `> commande` |
+| Lanceur | `fuzzel` (client tiers) | Recherche d'applications et exécution ; rôle `launcher` de `[clients]` (ADR-030). `yaor-launcher` retiré — calcul et `> commande` hors périmètre (REQ-SW-030 révisée, ADR-031) |
 | Sélecteur | `yaor-switcher` | Alt+Tab (validation au relâchement) et vue d'ensemble |
 | Réglages | `yaor-settings` | Application de réglage du thème et du bureau (mêmes fonctions que `yaor-ctl`) |
 | Surfaces superposées | `yaor-overlay` | Bouchon 1×1 + carte (ADR-029), sans tampon plein écran |

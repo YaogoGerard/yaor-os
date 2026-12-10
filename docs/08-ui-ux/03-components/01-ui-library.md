@@ -1,6 +1,6 @@
 # Bibliothèque de composants : YAOR OS
 
-> **Version** 0.2 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
+> **Version** 0.3 · **Statut** Brouillon · **Dernière mise à jour** 10/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -44,7 +44,7 @@ l'emblème ou le bouton menu et se ferme au clic extérieur ou sur Échap.
 |---|---|---|
 | Notification | Application, titre, corps, urgence | Clic, délai, ou action de fermeture |
 | Centre de contrôle | Réseau, volume, luminosité, batterie, silence, verre, historique, alimentation | Échap ou clic hors carte |
-| Lanceur (`fuzzel`) | Applications, mode dmenu ; ni calcul ni `> commande` (écart n° 9, `99-review.md`) | Échap, lancement, clic hors carte |
+| Lanceur (`fuzzel`) | Applications, mode dmenu ; calcul et `> commande` hors périmètre (REQ-SW-030 révisée, ADR-031) | Échap, lancement, clic hors carte |
 | Sélecteur | Fenêtres, titre, application | Relâchement d'Alt, Échap |
 
 Le centre et le sélecteur refusent une seconde instance (`yaor_sys::single_instance`) ;

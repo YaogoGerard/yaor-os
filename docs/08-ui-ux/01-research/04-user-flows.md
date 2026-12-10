@@ -1,6 +1,6 @@
 # Flux utilisateurs : YAOR OS
 
-> **Version** 0.4 · **Statut** En relecture · **Dernière mise à jour** 05/12/2026
+> **Version** 0.5 · **Statut** En relecture · **Dernière mise à jour** 10/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -101,8 +101,10 @@ Mod+Space -> fuzzel -> recherche d'applications (.desktop) -> lancement
 ```
 
 `fuzzel` remplace `yaor-launcher` depuis le 02/12/2026 (ADR-030, ADR-031) : il couvre la
-recherche d'applications et le mode dmenu, mais **ni le calcul ni la syntaxe `> commande`**
-de l'ancien lanceur. Cet écart avec REQ-SW-030 est consigné dans `99-review.md`.
+recherche d'applications et le mode dmenu. Le calcul et la syntaxe `> commande` de
+l'ancien lanceur sont **hors périmètre** depuis la révision de REQ-SW-030 (10/12/2026,
+ADR-031) ; un lanceur à plugins reste sélectionnable par `[clients]` si le besoin
+réapparaît.
 
 État : livré (rôle `launcher` de `[clients]`, défaut `fuzzel`).
 

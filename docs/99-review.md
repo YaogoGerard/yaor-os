@@ -1,6 +1,6 @@
 # Revue de conformité documentaire : RECIPE v4.0
 
-> **Version** 0.9 · **Statut** En relecture · **Dernière mise à jour** 10/12/2026
+> **Version** 0.10 · **Statut** En relecture · **Dernière mise à jour** 10/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** référent technique et référent protection des données à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -66,10 +66,10 @@ dans la foulée (renvoi vers `TEST-SEC-001`, étape 1).
 8. `ext-idle-notify-v1`, `ext-session-lock-v1` et `ext-data-control-v1` sont exposés par le
    compositor, mais aucun client de verrouillage ou de veille n'est livré et leur
    interopérabilité n'a pas été validée en QEMU.
-9. `REQ-SW-030` exige un lanceur couvrant applications, calcul et `> commande` ; le lanceur
-   retenu, `fuzzel`, ne fournit que la recherche d'applications (et le mode dmenu). L'écart
-   doit être tranché : réviser l'exigence ou adopter un lanceur extensible (ADR-031 cite
-   anyrun comme candidat).
+9. Clos le 10/12/2026 : REQ-SW-030 a été révisée (ADR-031, amendement n° 11) — le lanceur
+   couvre la recherche d'applications ; le calcul et `> commande` sortent du périmètre
+   (besoin non démontré, coût mémoire d'un lanceur à plugins non mesuré). `anyrun` reste
+   l'option `[clients] launcher` si le besoin réapparaît.
 10. `REQ-SW-022` exige la signature des ISO distribuées, mais `scripts/06_make_iso.sh` signe
     seulement si `YAOR_GPG_KEY` est défini et ne bloque pas une publication sans signature.
     La clé et la garde de release ne sont pas définies ; `TEST-SEC-001` ne peut pas être

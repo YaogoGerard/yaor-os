@@ -1,6 +1,6 @@
 # Rapport de test : YAOR OS v0.7
 
-> **Version** 0.11 · **Statut** En relecture · **Dernière mise à jour** 10/12/2026
+> **Version** 0.12 · **Statut** En relecture · **Dernière mise à jour** 10/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** 10/12/2026 (session QEMU, § 4d) · **Périmètre** build + session desktop + trois profils + outils superposés + clients tiers
 
@@ -211,8 +211,8 @@ D-Bus `GetServerInformation`, capacités, `Notify`, historique, `CloseNotificati
   disposition, CPU, notifications et date.
 - Les tuiles du dock agissent (lancement/activation/minimisation) mais n'ont ni survol
   animé ni menu contextuel.
-- Lanceur : pas de calcul (`2+3*4`) ni de syntaxe `> commande` (écart n° 9, à trancher
-  au chantier suivant).
+- Lanceur : pas de calcul (`2+3*4`) ni de syntaxe `> commande` — tranché le 10/12/2026
+  par la révision de REQ-SW-030 (ADR-031, amendement n° 11) ; l'écart n° 9 est clos.
 
 ### Limites fonctionnelles du shell v0.7
 
@@ -266,6 +266,8 @@ D-Bus `GetServerInformation`, capacités, `Notify`, historique, `CloseNotificati
 
 ## 8. Historique
 
+- v0.11 (10/12/2026) : arbitrage du lanceur — REQ-SW-030 révisée (applications seules),
+  UX-003 retirée, écart n° 9 clos (ADR-031, amendement n° 11).
 - v0.11 (10/12/2026) : clôture v0.7 en QEMU sur l'ISO
   `9877368a291e0bc61c51604768776c3a486198b0c63f6452d20d88ca26bb404d` (§ 4d) — trois
   profils et bascule à chaud, dock/taskbar actifs, lanceur rendu (correctif frame callbacks

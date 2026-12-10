@@ -1,6 +1,6 @@
 # Feuille de route : YAOR OS
 
-> **Version** 0.5 · **Statut** Brouillon · **Dernière mise à jour** 06/12/2026
+> **Version** 0.6 · **Statut** Brouillon · **Dernière mise à jour** 10/12/2026
 > **Responsable** porteur du projet · **Relecteurs** référent technique et référent UX à désigner
 > **Vérifié le** — · **Périmètre** —
 > **Décision d'architecture** ADR-030
@@ -71,10 +71,10 @@ Les critères détaillés et l'état des preuves sont dans `01-product/06-milest
 4. Ne retirer aucun client YAOR avant un pilote concluant et une parité des fonctions
    nécessaires. *(Note du 06/12/2026 : ADR-031 a depuis acté le remplacement de
    `yaor-launcher` par `fuzzel`, de `yaor-term` par `foot` et de `yaor-files` par
-   `yazi` ; la parité du lanceur n'est pas complète — ni calcul ni `> commande`,
-   écart n° 9 de `99-review.md`. **Amendement du 08/12/2026 :** `foot` et `yazi` ont
-   eux-mêmes cédé leurs rôles par défaut à `rio` (terminal) et `luciole`
-   (gestionnaire de fichiers graphique), cf. ADR-031.)*
+   `yazi`. **Amendement du 08/12/2026 :** `foot` et `yazi` ont eux-mêmes cédé leurs
+   rôles par défaut à `rio` (terminal) et `luciole` (gestionnaire de fichiers
+   graphique), cf. ADR-031. REQ-SW-030 a été révisée le 10/12/2026 : le calcul et
+   `> commande` sortent du périmètre du lanceur, l'écart n° 9 est clos.)*
 
 ### Étape C — Construire l'expérience complète
 

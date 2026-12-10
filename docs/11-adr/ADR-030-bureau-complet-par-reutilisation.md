@@ -11,6 +11,11 @@
 > pour le lanceur (ni calcul ni `> commande`, écart n° 9 de `99-review.md`) ; ce
 > point reste un écart assumé, pas une parité démontrée.
 >
+> **Mise à jour (10/12/2026).** L'écart n° 9 est clos par révision de REQ-SW-030
+> (ADR-031, amendement n° 11) : le lanceur couvre la recherche d'applications ; le
+> calcul et `> commande` sont hors périmètre. La parité fonctionnelle visée est celle
+> de l'exigence révisée, pas celle de l'ancien `yaor-launcher`.
+>
 > **Mise à jour (08/12/2026).** Les rôles `terminal` et `files` changent encore de
 > fournisseur : `foot` cède la place à **Rio 0.5.20** et `yazi` à **Luciole 1.0.0**,
 > client graphique Wayland lancé directement (ADR-031, amendement du 08/12/2026). La

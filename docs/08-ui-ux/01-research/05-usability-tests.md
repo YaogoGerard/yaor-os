@@ -1,6 +1,6 @@
 # Protocole de test d'utilisabilité : YAOR OS
 
-> **Version** 0.2 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
+> **Version** 0.3 · **Statut** Brouillon · **Dernière mise à jour** 10/12/2026
 > **Responsable** porteur du projet · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -25,9 +25,10 @@ et cadre de protection appropriés.
 | UX-002 | Ouvrir le lanceur, trouver une application et la lancer | Réussite, temps, erreurs |
 | UX-003 | Rechercher un calcul puis lancer une commande connue | Compréhension du mode `>` et résultat correct |
 
-> **Non exécutable en v0.7** : `fuzzel` ne fournit ni calcul ni syntaxe `> commande`
-> (écart n° 9, `99-review.md`). La tâche ne pourra être jouée qu'après adoption d'un
-> lanceur couvrant ces deux fonctions (candidat `anyrun`, ADR-031).
+> **Retirée du périmètre le 10/12/2026** : REQ-SW-030 a été révisée (ADR-031) — le
+> calcul et la syntaxe `> commande` ne sont plus exigés du lanceur. La tâche UX-003
+> n'est donc plus jouable telle quelle ; si le besoin réapparaît, elle reviendra avec
+> l'adoption éventuelle d'un lanceur à plugins (`anyrun`, sélectionnable par `[clients]`).
 | UX-004 | Ouvrir le centre et repérer le volume quand le mixer est indisponible | Compréhension de l'absence de contrôle |
 | UX-005 | Retrouver une notification passée et désactiver le mode Ne pas déranger | Réussite, erreurs, compréhension de l'effet |
 | UX-006 | Lire des libellés sur arrière-plan clair et sombre avec thème verre | Erreurs de lecture, demandes de zoom, contraste perçu |

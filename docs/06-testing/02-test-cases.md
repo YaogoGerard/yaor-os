@@ -602,9 +602,10 @@ DND respecté sauf critique, identifiants cohérents entre D-Bus et YN1. Script 
 Résultat attendu : chaque outil s'ouvre et se ferme ; une seule instance par outil ;
 aucune surface plein écran résidente.
 
-**Écart connu (n° 9 de `99-review.md`).** `fuzzel` ne fournit ni le calcul
-(`2+3*4`) ni la syntaxe `> commande` promis par REQ-SW-030 : ces deux contrôles ne sont
-donc **pas exécutables** avec le lanceur actuel. Le cas ne les déclare pas verts.
+**Périmètre (REQ-SW-030 révisée le 10/12/2026, ADR-031).** Le calcul
+(`2+3*4`) et la syntaxe `> commande` de l'ancien `yaor-launcher` sont **hors périmètre** ;
+aucun contrôle ne les attend. Un lanceur à plugins (anyrun) reste sélectionnable par
+`[clients]` si le besoin réapparaît.
 
 ### TEST-KEYS-001 — Raccourcis configurables
 **Vérifie :** REQ-SW-031
