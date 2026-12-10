@@ -445,8 +445,8 @@ livrés dans `maquettes/ui-ux/screens/` et `docs/07-brand/`.
 Activer le profil « barre de menus supérieure + dock » et vérifier la disposition.
 
 Rendu cible : [`../../maquettes/ui-ux/screens/profil-macos.png`](../../maquettes/ui-ux/screens/profil-macos.png)
-(barre de menus, dock centré, feux tricolores ambre, dialog « Profils
-de bureau »). Jalon v0.6 étape 2.
+(barre de menus, dock centré, feux tricolores rouge/jaune/vert groupés
+à gauche, dialog « Profils de bureau »). Jalon v0.6 étape 2.
 
 **v0.6 étape 2 — dock livré (`yaor-dock`)**. Les contrôles ci-dessous
 ont été exécutés par le harnais historique `t-yaor-dock.py` (hors dépôt,

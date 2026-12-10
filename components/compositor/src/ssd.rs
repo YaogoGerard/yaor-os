@@ -56,7 +56,8 @@ fn lighten(color: u32, amount: f64) -> u32 {
 
 /// Hauteur de la barre de titre (px logiques).
 pub const HEADER_H: i32 = 28;
-/// Largeur des boutons (zones de clic QA).
+/// Largeur des boutons de légende Windows (zones de clic QA) ; les feux
+/// macOS utilisent des zones compactes de 24 px pour rester groupés.
 pub const BUTTON_W: u32 = 32;
 /// Épaisseur de la bordure de focus (px logiques).
 pub const BORDER_W: i32 = 2;
@@ -200,11 +201,11 @@ pub(crate) fn shadow_buffer(w: i32, h: i32, focused: bool) -> MemoryRenderBuffer
 }
 
 /// Barre de titre : fond à coins supérieurs arrondis, boutons de
-/// légende selon le profil (Windows à droite / feux macOS à gauche),
+/// légende selon le profil (Windows à droite / feux macOS groupés à gauche),
 /// rendus dans UN buffer mémoire reconstruit seulement si
 /// géométrie/survol/focus/profil changent. Hit-test sur la position du pointeur en coordonnées
 /// LOCALES à l'élément (Smithaye passe `MotionEvent.location - loc`
-/// aux cibles pointeur) — les zones de clic 32 px sont inchangées.
+/// aux cibles pointeur) — zones de clic compactes de 24 px en macOS.
 #[derive(Debug, Clone)]
 pub struct HeaderBar {
     pub pointer_loc: Option<Point<f64, Logical>>,
@@ -224,7 +225,7 @@ pub struct HeaderBar {
 
 /// Barre de titre : construction du buffer. Deux grammaires selon le
 /// profil élu (`crate::config::is_macos`) :
-///   - macOS-like : pastilles « feu tricolore » RONDES à GAUCHE
+///   - macOS-like : pastilles « feu tricolore » RONDES et groupées à GAUCHE
 ///     (fermer rouge, minimiser jaune, agrandir vert), titre centré ;
 ///   - Classique (et aucun profil) : boutons de légende Windows 11 à
 ///     DROITE (réduire –, agrandir □, fermer ×), titre à gauche.
@@ -319,9 +320,9 @@ fn header_pixels(
             [p.button_bg; 3]
         };
         let centers = [
-            (3 * BUTTON_W as i32 / 2, cy, close_hover),   // fermer (la 1re)
-            (3 * BUTTON_W as i32 + BUTTON_W as i32 / 2, cy, min_hover), // minimiser
-            (5 * BUTTON_W as i32 + BUTTON_W as i32 / 2, cy, max_hover), // agrandir
+            (12, cy, close_hover),
+            (36, cy, min_hover),
+            (60, cy, max_hover),
         ];
         for (i, &(cx, cy, hover)) in centers.iter().enumerate() {
             let base = couleurs[i];
@@ -514,9 +515,9 @@ impl HeaderBar {
         let w = self.width;
         match self.pointer_loc.as_ref().map(|l| l.x) {
             // macOS-like : fermer (la plus à gauche), minimiser, agrandir.
-            Some(x) if mac && x < BUTTON_W as f64 => Some(SsdClick::Close),
-            Some(x) if mac && x < 2.0 * BUTTON_W as f64 => Some(SsdClick::Minimize),
-            Some(x) if mac && x < 3.0 * BUTTON_W as f64 => Some(SsdClick::ToggleMaximize),
+            Some(x) if mac && x < 24.0 => Some(SsdClick::Close),
+            Some(x) if mac && x < 48.0 => Some(SsdClick::Minimize),
+            Some(x) if mac && x < 72.0 => Some(SsdClick::ToggleMaximize),
             // Classique : réduire, agrandir, fermer depuis la droite.
             Some(x) if !mac && x >= w.saturating_sub(BUTTON_W) as f64 => Some(SsdClick::Close),
             Some(x) if !mac && x >= w.saturating_sub(2 * BUTTON_W) as f64 => {
@@ -547,14 +548,15 @@ impl HeaderBar {
         };
 
         // Zones de survol (x logiques) : À GAUCHE en macOS-like
-        // (fermer [0,32), minimiser [32,64), agrandir [64,96)), À DROITE
+        // (zones de clic de 24 px : fermer [0,24), minimiser [24,48),
+        // agrandir [48,72)), À DROITE
         // en Classique (réduire, agrandir, fermer collé au bord droit).
         let mac = crate::config::is_macos();
         let (close_hover, min_hover, max_hover) = if mac {
             (
-                hover(&self.pointer_loc, 0, BUTTON_W),
-                hover(&self.pointer_loc, BUTTON_W, 2 * BUTTON_W),
-                hover(&self.pointer_loc, 2 * BUTTON_W, 3 * BUTTON_W),
+                hover(&self.pointer_loc, 0, 24),
+                hover(&self.pointer_loc, 24, 48),
+                hover(&self.pointer_loc, 48, 72),
             )
         } else {
             let r0 = width.saturating_sub(BUTTON_W);
@@ -908,9 +910,27 @@ mod tests {
             let i = ((y * w + x) * 4) as usize;
             (p[i + 2], p[i + 1], p[i])
         };
-        // macOS : pastille rouge en haut-gauche (centre de la 1re pastille).
-        let (r, g, b) = at(&mac, 3 * BUTTON_W as i32 / 2, h / 2);
+        // macOS : feux groupés en haut-gauche comme les commandes Apple.
+        let (r, g, b) = at(&mac, 12, h / 2);
         assert!(r > 180 && g < 150 && b < 150, "feu fermer rouge : {r},{g},{b}");
+        let (r_mid, g_mid, b_mid) = at(&mac, 36, h / 2);
+        assert!(
+            r_mid > 180 && g_mid > 100 && b_mid < 100,
+            "feu minimiser jaune : {r_mid},{g_mid},{b_mid}"
+        );
+        let (r_end, g_end, b_end) = at(&mac, 60, h / 2);
+        assert!(
+            r_end < 100 && g_end > 150 && b_end < 120,
+            "feu agrandir vert : {r_end},{g_end},{b_end}"
+        );
+        // Les feux macOS forment un groupe de 3 pastilles compactes :
+        // le centre vert (x=60) est à 48 px du centre rouge (x=12),
+        // pas à 128 px comme dans l'ancienne répartition.
+        let (r_gap, g_gap, b_gap) = at(&mac, 84, h / 2);
+        assert!(
+            r_gap < 100 && g_gap < 100 && b_gap < 100,
+            "espace après la troisième pastille : {r_gap},{g_gap},{b_gap}"
+        );
         // Classique : aucune pastille à gauche (haut de la barre sombre),
         // croix claire à droite.
         let (r2, _g2, _b2) = at(&win, 3 * BUTTON_W as i32 / 2, 4);
