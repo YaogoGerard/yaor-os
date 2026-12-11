@@ -13,8 +13,10 @@
 
 use image::ImageReader;
 
+pub mod apps;
 pub mod icons;
 
+pub use apps::{applications, AppEntry};
 pub use icons::{app_icon, app_name};
 
 /// Image décodée en RGBA8 (une ligne = `w * 4` octets).

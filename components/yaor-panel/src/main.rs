@@ -98,12 +98,17 @@ fn uptime() -> f64 {
 const BAR_H: u32 = 24;
 /// Largeur du bouton menu (px logiques) — profil sans élection.
 const BTN_W: u32 = 60;
-/// Dimensions du volet menu (design Classique à l'échelle 1280 :
-/// 450x528 à 1920 → 300x352) : centré horizontalement, au-dessus de
-/// la taskbar (marge 10 px au-dessus de la zone exclusive de la taskbar).
-const MENU_W: u32 = 300;
-const MENU_H: u32 = 352;
+/// Dimensions du volet menu (v0.8 lot A — agrandi pour la recherche
+/// fonctionnelle, la section « Toutes les applications » et le menu
+/// d'alimentation) : centré horizontalement, au-dessus de la taskbar
+/// (marge 10 px au-dessus de la zone exclusive de la taskbar).
+const MENU_W: u32 = 340;
+const MENU_H: u32 = 520;
 const MENU_GAP: i32 = 10;
+/// Hauteur d'une ligne d'application dans les listes du menu.
+const MENU_ROW_H: i32 = 28;
+/// Zone basse du menu (séparateur + utilisateur + power) : 50 px.
+const MENU_FOOTER_H: i32 = 50;
 /// Géométrie de la grille ÉPINGLÉES (coordonnées volet) : tuiles 50 px
 /// arrondies, 4 colonnes (pas 62 — gouttière 12), 2 rangées (pas 78 :
 /// tuile + libellé + espace).
@@ -580,6 +585,13 @@ struct Panel {
     /// à la fermeture (la destruction des objets wayland démappe la
     /// couche côté compositor, cf. shell.rs layer_destroyed).
     menu: Option<LayerSurface>,
+    /// Catalogue des applications installées (v0.8 lot A) — scanné au
+    /// démarrage depuis les `.desktop` ; recherche et liste complète.
+    apps: Vec<yaor_assets::AppEntry>,
+    /// Texte de recherche du menu (saisie clavier exclusive du volet).
+    search: String,
+    /// Sous-menu d'alimentation ouvert (Veille / Redémarrer / Éteindre).
+    power_open: bool,
     /// Dialog « Profils de bureau » (overlay, profil macOS-like) —
     /// carte sélectionnée 0..3, appliquée via yaor-ctl.
     dialog: Option<LayerSurface>,
@@ -633,10 +645,102 @@ fn menu_origin(cw: i32, ch: i32, taskbar_visible: bool) -> (i32, i32) {
     ((sw - cw) / 2, sh - tb - MENU_GAP - ch)
 }
 
+/// Ordonnée du haut de la liste d'applications du menu : après la grille
+/// ÉPINGLÉES si la recherche est vide (section « Toutes les
+/// applications »), juste sous le champ de recherche sinon (résultats).
+fn menu_list_y(search: &str) -> i32 {
+    if search.is_empty() { 312 } else { 116 }
+}
+
+/// Nombre de lignes d'applications visibles entre `menu_list_y` et le
+/// bas du volet (au-dessus du séparateur du footer).
+fn menu_list_capacity(search: &str) -> usize {
+    let bottom = MENU_H as i32 - MENU_FOOTER_H - 8;
+    ((bottom - menu_list_y(search)) / MENU_ROW_H).max(0) as usize
+}
+
+/// Applications affichées dans la liste du menu : catalogue filtré par la
+/// recherche, tronqué à la capacité d'affichage. Recherche vide =
+/// catalogue complet (section « Toutes les applications »).
+fn menu_list_apps<'a>(
+    apps: &'a [yaor_assets::AppEntry],
+    search: &str,
+) -> Vec<&'a yaor_assets::AppEntry> {
+    let cap = menu_list_capacity(search);
+    yaor_assets::apps::filter(apps, search)
+        .into_iter()
+        .take(cap)
+        .collect()
+}
+
+/// Index de la ligne d'application sous l'ordonnée `y` du volet, si le
+/// point est dans la liste (mêmes positions que le rendu — clic).
+fn menu_app_at(apps: &[yaor_assets::AppEntry], search: &str, y: i32) -> Option<usize> {
+    let list = menu_list_apps(apps, search);
+    let y0 = menu_list_y(search);
+    if y < y0 {
+        return None;
+    }
+    let idx = ((y - y0) / MENU_ROW_H) as usize;
+    (idx < list.len()).then_some(idx)
+}
+
+/// Entrées du sous-menu d'alimentation : (libellé, action systemctl).
+/// Pas de « Verrouiller » tant qu'aucun client ext-session-lock n'est
+/// livré (écart documenté v0.7) — aucune option factice.
+const POWER_ITEMS: &[(&str, &str)] = &[
+    ("Veille", "suspend"),
+    ("Redémarrer", "reboot"),
+    ("Éteindre", "poweroff"),
+];
+/// Géométrie du sous-menu power : petit volet au-dessus du bouton.
+const POWER_W: i32 = 160;
+const POWER_ROW_H: i32 = 32;
+
+fn power_menu_rect() -> (i32, i32, i32, i32) {
+    let h = POWER_ROW_H * POWER_ITEMS.len() as i32 + 8;
+    let uy = MENU_H as i32 - MENU_FOOTER_H;
+    (MENU_W as i32 - POWER_W - 16, uy - h - 6, POWER_W, h)
+}
+
+/// Dessine une ligne d'application (icône 20 px + nom) dans une liste du
+/// menu. `selected` surligne la ligne (premier résultat de recherche).
+fn draw_app_row(
+    canvas: &mut [u8],
+    cw: i32,
+    ch: i32,
+    app: &yaor_assets::AppEntry,
+    y: i32,
+    selected: bool,
+) {
+    if selected {
+        fill_rrect(canvas, cw, ch, 16, y - 2, MENU_W as i32 - 32, MENU_ROW_H, 7, th().button_bg);
+    }
+    if !blit_app_icon(canvas, cw, ch, &app.id, 28, y + 4, 20) {
+        // Repli : pastille accentuée avec l'initiale du nom.
+        fill_circle(canvas, cw, ch, 38, y + 14, 10, th().accent);
+        let initial = app.name.chars().next().unwrap_or('?').to_string();
+        let lw = text::text_width(&initial, 11, Weight::Bold);
+        text::draw_text(canvas, cw, ch, &initial, 38 - lw / 2, y + 8, 11, Weight::Bold, th().panel_bg);
+    }
+    text::draw_text(canvas, cw, ch, &app.name, 58, y + 7, 12, Weight::Regular, th().text_fg);
+}
+
 /// Rendu du volet menu dans un canvas `cw`×`ch` (pur : aucune dépendance
 /// Wayland — testé et rendu en image hors session). Le flou du fond est
 /// échantillonné à la position ÉCRAN du volet [`menu_origin`] (E-02).
-fn paint_menu(canvas: &mut [u8], cw: i32, ch: i32, taskbar_visible: bool) {
+/// v0.8 lot A : recherche fonctionnelle (`search`), section « Toutes les
+/// applications » (`apps` = catalogue `.desktop`) et sous-menu
+/// d'alimentation (`power_open`).
+fn paint_menu(
+    canvas: &mut [u8],
+    cw: i32,
+    ch: i32,
+    taskbar_visible: bool,
+    search: &str,
+    apps: &[yaor_assets::AppEntry],
+    power_open: bool,
+) {
     paint_bg(
         canvas,
         cw,
@@ -652,87 +756,123 @@ fn paint_menu(canvas: &mut [u8], cw: i32, ch: i32, taskbar_visible: bool) {
         canvas, cw, ch, "OS", 76, 52, 10, Weight::Bold, 3, th().accent,
     );
 
-    // Champ de recherche : pilule sombre, placeholder grisé.
+    // Champ de recherche FONCTIONNEL : texte saisi + curseur, ou
+    // placeholder grisé. La saisie clavier arrive par press_key (le
+    // volet a le clavier exclusif).
     fill_rrect(canvas, cw, ch, 20, 72, MENU_W as i32 - 40, 30, 15, th().button_bg);
     yaor_ui::draw_icon(canvas, cw, ch, yaor_ui::Icon::Search, 32, 79, 16, th().text_gray);
-    text::draw_text(
-        canvas,
-        cw,
-        ch,
-        "Rechercher une application…",
-        56,
-        80,
-        12,
-        Weight::Regular,
-        th().text_gray,
-    );
-
-    // Section ÉPINGLÉES + grille 4x2 (tuiles 50 px, 3 styles,
-    // libellés minuscules sous chaque tuile).
-    let eping = "ÉPINGLÉES";
-    text::draw_text_baseline_tracked(
-        canvas,
-        cw,
-        ch,
-        eping,
-        22,
-        112,
-        9,
-        Weight::Bold,
-        2,
-        th().text_gray,
-    );
-    for (idx, (label, _monogramme, _style)) in MENU_PINS.iter().enumerate() {
-        let col = (idx % 4) as i32;
-        let row = (idx / 4) as i32;
-        let tx = MENU_GRID_X + col * MENU_TILE_STEP as i32;
-        let ty = MENU_GRID_Y + row * MENU_TILE_PITCH as i32;
-        // Icône RÉELLE de l'application quand le système en expose une
-        // (freedesktop : .desktop `Icon=` → thème d'icônes) : tuile plate
-        // facon Windows 11, l'icône porte ses propres couleurs. Sinon on
-        // garde la tuile « squircle » et le glyphe maison.
-        let live_icon = pin_app_id(label)
-            .is_some_and(|id| {
-                let pad = 8;
-                blit_app_icon(
-                    canvas,
-                    cw,
-                    ch,
-                    id,
-                    tx + pad,
-                    ty + pad,
-                    MENU_TILE as i32 - pad * 2,
-                )
-            });
-        if !live_icon {
-            // v0.7 : tuile « squircle » dessinée (dégradé, reflet, icône) ;
-            // les applications pas encore livrées sont fondues dans le fond.
-            let (mut st, live) = pin_style(label);
-            if !live {
-                st.top = yaor_ui::icons::mix(st.top, th().panel_bg, 0.62);
-                st.bottom = yaor_ui::icons::mix(st.bottom, th().panel_bg, 0.62);
-            }
-            let glyph = if live { 0xFFFFFFFF } else { yaor_ui::icons::mix(0xFFFFFFFF, th().panel_bg, 0.45) };
-            yaor_ui::draw_tile(canvas, cw, ch, tx, ty, MENU_TILE as i32, st, glyph);
-        }
-        // Libellé centré sous la tuile.
-        let lw = text::text_width(label, 10, Weight::Regular);
+    if search.is_empty() {
         text::draw_text(
             canvas,
             cw,
             ch,
-            label,
-            tx + (MENU_TILE as i32 - lw) / 2,
-            ty + MENU_TILE as i32 + 5,
-            10,
+            "Rechercher une application…",
+            56,
+            80,
+            12,
             Weight::Regular,
-            th().text_fg,
+            th().text_gray,
+        );
+    } else {
+        text::draw_text(canvas, cw, ch, search, 56, 80, 12, Weight::Regular, th().text_fg);
+        let cx = 56 + text::text_width(search, 12, Weight::Regular) + 2;
+        fill_rect(canvas, cw, ch, cx, 79, 1, 16, th().accent);
+    }
+
+    if search.is_empty() {
+        // Section ÉPINGLÉES + grille 4x2 (tuiles 50 px, 3 styles,
+        // libellés minuscules sous chaque tuile).
+        let eping = "ÉPINGLÉES";
+        text::draw_text_baseline_tracked(
+            canvas,
+            cw,
+            ch,
+            eping,
+            22,
+            112,
+            9,
+            Weight::Bold,
+            2,
+            th().text_gray,
+        );
+        for (idx, (label, _monogramme, _style)) in MENU_PINS.iter().enumerate() {
+            let col = (idx % 4) as i32;
+            let row = (idx / 4) as i32;
+            let tx = MENU_GRID_X + col * MENU_TILE_STEP as i32;
+            let ty = MENU_GRID_Y + row * MENU_TILE_PITCH as i32;
+            let live_icon = pin_app_id(label)
+                .is_some_and(|id| {
+                    let pad = 8;
+                    blit_app_icon(
+                        canvas,
+                        cw,
+                        ch,
+                        id,
+                        tx + pad,
+                        ty + pad,
+                        MENU_TILE as i32 - pad * 2,
+                    )
+                });
+            if !live_icon {
+                let (mut st, live) = pin_style(label);
+                if !live {
+                    st.top = yaor_ui::icons::mix(st.top, th().panel_bg, 0.62);
+                    st.bottom = yaor_ui::icons::mix(st.bottom, th().panel_bg, 0.62);
+                }
+                let glyph = if live { 0xFFFFFFFF } else { yaor_ui::icons::mix(0xFFFFFFFF, th().panel_bg, 0.45) };
+                yaor_ui::draw_tile(canvas, cw, ch, tx, ty, MENU_TILE as i32, st, glyph);
+            }
+            let lw = text::text_width(label, 10, Weight::Regular);
+            text::draw_text(
+                canvas,
+                cw,
+                ch,
+                label,
+                tx + (MENU_TILE as i32 - lw) / 2,
+                ty + MENU_TILE as i32 + 5,
+                10,
+                Weight::Regular,
+                th().text_fg,
+            );
+        }
+        // Section TOUTES LES APPLICATIONS : catalogue `.desktop`.
+        text::draw_text_baseline_tracked(
+            canvas,
+            cw,
+            ch,
+            "TOUTES LES APPLICATIONS",
+            22,
+            296,
+            9,
+            Weight::Bold,
+            2,
+            th().text_gray,
         );
     }
 
-    // Séparateur + rangée utilisateur : avatar + nom, bouton
-    // power (anneau + barre verticale).
-    let uy = MENU_H as i32 - 50;
+    // Liste d'applications (catalogue complet ou résultats filtrés).
+    let list = menu_list_apps(apps, search);
+    if list.is_empty() {
+        text::draw_text(
+            canvas,
+            cw,
+            ch,
+            if search.is_empty() { "Aucune application installée" } else { "Aucun résultat" },
+            28,
+            menu_list_y(search) + 8,
+            12,
+            Weight::Regular,
+            th().text_gray,
+        );
+    }
+    for (idx, app) in list.iter().enumerate() {
+        // Le premier résultat de recherche est surligné (Entrée le lance).
+        let selected = !search.is_empty() && idx == 0;
+        draw_app_row(canvas, cw, ch, app, menu_list_y(search) + idx as i32 * MENU_ROW_H, selected);
+    }
+
+    // Séparateur + rangée utilisateur : avatar + nom, bouton power.
+    let uy = MENU_H as i32 - MENU_FOOTER_H;
     fill_rect(canvas, cw, ch, 20, uy, MENU_W as i32 - 40, 1, th().separator);
     fill_circle(canvas, cw, ch, 33, uy + 25, 13, th().button_bg);
     yaor_ui::draw_icon(canvas, cw, ch, yaor_ui::Icon::User, 24, uy + 16, 18, th().accent);
@@ -759,6 +899,17 @@ fn paint_menu(canvas: &mut [u8], cw: i32, ch: i32, taskbar_visible: bool) {
         th().button_bg,
     );
     yaor_ui::draw_icon(canvas, cw, ch, yaor_ui::Icon::Power, MENU_W as i32 - 46, uy + 17, 18, th().accent);
+
+    // Sous-menu d'alimentation (v0.8 lot A) : actions RÉELLES systemctl.
+    if power_open {
+        let (px, py, pw, ph) = power_menu_rect();
+        fill_rrect(canvas, cw, ch, px, py, pw, ph, 10, th().button_bg);
+        for (idx, (label, _)) in POWER_ITEMS.iter().enumerate() {
+            let y = py + 4 + idx as i32 * POWER_ROW_H;
+            yaor_ui::draw_icon(canvas, cw, ch, yaor_ui::Icon::Power, px + 12, y + 7, 16, th().accent);
+            text::draw_text(canvas, cw, ch, label, px + 36, y + 9, 12, Weight::Regular, th().text_fg);
+        }
+    }
 }
 
 // --- Tray v0.7 : icônes dessinées -----------------------------------------------
@@ -1211,7 +1362,15 @@ impl Panel {
             .pool
             .create_buffer(w as i32, h as i32, stride, wl_shm::Format::Argb8888)
             .expect("création du buffer de menu");
-        paint_menu(canvas, w as i32, h as i32, self.taskbar_visible);
+        paint_menu(
+            canvas,
+            w as i32,
+            h as i32,
+            self.taskbar_visible,
+            &self.search,
+            &self.apps,
+            self.power_open,
+        );
         layer
             .wl_surface()
             .damage_buffer(0, 0, w as i32, h as i32);
@@ -1443,6 +1602,29 @@ impl Panel {
             drop(menu);
             eprintln!("{PROG}: [{:.3}] menu fermé", uptime());
         }
+        // La recherche et le sous-menu power ne survivent pas à une
+        // réouverture (comme Windows 11 : volet neuf à chaque ouverture).
+        self.search.clear();
+        self.power_open = false;
+    }
+
+    /// Redessine le volet menu ouvert (recherche, sous-menu power).
+    fn redraw_menu(&mut self) {
+        if let Some(menu) = self.menu.clone() {
+            self.draw_menu(&menu);
+        }
+    }
+
+    /// Lance une application du catalogue `.desktop` : la commande
+    /// `Exec=` est scindée en binaire + arguments (field codes déjà
+    /// retirés par `yaor_assets::apps`), puis le volet se referme.
+    fn launch_catalog_app(&mut self, app: &yaor_assets::AppEntry) {
+        let mut words = app.exec.split_whitespace();
+        if let Some(bin) = words.next() {
+            let args: Vec<&str> = words.collect();
+            self.launch_args(bin, &args);
+        }
+        self.close_menu();
     }
 
     // ------------------------------------------------------------------
@@ -1958,9 +2140,52 @@ impl KeyboardHandler for Panel {
         _: u32,
         event: KeyEvent,
     ) {
-        // Menu ouvert : Escape referme (le clavier nous est exclusif).
-        if self.menu.is_some() && event.keysym == Keysym::Escape {
-            self.close_menu();
+        // Menu ouvert (clavier exclusif) : saisie de la recherche,
+        // Entrée lance le premier résultat, Échap dépile (sous-menu
+        // power → recherche → fermeture).
+        if self.menu.is_none() {
+            return;
+        }
+        match event.keysym {
+            Keysym::Escape => {
+                if self.power_open {
+                    self.power_open = false;
+                    self.redraw_menu();
+                } else if !self.search.is_empty() {
+                    self.search.clear();
+                    self.redraw_menu();
+                } else {
+                    self.close_menu();
+                }
+            }
+            Keysym::BackSpace if !self.power_open => {
+                if self.search.pop().is_some() {
+                    self.redraw_menu();
+                }
+            }
+            Keysym::Return | Keysym::KP_Enter if !self.power_open => {
+                // Entrée : lance le premier résultat (catalogue filtré).
+                let first = menu_list_apps(&self.apps, &self.search)
+                    .first()
+                    .map(|app| (*app).clone());
+                if let Some(app) = first {
+                    self.launch_catalog_app(&app);
+                }
+            }
+            _ if !self.power_open => {
+                // Caractères imprimables → recherche (filtrage en direct).
+                if let Some(txt) = event.utf8.as_deref() {
+                    let printable: String = txt
+                        .chars()
+                        .filter(|c| !c.is_control())
+                        .collect();
+                    if !printable.is_empty() {
+                        self.search.push_str(&printable);
+                        self.redraw_menu();
+                    }
+                }
+            }
+            _ => {}
         }
     }
 
@@ -2140,22 +2365,37 @@ impl PointerHandler for Panel {
                     if let Press { button, .. } = event.kind {
                         if button == 0x110 {
                             let (x, y) = (x as i32, y as i32);
-                            // Champ de recherche du volet : ouvre le
-                            // lanceur d'applications (rôle de la recherche
-                            // Windows 11 dans le menu Démarrer).
-                            if (20..MENU_W as i32 - 20).contains(&x)
-                                && (72..102).contains(&y)
-                            {
-                                eprintln!("{PROG}: [{:.3}] menu : recherche -> fuzzel", uptime());
-                                self.close_menu();
-                                self.launch("fuzzel");
+                            // Sous-menu d'alimentation ouvert : prioritaire.
+                            // Item = action systemctl réelle ; clic ailleurs
+                            // = repli du sous-menu (le menu reste ouvert).
+                            if self.power_open {
+                                let (px, py, pw, ph) = power_menu_rect();
+                                if x >= px && x < px + pw && y >= py && y < py + ph {
+                                    let idx = ((y - py - 4) / POWER_ROW_H) as usize;
+                                    if let Some((label, action)) = POWER_ITEMS.get(idx) {
+                                        eprintln!(
+                                            "{PROG}: [{:.3}] menu : power {label} (systemctl {action})",
+                                            uptime()
+                                        );
+                                        self.launch_args("systemctl", &[*action]);
+                                        self.close_menu();
+                                    }
+                                } else {
+                                    self.power_open = false;
+                                    self.redraw_menu();
+                                }
                                 return;
                             }
+                            // Champ de recherche : la saisie est native
+                            // (clavier exclusif du volet) — plus de
+                            // redirection vers fuzzel.
                             // Grille ÉPINGLÉES : tuiles (même géométrie
-                            // que draw_menu). Câblage : Fichiers et
-                            // Terminal lancent les apps internes,
-                            // Profils ouvre le dialog ; les autres
-                            // tuiles restent visuelles.
+                            // que draw_menu), dessinée uniquement quand
+                            // la recherche est vide.
+                            if !self.search.is_empty() {
+                                // Recherche active : seuls les résultats
+                                // (ci-dessous) et le footer sont cliquables.
+                            } else {
                             let gx = x - MENU_GRID_X;
                             let gy = y - MENU_GRID_Y;
                             if gx >= 0
@@ -2218,15 +2458,34 @@ impl PointerHandler for Panel {
                                     }
                                 }
                             }
-                            // Bouton power : visuel (journal + fermeture).
-                            let uy = MENU_H as i32 - 50;
+                            }
+                            // Liste d'applications (catalogue complet ou
+                            // résultats de recherche) : lancement direct.
+                            if let Some(idx) = menu_app_at(&self.apps, &self.search, y) {
+                                let app = menu_list_apps(&self.apps, &self.search)[idx].clone();
+                                eprintln!(
+                                    "{PROG}: [{:.3}] menu : application {}",
+                                    uptime(),
+                                    app.name
+                                );
+                                self.launch_catalog_app(&app);
+                                return;
+                            }
+                            // Bouton power : ouvre/replie le sous-menu
+                            // d'alimentation (actions réelles, v0.8 lot A).
+                            let uy = MENU_H as i32 - MENU_FOOTER_H;
                             if x >= MENU_W as i32 - 54
                                 && x < MENU_W as i32 - 20
                                 && y >= uy + 8
                                 && y < uy + 42
                             {
-                                eprintln!("{PROG}: [{:.3}] menu : power (visuel)", uptime());
-                                self.close_menu();
+                                self.power_open = !self.power_open;
+                                eprintln!(
+                                    "{PROG}: [{:.3}] menu : power {}",
+                                    uptime(),
+                                    if self.power_open { "ouvert" } else { "replié" }
+                                );
+                                self.redraw_menu();
                             }
                         }
                     }
@@ -2617,6 +2876,9 @@ fn main() -> std::process::ExitCode {
         bar_visible: bar_shown,
         profile: cfg.profile.name,
         menu: None,
+        apps: yaor_assets::applications(),
+        search: String::new(),
+        power_open: false,
         dialog: None,
         dialog_sel: 0,
         taskbar: Some(taskbar),
@@ -2717,6 +2979,56 @@ mod tests {
         assert_eq!(oy, sh - MENU_GAP - MENU_H as i32);
     }
 
+    /// Catalogue factice pour les tests de géométrie du menu.
+    fn apps_de_test() -> Vec<yaor_assets::AppEntry> {
+        ["Luciole", "Rio", "Réglages", "Web"]
+            .iter()
+            .map(|n| yaor_assets::AppEntry {
+                id: n.to_lowercase(),
+                name: n.to_string(),
+                exec: n.to_lowercase(),
+                icon: None,
+            })
+            .collect()
+    }
+
+    /// v0.8 lot A : la liste du menu montre le catalogue (recherche vide)
+    /// ou les résultats filtrés ; le clic retombe sur la bonne ligne.
+    #[test]
+    fn liste_du_menu_et_clic_concordent() {
+        let apps = apps_de_test();
+        // Recherche vide : catalogue complet, ligne i à list_y + i*28.
+        let y0 = menu_list_y("");
+        assert_eq!(menu_list_apps(&apps, "").len(), 4);
+        assert_eq!(menu_app_at(&apps, "", y0), Some(0));
+        assert_eq!(menu_app_at(&apps, "", y0 + MENU_ROW_H), Some(1));
+        assert_eq!(menu_app_at(&apps, "", y0 - 1), None, "au-dessus de la liste");
+        assert_eq!(menu_app_at(&apps, "", y0 + 4 * MENU_ROW_H), None, "au-delà du catalogue");
+        // Recherche « rio » : un seul résultat, sous le champ de recherche.
+        let yr = menu_list_y("rio");
+        assert!(yr < y0, "les résultats remontent sous le champ");
+        assert_eq!(menu_list_apps(&apps, "rio").len(), 1);
+        assert_eq!(menu_app_at(&apps, "rio", yr), Some(0));
+        // Aucun résultat : la zone ne propose rien.
+        assert_eq!(menu_app_at(&apps, "zzz", yr), None);
+        // Capacité d'affichage : jamais sous le footer.
+        assert!(menu_list_capacity("") >= 4, "au moins 4 lignes de catalogue");
+        let bas = menu_list_y("") + (menu_list_apps(&apps, "").len() as i32 - 1) * MENU_ROW_H + MENU_ROW_H;
+        assert!(bas <= MENU_H as i32 - MENU_FOOTER_H, "la liste reste au-dessus du footer");
+    }
+
+    /// Le sous-menu d'alimentation tient dans le volet et expose trois
+    /// actions réelles (pas d'option factice « Verrouiller »).
+    #[test]
+    fn sous_menu_power_dans_le_volet() {
+        let (px, py, pw, ph) = power_menu_rect();
+        assert!(px >= 0 && py >= 0);
+        assert!(px + pw <= MENU_W as i32);
+        assert!(py + ph <= MENU_H as i32 - MENU_FOOTER_H, "au-dessus du footer");
+        assert_eq!(POWER_ITEMS.len(), 3);
+        assert_eq!(POWER_ITEMS[2].1, "poweroff");
+    }
+
     /// Rend le menu et la taskbar (VRAI code de dessin) sur le fond d'écran :
     /// `YAOR_PREVIEW_DIR=/tmp/x cargo test -p yaor-panel apercu` écrit les
     /// images ; sans la variable, le test vérifie seulement l'absence de
@@ -2740,14 +3052,19 @@ mod tests {
 
         // menu
         let (mw, mh) = (MENU_W as i32, MENU_H as i32);
+        let demo_apps = vec![
+            yaor_assets::AppEntry { id: "dev.noctalia.luciole".into(), name: "Luciole".into(), exec: "luciole".into(), icon: None },
+            yaor_assets::AppEntry { id: "rio".into(), name: "Rio".into(), exec: "rio".into(), icon: None },
+            yaor_assets::AppEntry { id: "yaor-settings".into(), name: "Réglages".into(), exec: "yaor-settings".into(), icon: None },
+        ];
         let mut menu = vec![0u8; (mw * mh * 4) as usize];
-        paint_menu(&mut menu, mw, mh, true);
+        paint_menu(&mut menu, mw, mh, true, "", &demo_apps, false);
         assert!(menu[((mh / 2 * mw + mw / 2) * 4 + 3) as usize] == 255, "menu opaque au centre");
         // Windows 11 : le volet est centré au-dessus de la taskbar.
         yaor_ui::blit(&mut desk, sw, sh, (sw - mw) / 2, sh - TASKBAR_H as i32 - MENU_GAP - mh, &menu, mw, mh);
 
         let mut menu_no_tb = vec![0u8; (mw * mh * 4) as usize];
-        paint_menu(&mut menu_no_tb, mw, mh, false);
+        paint_menu(&mut menu_no_tb, mw, mh, false, "", &demo_apps, false);
         assert_ne!(menu, menu_no_tb, "le flou du menu suit la présence de la taskbar");
 
         // taskbar
@@ -2796,6 +3113,24 @@ mod tests {
             }
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(format!("{dir}/panel-menu-taskbar.ppm"), out).unwrap();
+
+            // États v0.8 lot A : recherche active (« ri » → Rio seul)
+            // et sous-menu d'alimentation ouvert.
+            for (nom, recherche, power) in [("recherche", "ri", false), ("power", "", true)] {
+                let mut d = yaor_assets::wallpaper_argb(&wall_path, true, sw as u32, sh as u32)
+                    .unwrap_or_else(|| vec![24u8; (sw * sh * 4) as usize]);
+                let mut m = vec![0u8; (mw * mh * 4) as usize];
+                paint_menu(&mut m, mw, mh, true, recherche, &demo_apps, power);
+                yaor_ui::blit(&mut d, sw, sh, (sw - mw) / 2, sh - TASKBAR_H as i32 - MENU_GAP - mh, &m, mw, mh);
+                let mut tb2 = vec![0u8; (tw * th_ * 4) as usize];
+                paint_taskbar(&mut tb2, tw, th_, &items);
+                yaor_ui::blit(&mut d, sw, sh, 0, sh - th_, &tb2, tw, th_);
+                let mut out = format!("P6\n{sw} {sh}\n255\n").into_bytes();
+                for p in d.chunks_exact(4) {
+                    out.extend_from_slice(&[p[2], p[1], p[0]]);
+                }
+                std::fs::write(format!("{dir}/panel-menu-{nom}.ppm"), out).unwrap();
+            }
         }
 
         // un bureau par thème : le MÊME code de dessin, palette et matière du préset
@@ -2808,7 +3143,7 @@ mod tests {
                 let mut d = yaor_assets::wallpaper_argb(&wall_path, true, sw as u32, sh as u32)
                     .unwrap_or_else(|| vec![24u8; (sw * sh * 4) as usize]);
                 let mut menu = vec![0u8; (mw * mh * 4) as usize];
-                paint_menu(&mut menu, mw, mh, true);
+                paint_menu(&mut menu, mw, mh, true, "", &demo_apps, false);
                 yaor_ui::blit(&mut d, sw, sh, (sw - mw) / 2, sh - TASKBAR_H as i32 - MENU_GAP - mh, &menu, mw, mh);
                 let mut tb = vec![0u8; (tw * th_ * 4) as usize];
                 paint_taskbar(&mut tb, tw, th_, &items);

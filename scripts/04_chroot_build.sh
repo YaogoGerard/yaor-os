@@ -2835,6 +2835,19 @@ run_phase() {
     "$fn"
     stamp_done "ch7.$p"
     log "phase terminée : $p"
+    # Cascade de configuration (incident du 11/12/2026) : une phase système
+    # reconstruite (linux-pam, util-linux, systemd…) réinstalle ses fichiers
+    # de /etc (pam.d/login d'Arch par ex.) PAR-DESSUS la configuration YAOR
+    # copiée par configure-system. Sans invalidation, celle-ci reste marquée
+    # « déjà faite » et la config YAOR n'est jamais re-copiée : pam_securetty
+    # + securetty vide bloque alors l'autologin (« Permission denied »).
+    # On invalide donc configure-system (et l'aval initramfs/ISO) dès qu'une
+    # autre phase est réellement reconstruite : la config sera re-copiée à
+    # son tour, après les paquets (elle est en fin de liste ALL_PHASES).
+    if [[ "$p" != "configure-system" ]]; then
+        rm -f "$STAMP_DIR/ch7.configure-system" \
+              "$STAMP_DIR/ch8.initramfs" "$STAMP_DIR/ch9.iso"
+    fi
 }
 
 # Garde-fou : les étapes 02 et 03 doivent être terminées.

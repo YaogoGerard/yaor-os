@@ -1,8 +1,8 @@
 # Rapport de test : YAOR OS v0.7 (mise à jour 0.12)
 
-> **Version** 0.12 · **Statut** En relecture · **Dernière mise à jour** 10/12/2026
+> **Version** 0.12 · **Statut** En relecture · **Dernière mise à jour** 11/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
-> **Vérifié le** 10/12/2026 (session QEMU, § 4d) · **Périmètre** build + session desktop + trois profils + outils superposés + clients tiers
+> **Vérifié le** 11/12/2026 (session QEMU, § 4d) · **Périmètre** build + session desktop + trois profils + outils superposés + clients tiers
 
 Ce rapport consigne les résultats **mesurés** de la version 0.7 (« Verre » + identité
 « Braise »). Il ne remplace pas les cas de test (`06-testing/02-test-cases.md`) ni les preuves
@@ -15,7 +15,7 @@ runtime C.UTF-8 sont **construits et vérifiés en QEMU le 07/12/2026** (§ 4b) 
 desktop active, profils basculés à chaud (5 cycles + cycle de contrôle), notifications
 D-Bus et YN1 rendues, `foot -e yazi` fonctionnel. La cible mémoire REQ-NF-002 a été révisée
 le 07/12/2026 en une cible par composant résident (E-10 clos) : chaque composant tient sous
-6 Mo PSS. La clôture v0.7 est validée en QEMU le 10/12/2026 (§ 4d) — trois profils, outils
+6 Mo PSS. La clôture v0.7 est validée en QEMU le 11/12/2026 (§ 4d) — trois profils, outils
 superposés, correctif E-02 vérifié — et **TEST-PERF-001 passe** : démarrage 6,3 s
 (REQ-NF-001 ≤ 60 s), PSS panel 4,04 Mo et notifyd 2,17 Mo (REQ-NF-002 ≤ 6 Mo chacun).
 
@@ -169,11 +169,11 @@ seulement à la réconciliation) — corrigé par `Launcher::reap` appelé toute
 boucle principale (avertissement + libération du slot ; pas de respawn automatique, le
 SIGHUP/reconcile relance le rôle).
 
-## 4d. Clôture v0.7 — bureau, profils et outils superposés (10/12/2026)
+## 4d. Clôture v0.7 — bureau, profils et outils superposés (11/12/2026)
 
 ISO testée : `out/yaor-desktop-x86_64-0.2.0.iso`, 211 488 768 octets (202 Mio),
 SHA-256 `8d7eea9245ae68b65b1bc66f888ae2e3fae87869e0c677878ce78c1a421848f3`
-(reconstruction du 10/12/2026 avec le correctif E-02 — remplace la reconstruction
+(reconstruction du 11/12/2026 avec le correctif E-02 — remplace la reconstruction
 du matin, empreinte `9877368a291e0bc61c51604768776c3a486198b0c63f6452d20d88ca26bb404d`).
 
 | Contrôle | Résultat |
@@ -195,7 +195,7 @@ D-Bus `GetServerInformation`, capacités, `Notify`, historique, `CloseNotificati
 `probe-v07-final.py` 8/8, `probe-notif.py` 7/7, `probe-profiles-final.py` 9/9,
 `probe-fonctionnel.py` 3/3.
 
-### Mesures de performance finales (10/12/2026)
+### Mesures de performance finales (11/12/2026)
 
 Sonde exécutée dans l'invité (ISO `8d7eea92…`) : chronométrage jusqu'au bureau Classique,
 `smaps_rollup` des processus `yaor-*` au repos. Journaux bruts hors dépôt (comme les
@@ -234,7 +234,7 @@ session.
   disposition, CPU, notifications et date.
 - Les tuiles du dock agissent (lancement/activation/minimisation) mais n'ont ni survol
   animé ni menu contextuel.
-- Lanceur : pas de calcul (`2+3*4`) ni de syntaxe `> commande` — tranché le 10/12/2026
+- Lanceur : pas de calcul (`2+3*4`) ni de syntaxe `> commande` — tranché le 11/12/2026
   par la révision de REQ-SW-030 (ADR-031, amendement n° 11) ; l'écart n° 9 est clos.
 
 ### Limites fonctionnelles du shell v0.7
@@ -290,10 +290,10 @@ session.
 
 ## 8. Historique
 
-- v0.12 (10/12/2026) : documentation E-02 clos — menu centré par le compositor, flou échantillonné à l'origine (`menu_origin()`), capture QEMU `e02-menu-ouvert.png` ; mesures de performance finalisées : démarrage 6,3 s (invité) / 14,7 s (QEMU), PSS panel 4,04 Mo, notifyd 2,17 Mo ; ISO reconstruite avec SHA-256 `8d7eea9245ae68b65b1bc66f888ae2e3fae87869e0c677878ce78c1a421848f3`.
-- v0.11 (10/12/2026) : arbitrage du lanceur — REQ-SW-030 révisée (applications seules),
+- v0.12 (11/12/2026) : documentation E-02 clos — menu centré par le compositor, flou échantillonné à l'origine (`menu_origin()`), capture QEMU `e02-menu-ouvert.png` ; mesures de performance finalisées : démarrage 6,3 s (invité) / 14,7 s (QEMU), PSS panel 4,04 Mo, notifyd 2,17 Mo ; ISO reconstruite avec SHA-256 `8d7eea9245ae68b65b1bc66f888ae2e3fae87869e0c677878ce78c1a421848f3`.
+- v0.11 (11/12/2026) : arbitrage du lanceur — REQ-SW-030 révisée (applications seules),
   UX-003 retirée, écart n° 9 clos (ADR-031, amendement n° 11).
-- v0.11 (10/12/2026) : clôture v0.7 en QEMU sur l'ISO
+- v0.11 (11/12/2026) : clôture v0.7 en QEMU sur l'ISO
   `9877368a291e0bc61c51604768776c3a486198b0c63f6452d20d88ca26bb404d` (§ 4d) — trois
   profils et bascule à chaud, dock/taskbar actifs, lanceur rendu (correctif frame callbacks
   layer-shell), centre, vue d'ensemble, `Alt+Tab` et notifications D-Bus/YN1 ; `index.theme`
