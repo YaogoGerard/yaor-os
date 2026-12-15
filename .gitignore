@@ -8,3 +8,6 @@ out/
 
 # Artefacts de compilation des composants internes Rust
 components/target/
+
+# Exports de session d'agents — journaux hors dépôt
+session-*.md
