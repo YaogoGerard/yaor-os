@@ -32,7 +32,7 @@ aucune session n'est relancée.
 Taskbar / Menu YAOR -> Volet menu -> Recherche ou Épinglées -> Lancement -> Fenêtre centrée
 ```
 
-Rendu : `maquettes/ui-ux/screens/profil-classique.png`. Le volet contient la recherche, la
+Rendu : `maquettes/ui-ux/screens/classique/07-ecran.png`. Le volet contient la recherche, la
 grille « Épinglées » (Fichiers, Terminal, Web, Éditeur, Réglages, Profils, Musique,
 Calcul), la ligne utilisateur et le bouton d'alimentation.
 
@@ -54,7 +54,7 @@ Clic (focus + raise) -> Move (barre de titre) / Resize (bord)
 Barre supérieure (1-5) ou yaor-ctl workspace N -> espace actif -> fenêtres maître+pile
 ```
 
-Rendu : `maquettes/ui-ux/screens/profil-tiling.png`. État : layout maître+pile (v0.5) et
+Rendu : `maquettes/ui-ux/screens/tiling/07-ecran.png`. État : layout maître+pile (v0.5) et
 espaces 1-5 (v0.6) livrés ; `t-yaor-espaces`.
 
 ## 5. Modification de la présentation

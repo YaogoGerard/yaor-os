@@ -19,7 +19,7 @@ hybride, et le dialog « Profils » présélectionne la carte Classique.
 
 ## Classic / Windows-like — REQ-SW-008, TEST-UI-001
 
-Rendu : `maquettes/ui-ux/screens/profil-classique.png`.
+Rendu : `maquettes/ui-ux/screens/classique/07-ecran.png`.
 
 - **Taskbar en bas, façon Windows 11** : groupe **centré** — bouton
   Démarrer (emblème), bouton Recherche puis cibles 40×40 (icône réelle
@@ -57,7 +57,7 @@ périmètre du jalon v0.6.
 
 ## macOS-like — REQ-SW-009, TEST-UI-002
 
-Rendu : `maquettes/ui-ux/screens/profil-macos.png`.
+Rendu : `maquettes/ui-ux/screens/cupertino/07-ecran.png`.
 
 - **Barre de menus supérieure** : nom de l'application active en gras
   (résolu depuis son `.desktop`, « Finder » sans fenêtre active), menus
@@ -77,7 +77,7 @@ Rendu : `maquettes/ui-ux/screens/profil-macos.png`.
 
 ## Tiling — REQ-SW-010, TEST-UI-003
 
-Rendu : `maquettes/ui-ux/screens/profil-tiling.png`.
+Rendu : `maquettes/ui-ux/screens/tiling/07-ecran.png`.
 
 - **Fenêtres organisées automatiquement** : maître + pile (layout
   `master-stack`, ratio et gaps configurables — 12 px par défaut, comme

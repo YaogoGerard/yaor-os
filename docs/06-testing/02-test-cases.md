@@ -454,7 +454,7 @@ s'ajoutent et sont vérifiés par la sonde `probe-fonctionnel.py`
 
 Activer le profil « barre de menus supérieure + dock » et vérifier la disposition.
 
-Rendu cible : [`../../maquettes/ui-ux/screens/profil-macos.png`](../../maquettes/ui-ux/screens/profil-macos.png)
+Rendu cible : [`../../maquettes/ui-ux/screens/cupertino/07-ecran.png`](../../maquettes/ui-ux/screens/cupertino/07-ecran.png)
 (barre de menus, dock centré, feux tricolores rouge/jaune/vert groupés
 à gauche, dialog « Profils de bureau »). Jalon v0.6 étape 2.
 
@@ -483,7 +483,7 @@ TEST-DESK-001/002 (configuration et tiling).
 
 Activer le profil en mosaïque, ouvrir plusieurs fenêtres et vérifier leur disposition.
 
-Rendu cible : [`../../maquettes/ui-ux/screens/profil-tiling.png`](../../maquettes/ui-ux/screens/profil-tiling.png)
+Rendu cible : [`../../maquettes/ui-ux/screens/tiling/07-ecran.png`](../../maquettes/ui-ux/screens/tiling/07-ecran.png)
 (espaces de travail 1-5, maître+pile, barre supérieure avec titre
 focusé et indicateur de layout). Layout maître+pile vérifié depuis
 v0.5 (`t-yaor-tiling` 26/26 + 6/6) ; les espaces de travail restent à
