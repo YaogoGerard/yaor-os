@@ -561,7 +561,8 @@ Identité visuelle du produit appliquée au panel : palette ambre sur
 noir (panneau `#101014`, bouton `#E8862E`, bordure `#B96A1F`, texte
 `#F2E8DC`) et logo 24×24 incorporé en bitmap littéral
 (`components/yaor-panel/src/logo.rs` — généré depuis l'emblème
-`maquettes/brand/exports/yaor-os-amber-emblem.png`, fond transparent ;
+`maquettes/brand/exports/yaor-os-amber-emblem.png`, fond transparent, retiré
+du dépôt le 02/12/2026 — cf. `docs/07-brand/05-assets/00-index.md` ;
 pas de décodeur PNG, convention « un besoin = un fournisseur »).
 Emblème et déclinaisons dans `maquettes/brand/exports/` ; maquettes des profils dans
 `maquettes/ui-ux/screens/`. QA : `t-yaor-panel` **23/23 + 4/4** (nouveau contrôle

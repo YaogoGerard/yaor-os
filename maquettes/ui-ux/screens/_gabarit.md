@@ -4,6 +4,12 @@ Spécification partagée pour produire les pages manquantes des 4 fichiers `.fig
 À lire **entièrement** avant de dessiner. Toutes les planches doivent se ressembler :
 même en-tête, même grille, même vocabulaire.
 
+> **État au 15/12/2026.** La source de vérité du socle est le document OpenPencil
+> [`interface.op`](../interface.op) (17 pages, corrigé et vérifié) ; les exports `.fig`
+> listés ci-dessous sont des instantanés Figma antérieurs. Les exports PNG de `screens/`
+> font foi. Ce gabarit reste la référence de mise en page (en-tête, grille, palette,
+> vocabulaire) pour toute planche nouvelle.
+
 ## 1. Documents et pages
 
 | Fichier | document_id | Rôle |
@@ -84,7 +90,8 @@ aucun texte coupé, aucune colonne à 1 caractère, aucune carte qui déborde, p
 - Polices : **Inter** (défaut) et **JetBrains Mono** (chiffres, chemins, raccourcis, jetons).
 - **Aucun** asset Apple ni Microsoft : pas de pomme, pas de drapeau Windows, pas de
   Segoe/SF. On imite des *anatomies*, on ne copie pas des marques.
-- L'emblème YAOR (`maquettes/ui-ux/assets/logo-sur-accent.png`) doit apparaître sur les
+- L'emblème YAOR (`maquettes/brand/exports/logo-mark.svg` et ses PNG dérivés) doit
+  apparaître sur les
   pages qui parlent de marque ou d'écran d'exemple (voir §8).
 
 ## 4. Palette
@@ -184,7 +191,7 @@ const tile = await tools.openpencil.render({
 });
 // 2) poser l'image
 await tools.openpencil.set_image_fill({
-  id: tile.id, image_path: "/home/gerard/Documents/projects/system/yaor-os/maquettes/ui-ux/assets/logo-sur-accent.png",
+  id: tile.id, image_path: "/home/gerard/Documents/projects/system/yaor-os/maquettes/brand/exports/logo-mark-256.png",
   scale_mode: "FIT", document_id, page_id,
 });
 ```

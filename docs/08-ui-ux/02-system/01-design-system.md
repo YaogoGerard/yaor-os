@@ -57,9 +57,11 @@ vérifiée avec la même règle.
 | Terminal | JetBrains Mono | 400 | texte du terminal (`rio`) |
 
 Inter est incorporée (OFL, `components/yaor-ui/assets/Inter-LICENSE.txt`), sans
-dépendance externe. Le terminal utilise **JetBrains Mono** (OFL,
-`components/yaor-ui/assets/jetbrains-mono-variable*.ttf`) : Inter est proportionnelle et produirait des
-colonnes désalignées dans une grille de caractères. Les tailles et interlignes sont dans `design-tokens.json`.
+dépendance externe. Le terminal utilise **JetBrains Mono** (OFL), téléchargée selon
+`sources/manifest.tsv` (entrées `jetbrains-mono`, `jetbrains-mono-italic`) et installée
+dans `/usr/share/fonts/jetbrains-mono/` par `scripts/04_chroot_build.sh` : Inter est
+proportionnelle et produirait des colonnes désalignées dans une grille de caractères.
+Les tailles et interlignes sont dans `design-tokens.json`.
 
 ## 4. Espacements et géométrie
 

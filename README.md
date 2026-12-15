@@ -24,7 +24,7 @@ Rust lorsqu'il est adapté.
   amorçable, sans outils de compilation).
 
 Les jalons suivants (bureau, compositor, sessions) sont décrits dans
-`docs/01-product/roadmap.md`.
+`docs/01-product/05-roadmap.md`.
 
 **Jalon 0.2 — « mode installé » : en cours.** Le userland v0.2 (réseau,
 sessions, stockage amovible) et le **mode installé** (schéma GPT, slots A/B,
@@ -160,9 +160,10 @@ manifeste `sources/manifest.tsv` l'est.
 ## Structure du dépôt
 
 ```text
-components/      composants internes Rust (yaor-install, yaor-slot)
+components/      composants internes Rust (panel, dock, compositor, install, …)
 config/          option fragment du noyau live (config/kernel-live.fragment)
 docs/            documentation industrielle (voir docs/00-index.md)
+maquettes/       livrables binaires : marque, sons, maquettes UI/UX (voir docs/00-index.md)
 patches/         correctifs appliqués aux sources amont
 scripts/         pipeline de construction (00 → 07) + lib/ + build.sh
 sources/         manifeste des sources (versions + empreintes épinglées)

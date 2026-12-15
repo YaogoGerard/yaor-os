@@ -1,9 +1,13 @@
 # YAOR OS Desktop Enhancement Specification
 
+> **Version** 0.1 · **Statut** Brouillon · **Dernière mise à jour** 15/12/2026
+> **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
+> **Vérifié le** — · **Périmètre** —
+
 ## Maturité et Fonctionnalités Améliorées
 
 ### Objectif
-Transformer le design actuel en un desktop matura avec animations fluides, feedback haptique visuel etInteractions riches.
+Transformer le design actuel en un desktop mature avec animations fluides, feedback haptique visuel et interactions riches.
 
 ---
 

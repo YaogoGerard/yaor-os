@@ -1,6 +1,6 @@
 # Documentation : YAOR OS
 
-> **Version** 0.1 · **Statut** Brouillon · **Dernière mise à jour** 06/12/2026
+> **Version** 0.2 · **Statut** Brouillon · **Dernière mise à jour** 15/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -23,10 +23,23 @@ docs/
 ├── 06-testing/          01-test-strategy, 02-test-cases, 03-test-report,
 │                        04-evidence-graphics, 05-gl-preparation-v07,
 │                        06/07-handovers, 08-spike-v08-virgl
-├── 07-brand/            01-strategy, 02-geometry, 03-color, 04-guidelines, 05-assets
-├── 08-ui-ux/            01-research, 02-system, 03-components, 04-qa,
-│                        05-implementation, 06-sensory-signature
-├── 10-sound-design/     01-direction, 05-catalog (JSON + Markdown), 07-production
+├── 07-brand/            01-strategy (01-brief, 02-competitive-analysis, 03-concepts,
+│                        04-legal-clearance), 02-geometry (01-construction-grid,
+│                        02-typography, 03-legibility), 03-color (01-palette,
+│                        02-contrast-matrix), 04-guidelines (01-brand-guidelines,
+│                        02-clear-space, 03-misuse), 05-assets (00-index)
+├── 08-ui-ux/            01-research (01-user-research, 02-platform-guidelines,
+│                        03-information-architecture, 04-user-flows, 05-usability-tests),
+│                        02-system (01-design-system, 02-spatial-grid, 03-typography,
+│                        04-color, 05-elevation, 06-design-tokens.json, 07-desktop-modes,
+│                        08-accessibility, 09-themes, 10-desktop-enhancement-spec),
+│                        03-components (01-ui-library, 02-motion, 03-states-microcopy),
+│                        04-qa (01-audit-checklist), 05-implementation,
+│                        06-sensory-signature
+├── 10-sound-design/     01-direction (01-manifesto, 02-psychoacoustics,
+│                        03-harmonic-architecture), 05-catalog (01-system-sounds,
+│                        02-sound-catalog.json), 07-production (01-mastering-standards,
+│                        04-native-integration, 05-listening-tests, 06-licenses)
 ├── 11-adr/              décisions d'architecture (ADR-000 à ADR-032)
 ├── 12-contributing/     01-build-notes, 02-commits
 └── 99-review.md         bilan de conformité et actions restantes
@@ -113,11 +126,23 @@ identifiants et titres techniques en anglais lorsque c'est l'usage.
 
 ```text
 maquettes/
-├── brand/exports/           emblème et déclinaisons raster
-├── ui-ux/screens/           rendus des profils, maquettes QA
-├── ui-ux/prototypes/        exports interactifs
-├── ui-ux/assets/            icônes et illustrations
-└── sound-design/audio/      5 sons livrés (non intégrés au système)
+├── brand/exports/           emblème (SVG maîtres) et déclinaisons raster
+├── sound-design/audio/      5 sons livrés (non intégrés au système)
+└── ui-ux/
+    ├── interface.op         socle commun OpenPencil (17 pages) — source de vérité
+    ├── interface.fig        instantané Figma du socle (périmé au 15/12/2026)
+    ├── kit-classique.fig    instantanés Figma des kits de profils
+    ├── kit-cupertino.fig
+    ├── kit-tiling.fig
+    └── screens/
+        ├── README.md                 index des rendus
+        ├── _gabarit.md               spécification de mise en page des planches
+        ├── _planches/                planches de contact
+        ├── socle/                    17 planches du socle commun (PNG)
+        ├── classique/                8 planches du profil Classique (PNG)
+        ├── cupertino/                6 planches du profil Cupertino (PNG)
+        ├── tiling/                   6 planches du profil Tiling (PNG)
+        └── yaor-desktop-tokens.md    jetons de bureau
 ```
 
 ## Principe

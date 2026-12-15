@@ -82,6 +82,6 @@ coup d'œil. Fichier source : document OpenPencil
 
 - Spécification d'enrichissement du bureau (états, animations,
   micro-feedback) :
-  [`desktop-enhancement-spec.md`](../../../docs/08-ui-ux/02-system/desktop-enhancement-spec.md) ;
+  [`10-desktop-enhancement-spec.md`](../../../docs/08-ui-ux/02-system/10-desktop-enhancement-spec.md) ;
 - Cas de test : `TEST-UI-001/002/003` dans
   [`02-test-cases.md`](../../../docs/06-testing/02-test-cases.md).
