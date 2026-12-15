@@ -5,10 +5,12 @@ Spécification partagée pour produire les pages manquantes des 4 fichiers `.fig
 même en-tête, même grille, même vocabulaire.
 
 > **État au 15/12/2026.** La source de vérité du socle est le document OpenPencil
-> [`interface.op`](../interface.op) (17 pages, corrigé et vérifié) ; les exports `.fig`
-> listés ci-dessous sont des instantanés Figma antérieurs. Les exports PNG de `screens/`
-> font foi. Ce gabarit reste la référence de mise en page (en-tête, grille, palette,
-> vocabulaire) pour toute planche nouvelle.
+> [`interface.op`](../interface.op) (17 pages, corrigé et vérifié) ; le kit Classique
+> a également sa source native [`kit-classique.op`](../kit-classique.op) (8 pages,
+> page 06 terminée le 15/12/2026). Les exports `.fig` listés ci-dessous sont des
+> instantanés Figma antérieurs. Les exports PNG de `screens/` font foi. Ce gabarit
+> reste la référence de mise en page (en-tête, grille, palette, vocabulaire) pour
+> toute planche nouvelle.
 
 ## 1. Documents et pages
 
@@ -371,7 +373,7 @@ ouverte, onglets verticaux, emblème, indicateur d'espace. Puis la même scène 
 ```
 maquettes/ui-ux/screens/socle/NN-nom.png
 maquettes/ui-ux/screens/classique/NN-nom.png
-maquettes/ui-ux/screens/macos/NN-nom.png        (profil Cupertino)
+maquettes/ui-ux/screens/cupertino/NN-nom.png    (profil Cupertino)
 maquettes/ui-ux/screens/tiling/NN-nom.png
 ```
 Nommage : deux chiffres, minuscules, tirets, sans accents — `10-popovers.png`,

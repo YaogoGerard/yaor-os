@@ -77,6 +77,9 @@ partagée de mise en page est dans [`_gabarit.md`](_gabarit.md).
 La [planche de contact](_planches/00-socle.png) montre les 17 pages d'un
 coup d'œil. Fichier source : document OpenPencil
 [`../interface.op`](../interface.op) (17 pages) ; les exports PNG font foi.
+Le kit Classique a également sa source native : [`../kit-classique.op`](../kit-classique.op)
+(8 pages). Les profils Cupertino et Tiling n'ont pour l'instant que leurs exports
+Figma du 14/12/2026 (`kit-cupertino.fig`, `kit-tiling.fig`) comme source.
 
 ## Relations
 

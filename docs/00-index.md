@@ -131,7 +131,8 @@ maquettes/
 └── ui-ux/
     ├── interface.op         socle commun OpenPencil (17 pages) — source de vérité
     ├── interface.fig        instantané Figma du socle (périmé au 15/12/2026)
-    ├── kit-classique.fig    instantanés Figma des kits de profils
+    ├── kit-classique.op     kit Classique OpenPencil (8 pages) — source de vérité
+    ├── kit-classique.fig    instantanés Figma des kits de profils (périmés au 15/12/2026)
     ├── kit-cupertino.fig
     ├── kit-tiling.fig
     └── screens/
