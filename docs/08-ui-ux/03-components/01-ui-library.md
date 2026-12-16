@@ -1,6 +1,6 @@
 # Bibliothèque de composants : YAOR OS
 
-> **Version** 0.3 · **Statut** Brouillon · **Dernière mise à jour** 10/12/2026
+> **Version** 0.4 · **Statut** Brouillon · **Dernière mise à jour** 16/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -58,3 +58,22 @@ Un état n'est jamais porté par la seule couleur (voir `08-ui-ux/02-system/04-c
 ## 7. Microcopie
 
 Les libellés et messages sont définis dans `08-ui-ux/03-components/03-states-microcopy.md`.
+
+## 8. Primitives du socle (`yaor-ui::widgets`)
+
+Le socle des maquettes 2026 (17 pages) est implémenté en fonctions de rendu
+pures sur `Painter`, aux jetons de `yaor-desktop-tokens.md` :
+
+| Primitive | Planches socle | États / variantes |
+|---|---|---|
+| `button` | 05 · 13 | Primary / Secondary / Ghost / Danger ; repos, survol, focus, pressé, désactivé |
+| `field` | 07 · 13 | focus (anneau 3 px + bordure accent), placeholder, icône 14 |
+| `gauge` / `slider` | 06 | rail 4 px deux tons, poignée 14, fraction bornée 0..1 |
+| `status_label` | 06 | point 5 px + ton (Ok / Warn / Danger / Neutral) |
+| `menu` / `list_row` | 08 · 11 | sélection teintée accent, coches, séparateurs |
+| `dialog` | 09 | rounded 18, padding 24, ombre portée, rect de contenu |
+
+Aucune couleur locale : tout dérive du thème (`[theme]`) ou de teintes alpha
+de l'accent. Les clients adoptent ces primitives au lieu de dessiner leurs
+propres widgets (`08-ui-ux/05-implementation.md` § 3) ; un état n'est jamais
+porté par la seule couleur (§ 6).

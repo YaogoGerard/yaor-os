@@ -20,6 +20,7 @@ pub mod paint;
 pub mod raster;
 pub mod text;
 pub mod theme;
+pub mod widgets;
 
 pub use font::{draw_text, draw_text_scaled, glyph, text_width, GLYPHS};
 pub use text::{
