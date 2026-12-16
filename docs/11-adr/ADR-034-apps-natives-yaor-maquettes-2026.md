@@ -1,0 +1,83 @@
+# ADR-034 — Apps natives YAOR d'après les maquettes 2026 (amendement de l'ADR-031)
+
+**Statut :** Accepté
+**Date :** 16/12/2026
+**Décisionnaire(s) :** Porteur du projet (arbitrage du lot « apps », 16/12/2026)
+**Décisions liées :** ADR-030 (bureau complet par réutilisation), ADR-031 (remplacement
+maximal des clients, contrainte RAM), ADR-033 (jetons du bureau 2026)
+**Amende :** l'ADR-031 pour les rôles d'APPLICATIONS (gestionnaire de fichiers,
+lanceur, terminal, éditeur) — le reste de l'ADR-031 (composants du shell, clients
+du bureau) reste en vigueur
+
+## Contexte
+
+Les maquettes 2026 (`maquettes/ui-ux/screens/`, exports PNG font foi — ADR-033)
+dérivent des applications YAOR natives :
+
+- « **L'explorateur YAOR** applique le même principe sur tous les modes de vue : la
+  barre de commandes et le volet… » (planche `classique/06` — barre d'onglets 40,
+  barre de commandes 44, fil d'Ariane 34, volets 240 / 280, barre d'état 28, ligne
+  de liste 30, vue liste détaillée NOM / MODIFIÉ LE / TAILLE, menu contextuel,
+  vues icônes 96 et compacte 24) ;
+- « **Spotlight** » 640 × 400 (planche `cupertino/05`) ;
+- « **Palette de commandes** » 560 (planche `tiling/03`) ;
+- « **Arborescence & onglets** » — arbre 240, rangée 28, retrait 14, fil d'Ariane 32,
+  panneau de détail (planche `tiling/06`) ;
+- « **Finder & listes** » (planche `cupertino/06`).
+
+L'ADR-031 (02/12/2026, amendé quatre fois) avait décidé l'inverse pour ces rôles :
+les confier à des clients tiers — `fuzzel` (lanceur), `rio` (terminal), `luciole`
+(gestionnaire de fichiers) — sous la règle « pas de double fournisseur » et la
+contrainte de mémoire (PSS par composant résident).
+
+Les deux sources se contredisent : les maquettes décrivent des apps YAOR, l'ADR-031
+interdit le double fournisseur. Le porteur a arbitré le 16/12/2026 : **les apps
+sont natives YAOR, d'après les planches** — l'ADR-031 est amendé pour les rôles
+d'applications.
+
+## Options envisagées
+
+- **Option A** — statu quo ADR-031 (clients tiers) : le lot « apps » des maquettes
+  2026 resterait sans couverture ; l'identité visuelle des applications échapperait
+  au bureau YAOR.
+- **Option B (retenue)** — apps natives YAOR, incrémentales, l'explorateur d'abord :
+  même pile légère que `yaor-panel` / `yaor-center` (sctk + `wl_shm` + `yaor-ui`,
+  aucun kit GTK/Qt), les planches 2026 comme source de rendu ; les clients tiers
+  restent disponibles en surcharge `[clients]` — la règle « pas de double
+  fournisseur » est préservée À L'EXÉCUTION (un client par rôle).
+- **Option C** — hybridation ciblée (une seule app native pour tester) : écartée —
+  le porteur a retenu la direction complète.
+
+## Décisions
+
+1. **YAOR construit des applications natives** d'après les maquettes 2026, en
+   commençant par l'**Explorateur** (`classique/06`) : géométrie de la planche au
+   pixel (onglets 40, commandes 44, fil d'Ariane 34, volets 240 / 280, état 28,
+   ligne 30), primitives du socle (`yaor-ui::widgets`) plutôt que rendu propre.
+2. **L'ADR-031 est amendé pour les rôles d'applications** : l'app native tient le
+   rôle par défaut (`[clients] files` → `yaor-explorateur` à parité) ; `luciole`,
+   `rio`, `fuzzel` restent des options surchargeables par profil. Un seul client
+   tient un rôle à l'exécution (pas de double fournisseur).
+3. **Pile héritée** : sctk + `wl_shm` + `yaor-ui`, fenêtre xdg régulière décorée par
+   le SSD du compositor (modèle `yaor-settings`) ; PSS mesuré à chaque incrément et
+   tenu dans le budget du profil (contrainte ADR-031 préservée).
+4. **Livrée par paliers** : l'explorateur en étapes (liste détaillée + navigation
+   réels d'abord ; vues icônes/compacte, onglets, menu contextuel, infobar ensuite),
+   puis Spotlight, palette de commandes et éditeur selon les planches.
+5. **Les maquettes 2026 restent la source de vérité** du rendu (jetons transcription
+   + planches détaillées, arbitrage note bis de l'ADR-033) ; tout écart entre une
+   planche et le code livré est consigné dans le rapport de test.
+
+## Conséquences
+
+- **Positives :** les planches « apps » sont couvertes ; l'identité visuelle des
+  applications est maîtrisée de bout en bout ; la surface de maintenance YAOR
+  grandit mais reste en Rust, sans kit graphique externe.
+- **Négatives / risques :** la mémoire des apps natives doit rester mesurée (la
+  contrainte RAM de l'ADR-031 visait justement des clients plus lourds) ; le
+  remplacement des rôles par défaut (`files`) n'a lieu qu'à parité — jusqu'alors
+  `luciole` tient le rôle ; le lot complet (explorateur, Spotlight, palette,
+  éditeur) représente plusieurs incréments.
+- **Suivi :** inscrit dans l'index (`00-index.md`) et le registre (décision 56) ;
+  la roadmap et le rapport de test suivent les paliers ; mesure PSS consignée à
+  chaque incrément ; bascule `[clients] files` à la parité de l'explorateur.

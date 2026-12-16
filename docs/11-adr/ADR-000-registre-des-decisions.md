@@ -74,6 +74,8 @@ ADR dédié.
 | 53 | Stratégie du desktop | **conserver le compositor YAOR ; réutiliser des clients open source maintenus ; Rust quand mature ; mémoire mesurée** — voir ADR-030 |
 | 54 | Remplacement des clients | **remplacer le maximum de clients par des solutions Rust/open source, sous contrainte de RAM ; mesurer avant d'adopter** — voir ADR-031 |
 | 55 | Contrats inter-composants | **protocoles publics d'abord ; les canaux privés restent des alias de compatibilité** — voir ADR-032 |
+| 56 | Jetons du bureau 2026 | **le code reflète le design : accent d'usine `#E8862E`, surfaces à quatre niveaux ; en cas de contradiction, les planches détaillées font foi (note bis du 16/12/2026)** — voir ADR-033 |
+| 57 | Apps natives YAOR | **YAOR construit ses applications d'après les maquettes 2026 (explorateur d'abord) ; l'ADR-031 est amendé pour les rôles d'applications — les clients tiers restent des surcharges `[clients]`, un client par rôle à l'exécution** — voir ADR-034 |
 
 ## Conséquences
 

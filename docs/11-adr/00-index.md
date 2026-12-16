@@ -60,6 +60,8 @@ Ce dossier consigne les **décisions structurantes** du projet : pourquoi un cho
 | [ADR-030](ADR-030-bureau-complet-par-reutilisation.md) | Bureau complet par réutilisation, compositor YAOR conservé | Accepté |
 | [ADR-031](ADR-031-remplacement-rust-sous-contrainte-ram.md) | Remplacement maximal des clients, en Rust, sous contrainte de RAM | Accepté |
 | [ADR-032](ADR-032-contrat-protocoles-publics.md) | Le compositor comme contrat : protocoles publics d'abord | Accepté |
+| [ADR-033](ADR-033-jetons-bureau-2026.md) | Jetons du bureau 2026 : l'ambre `#E8862E` d'usine | Accepté (note bis : les planches détaillées font foi) |
+| [ADR-034](ADR-034-apps-natives-yaor-maquettes-2026.md) | Apps natives YAOR d'après les maquettes 2026 (amendement de l'ADR-031) | Accepté |
 
 ## Principe de décision
 
