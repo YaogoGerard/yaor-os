@@ -55,6 +55,12 @@ pub enum Icon {
     ArrowUp,
     /// Flèches croisées haut/bas — tri (Explorateur, table).
     ArrowUpDown,
+    /// Ciseaux — « couper » (Explorateur, barre de commandes).
+    Cut,
+    /// Deux feuilles superposées — « copier » (Explorateur).
+    Copy,
+    /// Porte-documents — « coller » (Explorateur).
+    Paste,
 }
 
 #[derive(Clone, Copy)]
@@ -298,6 +304,23 @@ fn prims(icon: Icon) -> Vec<Prim> {
             line(16.0, 5.0, 16.0, 19.0),
             line(16.0, 19.0, 12.5, 15.5),
             line(16.0, 19.0, 19.5, 15.5),
+        ],
+        // Presse-papiers (Explorateur) : ciseaux, deux feuilles, porte-documents.
+        Icon::Cut => vec![
+            ring(7.6, 17.4, 2.7),
+            ring(16.4, 17.4, 2.7),
+            line(9.4, 15.4, 18.6, 4.6),
+            line(14.6, 15.4, 5.4, 4.6),
+        ],
+        Icon::Copy => vec![
+            rect(8.4, 3.4, 12.2, 14.2, 2.4),
+            rect(3.4, 6.6, 12.2, 14.2, 2.4),
+        ],
+        Icon::Paste => vec![
+            rect(4.6, 4.4, 14.8, 16.6, 2.6),
+            rect(8.6, 2.6, 6.8, 3.8, 1.4),
+            line(8.4, 11.0, 15.6, 11.0),
+            line(8.4, 15.0, 15.6, 15.0),
         ],
         Icon::Image => vec![
             rect(3.4, 4.6, 17.2, 14.8, 2.8),
@@ -574,6 +597,7 @@ mod tests {
         Icon::ChevronUp,
         Icon::Grid, Icon::Window, Icon::Sliders, Icon::User, Icon::Home, Icon::Image, Icon::Refresh,
         Icon::ArrowLeft, Icon::ArrowRight, Icon::ArrowUp, Icon::ArrowUpDown,
+        Icon::Cut, Icon::Copy, Icon::Paste,
     ];
 
     #[test]

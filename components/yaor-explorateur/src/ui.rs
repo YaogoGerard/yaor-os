@@ -101,8 +101,27 @@ pub struct SideItem {
 pub enum CtxAction {
     Open,
     Rename,
+    Copy,
+    Paste,
     Properties,
     Delete,
+}
+
+/// Action du presse-papiers : copier (la source reste) ou couper (la
+/// source est déplacée au collage).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClipAction {
+    Copy,
+    Cut,
+}
+
+/// Presse-papiers (mémoire, par fenêtre) : action + chemins sources. Un
+/// seul chemin au palier 3 (sélection simple) ; la liste prépare la
+/// sélection multiple.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Clipboard {
+    pub action: ClipAction,
+    pub paths: Vec<PathBuf>,
 }
 
 /// Nouveau créé par le bouton « Nouveau » (menu).
@@ -170,6 +189,9 @@ pub enum Hit {
     SortBtn,
     NewBtn,
     ViewBtn,
+    CutBtn,
+    CopyBtn,
+    PasteBtn,
     MenuItem(MenuItem),
     DialogBtn(DialogAction),
     Open,
@@ -210,6 +232,8 @@ pub struct Model {
     pub shift: bool,
     /// Mode de vue (liste / icônes / compacte) — bouton Affichage.
     pub view: ViewMode,
+    /// Presse-papiers (couper/copier → coller) — mémoire, par fenêtre.
+    pub clipboard: Option<Clipboard>,
     /// Première entrée visible (défilement par entrées, uniforme aux
     /// trois vues : une « rangée » = une entrée en liste/compacte, une
     /// case de tuile en icônes).
@@ -235,6 +259,7 @@ impl Model {
             notice: None,
             shift: false,
             view: ViewMode::default(),
+            clipboard: None,
             scroll_top: 0,
             hits: Vec::new(),
         };
@@ -760,6 +785,73 @@ impl Model {
         }
     }
 
+    // --- Presse-papiers (palier 3) ---------------------------------------------------
+
+    /// Le presse-papiers contient-il quelque chose à coller ?
+    pub fn has_clipboard(&self) -> bool {
+        self.clipboard.as_ref().map(|c| !c.paths.is_empty()).unwrap_or(false)
+    }
+
+    /// Copier la sélection (la source reste en place).
+    pub fn clip_copy(&mut self) {
+        if let Some(i) = self.selected {
+            if let Some(e) = self.entries.get(i) {
+                let path = self.path.join(&e.name);
+                let name = e.name.clone();
+                self.clipboard = Some(Clipboard { action: ClipAction::Copy, paths: vec![path] });
+                self.notice = Some(format!("Copié « {name} »"));
+            }
+        }
+    }
+
+    /// Couper la sélection (la source est déplacée au collage).
+    pub fn clip_cut(&mut self) {
+        if let Some(i) = self.selected {
+            if let Some(e) = self.entries.get(i) {
+                let path = self.path.join(&e.name);
+                let name = e.name.clone();
+                self.clipboard = Some(Clipboard { action: ClipAction::Cut, paths: vec![path] });
+                self.notice = Some(format!("Coupé « {name} »"));
+            }
+        }
+    }
+
+    /// Coller dans le dossier courant : copie (récursive) ou déplacement
+    /// des sources. Collision de nom : ignorée (comptée). Le « couper »
+    /// vide le presse-papiers une fois collé ; le « copier » persiste.
+    pub fn clip_paste(&mut self) {
+        let Some(clip) = self.clipboard.clone() else { return };
+        let mut done = 0usize;
+        let mut skipped = 0usize;
+        for src in &clip.paths {
+            let Some(name) = src.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+                continue;
+            };
+            let dst = self.path.join(&name);
+            if dst.exists() {
+                skipped += 1;
+                continue;
+            }
+            let r = match clip.action {
+                ClipAction::Copy => copy_path(src, &dst),
+                ClipAction::Cut => move_path(src, &dst),
+            };
+            match r {
+                Ok(()) => done += 1,
+                Err(_) => skipped += 1,
+            }
+        }
+        if clip.action == ClipAction::Cut {
+            self.clipboard = None;
+        }
+        self.notice = Some(match (done, skipped) {
+            (0, e) => format!("Collage échoué ({e} en conflit)"),
+            (d, 0) => format!("Collé {}", fmt_count(d as u64, "élément", "éléments")),
+            (d, e) => format!("Collé {} · {e} ignoré(s)", fmt_count(d as u64, "élément", "éléments")),
+        });
+        self.load();
+    }
+
     /// Aperçu de la sélection (None : aucune sélection).
     pub fn preview(&self) -> Option<Preview> {
         let i = self.selected?;
@@ -849,6 +941,21 @@ impl Model {
         // palier 3 — masqués tant qu'ils n'existent pas.
         widgets::button(p, th, widgets::ButtonKind::Secondary, widgets::ButtonState::Rest, "+ Nouveau", l.new_btn.x, l.new_btn.y);
         hits.push((l.new_btn, Hit::NewBtn));
+        // Couper / Copier / Coller : boutons icônes, grisés selon la
+        // sélection (couper/copier) et le presse-papiers (coller).
+        let has_sel = self.selected.is_some();
+        let has_clip = self.has_clipboard();
+        for (rect, icon, enabled, hit) in [
+            (l.cut_btn, Icon::Cut, has_sel, Hit::CutBtn),
+            (l.copy_btn, Icon::Copy, has_sel, Hit::CopyBtn),
+            (l.paste_btn, Icon::Paste, has_clip, Hit::PasteBtn),
+        ] {
+            let col = if enabled { th.text_fg } else { th.text_muted };
+            p.icon(icon, rect.x + (rect.w - 15) / 2, rect.y + (rect.h - 15) / 2, 15, col);
+            if enabled {
+                hits.push((rect, hit));
+            }
+        }
         // « Affichage » (modes de vue) à droite, « Trier » à sa gauche.
         p.icon(Icon::Grid, l.view_btn.x, l.view_btn.y + (l.view_btn.h - 13) / 2, 13, th.text_gray);
         p.text("Affichage", l.view_btn.x + 17, l.view_btn.y + (l.view_btn.h - 14) / 2, 12, Weight::Regular, th.text_fg);
@@ -1180,9 +1287,11 @@ impl Model {
                 180,
             ),
             MenuKind::Ctx(row) => {
-                // Planche 06 : Ouvrir / Renommer / Propriétés / Supprimer.
-                // « Modifier » (pas de rôle éditeur) et « Partager » (pas
-                // de backend) : masqués tant qu'ils n'existent pas.
+                // Planche 06 : Ouvrir / Copier / Coller / Propriétés /
+                // Supprimer (+ Renommer…). « Modifier » (pas de rôle
+                // éditeur) et « Partager » (pas de backend) : masqués tant
+                // qu'ils n'existent pas. « Coller » : seulement si le
+                // presse-papiers a de la substance.
                 let is_dir = self.entries.get(row).map(|e| e.is_dir).unwrap_or(false);
                 let mut entries = Vec::new();
                 let mut actions = Vec::new();
@@ -1192,6 +1301,12 @@ impl Model {
                 }
                 entries.push(widgets::MenuEntry::Row(widgets::MenuRow { label: "Renommer…", shortcut: "", checked: false }));
                 actions.push(MenuItem::Ctx(CtxAction::Rename));
+                entries.push(widgets::MenuEntry::Row(widgets::MenuRow { label: "Copier", shortcut: "", checked: false }));
+                actions.push(MenuItem::Ctx(CtxAction::Copy));
+                if self.has_clipboard() {
+                    entries.push(widgets::MenuEntry::Row(widgets::MenuRow { label: "Coller", shortcut: "", checked: false }));
+                    actions.push(MenuItem::Ctx(CtxAction::Paste));
+                }
                 entries.push(widgets::MenuEntry::Row(widgets::MenuRow { label: "Propriétés…", shortcut: "", checked: false }));
                 actions.push(MenuItem::Ctx(CtxAction::Properties));
                 entries.push(widgets::MenuEntry::Row(widgets::MenuRow { label: "Supprimer…", shortcut: "", checked: false }));
@@ -1370,6 +1485,11 @@ pub struct Layout {
     pub search: Rect,
     /// Bouton « Nouveau » (barre de commandes, à gauche — planche 06).
     pub new_btn: Rect,
+    /// Boutons icônes « Couper / Copier / Coller » (planche 06, après
+    /// Nouveau) — grisés selon la sélection et le presse-papiers.
+    pub cut_btn: Rect,
+    pub copy_btn: Rect,
+    pub paste_btn: Rect,
     pub sort_btn: Rect,
     /// Bouton « Affichage » (modes de vue — planche 06, à droite de Trier).
     pub view_btn: Rect,
@@ -1401,10 +1521,18 @@ pub fn layout(w: i32, h: i32) -> Layout {
     // « Nouveau » à gauche (planche 06 : 96 × 30 à (12,7)) ; la primitive
     // du socle porte sa hauteur (34) centrée dans la barre de 44.
     let new_btn = Rect { x: 12, y: (CMD_H - widgets::BUTTON_H) / 2, w: 96, h: widgets::BUTTON_H };
+    // Couper / Copier / Coller : boutons icônes 28 × 28 après Nouveau.
+    let cb_y = (CMD_H - 28) / 2;
+    let mut cb_x = new_btn.x + new_btn.w + 10;
+    let cut_btn = Rect { x: cb_x, y: cb_y, w: 28, h: 28 };
+    cb_x += 28 + 6;
+    let copy_btn = Rect { x: cb_x, y: cb_y, w: 28, h: 28 };
+    cb_x += 28 + 6;
+    let paste_btn = Rect { x: cb_x, y: cb_y, w: 28, h: 28 };
     // « Affichage » à droite (planche 06), « Trier » à sa gauche.
     let view_btn = Rect { x: w - 12 - 90, y: (CMD_H - 30) / 2, w: 90, h: 30 };
     let sort_btn = Rect { x: view_btn.x - 8 - 80, y: (CMD_H - 30) / 2, w: 80, h: 30 };
-    Layout { crumb, back, fwd, up, search, new_btn, sort_btn, view_btn, nav, list, preview, status }
+    Layout { crumb, back, fwd, up, search, new_btn, cut_btn, copy_btn, paste_btn, sort_btn, view_btn, nav, list, preview, status }
 }
 
 /// Colonnes de la liste : NOM (flexible), MODIFIÉ LE, TAILLE.
@@ -1558,6 +1686,38 @@ fn home_dir() -> PathBuf {
     std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/root"))
+}
+
+/// Copie récursive d'un chemin (dossier : arborescence complète, fichier
+/// : `fs::copy`). Sans dépendance — std seulement.
+fn copy_path(src: &Path, dst: &Path) -> std::io::Result<()> {
+    if src.is_dir() {
+        std::fs::create_dir_all(dst)?;
+        for entry in std::fs::read_dir(src)? {
+            let entry = entry?;
+            copy_path(&entry.path(), &dst.join(entry.file_name()))?;
+        }
+        Ok(())
+    } else {
+        std::fs::copy(src, dst).map(|_| ())
+    }
+}
+
+/// Déplacement : `rename` (même système de fichiers) ; en changement de
+/// système (`EXDEV`), copie récursive puis suppression de la source.
+fn move_path(src: &Path, dst: &Path) -> std::io::Result<()> {
+    match std::fs::rename(src, dst) {
+        Ok(()) => Ok(()),
+        Err(e) if e.raw_os_error() == Some(libc::EXDEV) => {
+            copy_path(src, dst)?;
+            if src.is_dir() {
+                std::fs::remove_dir_all(src)
+            } else {
+                std::fs::remove_file(src)
+            }
+        }
+        Err(e) => Err(e),
+    }
 }
 
 #[cfg(test)]
@@ -1770,6 +1930,88 @@ mod tests {
             Some(MenuState { kind: MenuKind::Ctx(0), .. }) => {}
             other => panic!("menu contextuel sur la tuile 0 : {other:?}"),
         }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // --- Presse-papiers (palier 3) ----------------------------------------------------
+
+    #[test]
+    fn presse_papiers_copier_coller() {
+        let root = dossier_test("clip-copy");
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        let ia = m.entries.iter().position(|e| e.name == "a.txt").unwrap();
+        m.select(Some(ia));
+        m.clip_copy();
+        assert!(m.has_clipboard());
+        assert_eq!(m.clipboard.as_ref().unwrap().action, ClipAction::Copy);
+
+        // Coller dans le MÊME dossier : collision → ignorée, source préservée.
+        m.clip_paste();
+        assert!(root.join("a.txt").exists(), "source préservée (copie)");
+        assert!(m.notice.as_deref().unwrap().contains("conflit"), "collision comptée");
+
+        // Coller dans un sous-dossier : la copie aboutit, l'original reste.
+        m.navigate(root.join("sous"));
+        m.clip_paste();
+        assert!(root.join("sous/a.txt").exists(), "copié dans le sous-dossier");
+        assert!(root.join("a.txt").exists(), "original intact");
+        assert!(m.has_clipboard(), "la copie persiste après collage");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn presse_papiers_couper_deplacer() {
+        let root = dossier_test("clip-cut");
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        let ia = m.entries.iter().position(|e| e.name == "a.txt").unwrap();
+        m.select(Some(ia));
+        m.clip_cut();
+        assert_eq!(m.clipboard.as_ref().unwrap().action, ClipAction::Cut);
+
+        // Coller dans un sous-dossier : DÉPLACEMENT (la source disparaît).
+        m.navigate(root.join("sous"));
+        m.clip_paste();
+        assert!(!root.join("a.txt").exists(), "source déplacée");
+        assert!(root.join("sous/a.txt").exists(), "destination présente");
+        assert!(!m.has_clipboard(), "le couper se vide après collage");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn presse_papiers_copie_recursive() {
+        let root = dossier_test("clip-rec");
+        std::fs::create_dir_all(root.join("a")).unwrap();
+        std::fs::create_dir_all(root.join("src/interieur")).unwrap();
+        std::fs::write(root.join("src/fichier.txt"), b"x").unwrap();
+        std::fs::write(root.join("src/interieur/profond.txt"), b"y").unwrap();
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        m.load();
+        let isrc = m.entries.iter().position(|e| e.name == "src").unwrap();
+        m.select(Some(isrc));
+        m.clip_copy();
+        m.navigate(root.join("a"));
+        m.clip_paste();
+        assert!(root.join("a/src/interieur/profond.txt").exists(), "copie récursive");
+        assert!(root.join("src/fichier.txt").exists(), "source préservée");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn presse_papiers_sans_selection() {
+        let root = dossier_test("clip-etat");
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        assert!(!m.has_clipboard(), "vide au démarrage");
+        let ia = m.entries.iter().position(|e| e.name == "a.txt").unwrap();
+        m.select(Some(ia));
+        m.clip_copy();
+        assert!(m.has_clipboard());
+        // Sans sélection : couper est un no-op (le presse-papiers reste).
+        m.select(None);
+        m.clip_cut();
+        assert!(m.has_clipboard(), "la copie persiste");
+        assert_eq!(m.clipboard.as_ref().unwrap().action, ClipAction::Copy);
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -220,6 +220,18 @@ impl App {
                 let l = ui::layout(w, h);
                 self.model.open_menu(ui::MenuKind::New, l.new_btn.x, l.new_btn.y + l.new_btn.h + 4);
             }
+            ui::Hit::CutBtn => {
+                self.model.clip_cut();
+                self.after_operation();
+            }
+            ui::Hit::CopyBtn => {
+                self.model.clip_copy();
+                self.after_operation();
+            }
+            ui::Hit::PasteBtn => {
+                self.model.clip_paste();
+                self.after_operation();
+            }
             ui::Hit::SortBtn => {
                 let l = ui::layout(w, h);
                 self.model.open_menu(ui::MenuKind::Sort, l.sort_btn.x + l.sort_btn.w - 180, l.sort_btn.y + l.sort_btn.h + 4);
@@ -257,6 +269,14 @@ impl App {
                     self.navigate_log();
                 }
                 ui::CtxAction::Rename => self.model.open_rename(),
+                ui::CtxAction::Copy => {
+                    self.model.clip_copy();
+                    self.after_operation();
+                }
+                ui::CtxAction::Paste => {
+                    self.model.clip_paste();
+                    self.after_operation();
+                }
                 ui::CtxAction::Properties => self.model.open_properties(),
                 ui::CtxAction::Delete => self.model.open_delete(),
             },
@@ -275,6 +295,14 @@ impl App {
             eprintln!("{PROG}: [{:.3}] opération : {n}", uptime());
         }
         self.sync_title();
+    }
+
+    /// Après une opération au presse-papiers : le message est journalisé
+    /// (jeton QA) — pas de changement de titre.
+    fn after_operation(&mut self) {
+        if let Some(n) = self.model.notice.clone() {
+            eprintln!("{PROG}: [{:.3}] presse-papiers : {n}", uptime());
+        }
     }
 }
 
