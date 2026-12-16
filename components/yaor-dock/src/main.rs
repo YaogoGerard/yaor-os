@@ -116,14 +116,14 @@ impl Geometry {
     const MAX_H: u32 = 200;
     /// Côté minimal d'une tuile (px) — en dessous, le glyphe est illisible.
     const MIN_ICON: u32 = 24;
-    /// Espace entre deux tuiles (px).
-    const GAP: u32 = 10;
+    /// Espace entre deux tuiles (px) — maquette 2026 : « écart 12 ».
+    const GAP: u32 = 12;
     /// Marge intérieure de la barre, à gauche et à droite (px).
     const PAD: u32 = 10;
     /// Distance entre la barre et le bas de l'écran (px).
     const MARGIN_BOTTOM: u32 = 10;
-    /// Rayon des coins de la barre (px).
-    const BAR_RADIUS: i32 = 20;
+    /// Rayon des coins de la barre (px) — maquette 2026 : « rounded 22 ».
+    const BAR_RADIUS: i32 = 22;
 
     fn from_config(cfg: &yaor_config::DockConfig) -> Geometry {
         let height = cfg.height.clamp(Self::MIN_H, Self::MAX_H);
@@ -1320,12 +1320,13 @@ mod tests {
     #[test]
     fn geometrie_par_defaut_centree_et_bornee() {
         let g = geometrie();
-        assert_eq!((g.height, g.icon), (72, 56));
+        // Maquette 2026 (Cupertino) : hauteur 74, tuiles 46.
+        assert_eq!((g.height, g.icon), (74, 46));
         // Emblème seul : 2 marges + 1 tuile.
-        assert_eq!(g.width(0), 2 * 10 + 56);
-        // Deux fenêtres : emblème + 2 tuiles + 2 espaces.
-        assert_eq!(g.width(2), 2 * 10 + 3 * 56 + 2 * 10);
-        assert_eq!(g.tile_y(), 8, "tuile centrée verticalement");
+        assert_eq!(g.width(0), 2 * 10 + 46);
+        // Deux fenêtres : emblème + 2 tuiles + 2 espaces (écart 12).
+        assert_eq!(g.width(2), 2 * 10 + 3 * 46 + 2 * 12);
+        assert_eq!(g.tile_y(), 14, "tuile centrée verticalement");
     }
 
     #[test]
@@ -1347,13 +1348,13 @@ mod tests {
     #[test]
     fn clic_sur_la_tuile_correspond_au_bon_indice() {
         let g = geometrie();
-        // Tuile 0 (emblème) : de 10 à 66 px.
+        // Tuile 0 (emblème) : de 10 à 56 px (tuile 46, écart 12).
         assert_eq!(g.hit(1, 10.0), Some(0));
-        assert_eq!(g.hit(1, 65.9), Some(0));
+        assert_eq!(g.hit(1, 55.9), Some(0));
         // Espace entre deux tuiles : aucun clic.
-        assert_eq!(g.hit(2, 68.0), None);
-        // Tuile 1 : 76 px (première application).
-        assert_eq!(g.hit(2, 76.0), Some(1));
+        assert_eq!(g.hit(2, 60.0), None);
+        // Tuile 1 : 68 px (première application).
+        assert_eq!(g.hit(2, 68.0), Some(1));
         // Hors de la barre, à droite.
         assert_eq!(g.hit(2, (g.width(2) + 5) as f64), None);
         // Une seule application : la tuile 2 n'existe pas.

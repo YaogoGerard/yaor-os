@@ -92,8 +92,9 @@ pub(crate) fn frame_color(focused: bool) -> u32 {
 
 /// Marge de l'ombre douce autour de la fenêtre.
 pub(crate) const SHADOW_M: i32 = 16;
-/// Diamètre des pastilles de bouton.
-const PASTILLE_D: i32 = 14;
+/// Diamètre des pastilles de bouton — maquette 2026 (Cupertino) :
+/// « Feux tricolores | 12 px, écart 8 » (pas de centre = 20).
+const PASTILLE_D: i32 = 12;
 
 // ---------------------------------------------------------------------------
 // Rendu par pixel (buffers mémoire Argb8888 prémultiplié, 1d.ssd)
@@ -319,10 +320,11 @@ fn header_pixels(
         } else {
             [p.button_bg; 3]
         };
+        // Feux de 12 px espacés de 8 : centres à 12, 32 et 52 (pas 20).
         let centers = [
             (12, cy, close_hover),
-            (36, cy, min_hover),
-            (60, cy, max_hover),
+            (32, cy, min_hover),
+            (52, cy, max_hover),
         ];
         for (i, &(cx, cy, hover)) in centers.iter().enumerate() {
             let base = couleurs[i];
@@ -911,22 +913,22 @@ mod tests {
             (p[i + 2], p[i + 1], p[i])
         };
         // macOS : feux groupés en haut-gauche comme les commandes Apple.
+        // Maquette 2026 : pastilles de 12 px, écart 8 (centres 12/32/52).
         let (r, g, b) = at(&mac, 12, h / 2);
         assert!(r > 180 && g < 150 && b < 150, "feu fermer rouge : {r},{g},{b}");
-        let (r_mid, g_mid, b_mid) = at(&mac, 36, h / 2);
+        let (r_mid, g_mid, b_mid) = at(&mac, 32, h / 2);
         assert!(
             r_mid > 180 && g_mid > 100 && b_mid < 100,
             "feu minimiser jaune : {r_mid},{g_mid},{b_mid}"
         );
-        let (r_end, g_end, b_end) = at(&mac, 60, h / 2);
+        let (r_end, g_end, b_end) = at(&mac, 52, h / 2);
         assert!(
             r_end < 100 && g_end > 150 && b_end < 120,
             "feu agrandir vert : {r_end},{g_end},{b_end}"
         );
         // Les feux macOS forment un groupe de 3 pastilles compactes :
-        // le centre vert (x=60) est à 48 px du centre rouge (x=12),
-        // pas à 128 px comme dans l'ancienne répartition.
-        let (r_gap, g_gap, b_gap) = at(&mac, 84, h / 2);
+        // le centre vert (x=52) est à 40 px du centre rouge (x=12).
+        let (r_gap, g_gap, b_gap) = at(&mac, 76, h / 2);
         assert!(
             r_gap < 100 && g_gap < 100 && b_gap < 100,
             "espace après la troisième pastille : {r_gap},{g_gap},{b_gap}"

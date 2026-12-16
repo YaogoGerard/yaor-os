@@ -94,8 +94,25 @@ fn uptime() -> f64 {
         .unwrap_or(0.0)
 }
 
-/// Hauteur de la barre (zone exclusive posée au compositor).
+/// Hauteur historique de la barre — profil sans élection (et Classique,
+/// où la barre haute est masquée).
 const BAR_H: u32 = 24;
+/// Barre de menus macOS-like — maquette 2026 (yaor-desktop-tokens.md) :
+/// « Barre de menus | hauteur 26 ».
+const BAR_H_MACOS: u32 = 26;
+/// Barre supérieure Tiling — maquette 2026 (yaor-desktop-tokens.md) :
+/// « Barre supérieure | hauteur 30 ».
+const BAR_H_TILING: u32 = 30;
+
+/// Hauteur de la barre haute selon le profil (zone exclusive posée au
+/// compositor ; le tiling se retire de la bande).
+fn bar_h(profile: Option<yaor_config::Profile>) -> u32 {
+    match profile {
+        Some(yaor_config::Profile::Macos) => BAR_H_MACOS,
+        Some(yaor_config::Profile::Tiling) => BAR_H_TILING,
+        _ => BAR_H,
+    }
+}
 /// Largeur du bouton menu (px logiques) — profil sans élection.
 const BTN_W: u32 = 60;
 /// Dimensions du volet menu (v0.8 lot A — agrandi pour la recherche
@@ -1474,6 +1491,17 @@ impl Panel {
         taskbar.commit();
     }
 
+    /// Applique la hauteur de barre du profil (maquettes 2026 : 26 px
+    /// macOS-like, 30 px Tiling, 24 px sinon) : taille demandée et zone
+    /// exclusive suivent le profil à chaud. Le commit déclenche le
+    /// configure du compositor, qui renvoie vers le redessin.
+    fn apply_bar(&mut self) {
+        let h = bar_h(self.profile);
+        self.bar.set_size(0, h);
+        self.bar.set_exclusive_zone(h as i32);
+        self.bar.commit();
+    }
+
     /// Rechargement au SIGHUP (étape 3) : le compositor applique le nouveau
     /// profil, le panel suit — thème ([theme]) et visibilité de la taskbar
     /// (profil macOS-like : masquée). Journal : jeton « taskbar : masquée ».
@@ -1512,6 +1540,9 @@ impl Panel {
         // l'ancienne variante (leçon QA du dialog v0.6).
         if self.profile != cfg.profile.name {
             self.profile = cfg.profile.name;
+            // Hauteur de barre par profil (maquettes 2026) : la taille et
+            // la zone exclusive suivent la bascule à chaud.
+            self.apply_bar();
         }
         // Barre haute (étape macOS-like) : absente du profil classique
         // (design Classique.png — la pilule emblème de la taskbar ouvre
@@ -2020,7 +2051,7 @@ impl LayerShellHandler for Panel {
             // Barre : largeur attribuée par le compositor (ancrée
             // gauche+droite, largeur demandée 0 = pleine largeur).
             self.width = if configure.new_size.0 == 0 { 1280 } else { configure.new_size.0 };
-            self.height = if configure.new_size.1 == 0 { BAR_H } else { configure.new_size.1 };
+            self.height = if configure.new_size.1 == 0 { bar_h(self.profile) } else { configure.new_size.1 };
             eprintln!("{PROG}: [{:.3}] barre configurée {}x{}", uptime(), self.width, self.height);
             if !self.configured {
                 self.configured = true;
@@ -2823,12 +2854,14 @@ fn main() -> std::process::ExitCode {
     let shm = Shm::bind(&globals, &qh).expect("wl_shm indisponible");
 
     // Barre : couche Top, ancrée haut + pleine largeur, zone
-    // exclusive BAR_H (le tiling du compositor se retire de la bande).
+    // exclusive de hauteur selon le profil (le tiling du compositor se
+    // retire de la bande).
     let bar_surface = compositor.create_surface(&qh);
     let bar = layer_shell.create_layer_surface(&qh, bar_surface, Layer::Top, Some("yaor-panel"), None);
     bar.set_anchor(Anchor::TOP | Anchor::LEFT | Anchor::RIGHT);
-    bar.set_size(0, BAR_H);
-    bar.set_exclusive_zone(BAR_H as i32);
+    let bar_height = bar_h(cfg.profile.name);
+    bar.set_size(0, bar_height);
+    bar.set_exclusive_zone(bar_height as i32);
     bar.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
     // Commit initial sans buffer : déclenche la configure du compositor,
     // qui pilote le premier rendu (modèle simple_layer).
@@ -2859,7 +2892,9 @@ fn main() -> std::process::ExitCode {
     // la croissance d'un SlotPool (set_len + remap mmap + requête
     // wl_shm_pool.resize) a provoqué un décrochage du panel au premier
     // rendu du menu (QA v0.6-étape 1) — on la rend impossible.
-    let bar_need = 1280 * BAR_H as usize * 4;
+    // Pool au maximum des hauteurs par profil (30 en Tiling) : un
+    // changement de profil à chaud ne redimensionne jamais le pool.
+    let bar_need = 1280 * BAR_H_TILING as usize * 4;
     let menu_need = MENU_W as usize * MENU_H as usize * 4;
     let pool_capacity = 2 * bar_need + menu_need + 2 * bar_need;
     let pool = SlotPool::new(pool_capacity, &shm).expect("création du slot pool");
@@ -2895,7 +2930,7 @@ fn main() -> std::process::ExitCode {
         pool,
         pool_capacity,
         width: 0,
-        height: BAR_H,
+        height: bar_height,
         configured: false,
         exit: false,
         keyboard: None,
@@ -3173,6 +3208,17 @@ mod tests {
         assert!(!taskbar_visible(Some(Profile::Tiling)));
         // macOS-like : le dock remplace la taskbar.
         assert!(!taskbar_visible(Some(Profile::Macos)));
+    }
+
+    #[test]
+    fn hauteur_de_barre_selon_le_profil() {
+        use yaor_config::Profile;
+        // Maquettes 2026 (yaor-desktop-tokens.md) : barre de menus 26 px
+        // (macOS-like), barre supérieure 30 px (Tiling) ; 24 px sinon.
+        assert_eq!(bar_h(None), 24);
+        assert_eq!(bar_h(Some(Profile::Macos)), 26);
+        assert_eq!(bar_h(Some(Profile::Tiling)), 30);
+        assert_eq!(bar_h(Some(Profile::Classic)), 24, "barre masquée : hauteur historique");
     }
 
     #[test]
