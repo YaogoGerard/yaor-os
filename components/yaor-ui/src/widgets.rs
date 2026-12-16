@@ -74,6 +74,14 @@ const BUTTON_PAD_X: i32 = 15; // socle : 14 à 15
 const BUTTON_RADIUS: i32 = 8;
 const BUTTON_TEXT: u32 = 12; // socle : texte 12/700
 
+/// Largeur d'un bouton pour un libellé — même mesure que [`button`]
+/// (texte 12/700, marge 15 par côté, plancher [`BUTTON_H`]). À utiliser
+/// pour les zones de clic : le dessin et le test de clic partagent alors
+/// une source unique.
+pub fn button_width(label: &str) -> i32 {
+    (crate::text::text_width(label, BUTTON_TEXT, Weight::Bold) + 2 * BUTTON_PAD_X).max(BUTTON_H)
+}
+
 /// Bouton : aplat + filet + texte centré ; l'anneau de focus (socle 13 :
 /// `0 0 0 3` teinté + bordure accent) se dessine hors de la boîte. Renvoie
 /// le rect dessiné (largeur mesurée).
@@ -86,8 +94,7 @@ pub fn button(
     x: i32,
     y: i32,
 ) -> Rect {
-    let tw = p.text_width(label, BUTTON_TEXT, Weight::Bold);
-    let w = (tw + 2 * BUTTON_PAD_X).max(BUTTON_H);
+    let w = button_width(label);
     let r = Rect { x, y, w, h: BUTTON_H };
     let (bg, fg, border) = match (kind, state) {
         (_, ButtonState::Disabled) => (t.surface_card, t.text_muted, hairline(0x0A)),
@@ -459,6 +466,20 @@ mod tests {
     }
 
     #[test]
+    fn largeur_annoncee_egale_largeur_dessinee() {
+        // Zones de clic : `button_width` doit rendre exactement le rect de
+        // `button` pour les libellés du dialog des profils.
+        let t = Theme::CANONIQUE;
+        for label in ["Annuler", "Appliquer"] {
+            let mut buf = bg(&t);
+            let mut p = painter(&mut buf);
+            let r = button(&mut p, &t, ButtonKind::Primary, ButtonState::Rest, label, 20, 20);
+            assert_eq!(r.w, button_width(label), "{label}");
+            assert_eq!(r.h, BUTTON_H);
+        }
+    }
+
+    #[test]
     fn etats_de_bouton_ne_tombent_pas_les_un_autre() {
         let t = Theme::CANONIQUE;
         let hashes: Vec<u64> = [
@@ -638,5 +659,48 @@ mod tests {
         }
         let (fr, fg, fb) = rgb(&buf, 60, 60 + GAUGE_RAIL / 2);
         assert!(fr < 0xC0 || fb > 0x60, "pas d'ambre désactivé : {fr},{fg},{fb}");
+    }
+
+    /// `YAOR_PREVIEW_DIR=/tmp/x cargo test -p yaor-ui apercu` : planche
+    /// des 4 genres × 5 états du bouton, pour la revue visuelle hors QEMU.
+    #[test]
+    fn apercu_planche_boutons() {
+        let Ok(dir) = std::env::var("YAOR_PREVIEW_DIR") else {
+            return;
+        };
+        let (pw, ph) = (380, 500);
+        let t = Theme::CANONIQUE;
+        let mut buf = vec![0u8; (pw * ph * 4) as usize];
+        {
+            let mut p = CpuPainter::new(&mut buf, pw, ph);
+            p.fill_rect(Rect { x: 0, y: 0, w: pw, h: ph }, t.surface_content);
+        }
+        let kinds = [
+            ButtonKind::Primary,
+            ButtonKind::Secondary,
+            ButtonKind::Ghost,
+            ButtonKind::Danger,
+        ];
+        let states = [
+            ButtonState::Rest,
+            ButtonState::Hover,
+            ButtonState::Focus,
+            ButtonState::Pressed,
+            ButtonState::Disabled,
+        ];
+        for (ki, kind) in kinds.iter().enumerate() {
+            for (si, state) in states.iter().enumerate() {
+                let x = 20 + (ki as i32 % 2) * 180;
+                let y = 20 + (ki as i32 / 2 * 5 + si as i32) * 44;
+                let mut p = CpuPainter::new(&mut buf, pw, ph);
+                button(&mut p, &t, *kind, *state, "Appliquer", x, y);
+            }
+        }
+        let mut out = format!("P6\n{pw} {ph}\n255\n").into_bytes();
+        for px in buf.chunks_exact(4) {
+            out.extend_from_slice(&[px[2], px[1], px[0]]);
+        }
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(format!("{dir}/widgets-boutons.ppm"), out).unwrap();
     }
 }

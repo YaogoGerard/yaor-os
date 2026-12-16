@@ -76,7 +76,7 @@ use wayland_protocols::ext::workspace::v1::client::{
 // moteur TrueType de yaor-ui::text (police réelle, minuscules + accents) —
 // la bitmap 5x7 n'est plus consommée ici.
 use yaor_ui::{
-    blit, fill_circle, fill_pill, fill_rect, fill_rrect, Theme,
+    blit, fill_circle, fill_pill, fill_rect, fill_rrect, CpuPainter, Theme,
 };
 use yaor_ui::text::{self, Weight};
 
@@ -234,6 +234,24 @@ const DLG_SUBTITLES: [&str; 3] = [
     "Barre de menus et dock",
     "Fenêtres au clavier",
 ];
+
+/// Rectangles des boutons du dialog — source unique du dessin et du test
+/// de clic (socle : hauteur 34, largeur mesurée par `button_width`).
+/// Renvoie (Annuler, Appliquer), alignés en bas à droite.
+fn dialog_button_rects() -> (yaor_ui::Rect, yaor_ui::Rect) {
+    let by = DLG_H as i32 - 54; // marge basse 20 px + hauteur socle 34
+    let bw_a = yaor_ui::widgets::button_width("Annuler");
+    let bw_p = yaor_ui::widgets::button_width("Appliquer");
+    let ax = DLG_W as i32 - 24 - bw_p - 12 - bw_a;
+    let px0 = DLG_W as i32 - 24 - bw_p;
+    let rect = |x, w| yaor_ui::Rect {
+        x,
+        y: by,
+        w,
+        h: yaor_ui::widgets::BUTTON_H,
+    };
+    (rect(ax, bw_a), rect(px0, bw_p))
+}
 
 /// Apps de démo du menu : supprimées en 1d.menu — les 8 tuiles du
 /// design sont visuelles (décision produit), le lancement sera câblé
@@ -1904,36 +1922,31 @@ impl Panel {
                 text::draw_text(canvas, w, h, name, x + 12, y + 154, 13, Weight::Bold, th().text_fg);
                 text::draw_text(canvas, w, h, sub, x + 12, y + 176, 10, Weight::Regular, th().text_gray);
             }
-            // Boutons bas-droite : Annuler (sombre) / Appliquer (ambre).
-            let by = DLG_H as i32 - 56;
-            let bw_a = text::text_width("Annuler", 11, Weight::Regular) + 32;
-            let bw_p = text::text_width("Appliquer", 11, Weight::Bold) + 32;
-            let ax = DLG_W as i32 - 24 - bw_p - 12 - bw_a;
-            fill_rrect(canvas, w, h, ax, by, bw_a, 36, 8, th().button_bg);
-            text::draw_text(
-                canvas,
-                w,
-                h,
-                "Annuler",
-                ax + 16,
-                by + 12,
-                11,
-                Weight::Regular,
-                th().text_fg,
-            );
-            let px0 = DLG_W as i32 - 24 - bw_p;
-            fill_rrect(canvas, w, h, px0, by, bw_p, 36, 8, th().accent);
-            text::draw_text(
-                canvas,
-                w,
-                h,
-                "Appliquer",
-                px0 + 16,
-                by + 12,
-                11,
-                Weight::Bold,
-                th().panel_bg,
-            );
+            // Boutons bas-droite : socle commun (secondaire / primaire) —
+            // mêmes rects que le test de clic (`dialog_button_rects`).
+            let (annuler, appliquer) = dialog_button_rects();
+            {
+                let mut p = CpuPainter::new_premul(canvas, w, h);
+                let theme = th();
+                yaor_ui::widgets::button(
+                    &mut p,
+                    &theme,
+                    yaor_ui::widgets::ButtonKind::Secondary,
+                    yaor_ui::widgets::ButtonState::Rest,
+                    "Annuler",
+                    annuler.x,
+                    annuler.y,
+                );
+                yaor_ui::widgets::button(
+                    &mut p,
+                    &theme,
+                    yaor_ui::widgets::ButtonKind::Primary,
+                    yaor_ui::widgets::ButtonState::Rest,
+                    "Appliquer",
+                    appliquer.x,
+                    appliquer.y,
+                );
+            }
         }
         layer.wl_surface().damage_buffer(0, 0, w, h);
         buffer.attach_to(layer.wl_surface()).expect("attach dialog");
@@ -2360,23 +2373,15 @@ impl PointerHandler for Panel {
                                     return;
                                 }
                             }
-                            let by = DLG_H as i32 - 56;
-                            if yi >= by && yi < by + 36 {
-                                let bw_a =
-                                    text::text_width("Annuler", 11, Weight::Regular) + 32;
-                                let bw_p =
-                                    text::text_width("Appliquer", 11, Weight::Bold) + 32;
-                                let ax = DLG_W as i32 - 24 - bw_p - 12 - bw_a;
-                                let px0 = DLG_W as i32 - 24 - bw_p;
-                                if xi >= ax && xi < ax + bw_a {
-                                    eprintln!("{PROG}: [{:.3}] dialog profils : annulé", uptime());
-                                    self.close_dialog();
-                                    return;
-                                }
-                                if xi >= px0 && xi < px0 + bw_p {
-                                    self.apply_profile();
-                                    return;
-                                }
+                            let (annuler, appliquer) = dialog_button_rects();
+                            if annuler.contains((xi, yi)) {
+                                eprintln!("{PROG}: [{:.3}] dialog profils : annulé", uptime());
+                                self.close_dialog();
+                                return;
+                            }
+                            if appliquer.contains((xi, yi)) {
+                                self.apply_profile();
+                                return;
                             }
                         }
                     }

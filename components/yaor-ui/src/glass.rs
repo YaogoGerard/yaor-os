@@ -311,6 +311,14 @@ pub struct Rect {
     pub h: i32,
 }
 
+impl Rect {
+    /// Point dans le rectangle — bords gauche/haut inclus, droits exclus
+    /// (même convention que les tests de clic du bureau).
+    pub fn contains(&self, p: (i32, i32)) -> bool {
+        p.0 >= self.x && p.0 < self.x + self.w && p.1 >= self.y && p.1 < self.y + self.h
+    }
+}
+
 /// Bruit déterministe dans [-1, 1] (aucun état, aucun RNG).
 fn hash_noise(x: i32, y: i32) -> f32 {
     let mut n = (x as u32).wrapping_mul(374_761_393) ^ (y as u32).wrapping_mul(668_265_263);
