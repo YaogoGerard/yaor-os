@@ -11,8 +11,8 @@ use yaor_ui::icons::{AppStyle, Icon};
 use yaor_ui::text::Weight;
 use yaor_ui::{app_style, fit_text, wrap_text, Painter, Rect, Theme};
 
-/// Largeur d'une carte.
-pub const TOAST_W: i32 = 360;
+/// Largeur d'une carte — maquette 2026 : 284 × 78, `rounded 16`, padding 14.
+pub const TOAST_W: i32 = 284;
 /// Espace entre cartes.
 pub const GAP: i32 = 10;
 /// Marge autour de la pile (place pour l'ombre).
@@ -20,7 +20,7 @@ pub const PAD: i32 = 24;
 const INNER: i32 = 14;
 const ICON: i32 = 40;
 const RADIUS: i32 = 16;
-const MIN_H: i32 = 68;
+const MIN_H: i32 = 78;
 
 /// Style d'icône : l'application, ou une cloche aux couleurs du bureau.
 pub fn style_for(app: &str) -> AppStyle {
