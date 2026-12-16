@@ -2,10 +2,10 @@
 //
 // Le compositor lance lui-même les clients du shell selon le profil
 // élu (desktop.toml [profile] name) : le panel (barre supérieure —
-// menu + taskbar/indicateurs selon le profil) et le dock (profil
-// macOS-like seul). Le changement de profil (SIGHUP) réconcilie :
-// dock lancé en entrant dans macOS-like, terminé en sortant ; le
-// panel reste voulu des trois profils.
+// menu + taskbar/indicateurs selon le profil), le dock et le widget
+// système (profil macOS-like seul). Le changement de profil (SIGHUP)
+// réconcilie : dock et widget lancés en entrant dans macOS-like,
+// terminés en sortant ; le panel reste voulu des trois profils.
 //
 // Porte QA : `YAOR_SHELL_AUTOSTART=0` désactive tout — les harnais
 // gardent la main sur leurs propres instances (une barre en double
@@ -34,6 +34,7 @@ pub struct Launcher {
     bar: Option<(String, Child)>,
     notifications: Option<(String, Child)>,
     dock: Option<(String, Child)>,
+    widget: Option<(String, Child)>,
     /// Outils lancés par raccourci (lanceur, centre, sélecteur) : suivis
     /// seulement pour être récoltés (pas de zombies).
     tools: Vec<Child>,
@@ -83,6 +84,7 @@ impl Launcher {
             ("bar", &mut self.bar),
             ("notifications", &mut self.notifications),
             ("dock", &mut self.dock),
+            ("widget", &mut self.widget),
         ] {
             if let Some((_, child)) = slot.as_mut() {
                 // SIGHUP = rechargement, pas terminaison.
@@ -125,6 +127,15 @@ impl Launcher {
             _ => "",
         };
         reconcile_slot(&mut self.dock, dock, socket_name, "dock", label);
+
+        // Widget système : même profil (jetons « Widget Système » du
+        // macOS-like) et `[widget] visible` — faux : le rôle est éteint,
+        // aucune instance cachée ne tourne.
+        let widget = match profile {
+            Some(Profile::Macos) if config.widget.visible => clients.widget.as_str(),
+            _ => "",
+        };
+        reconcile_slot(&mut self.widget, widget, socket_name, "widget", label);
     }
 
     /// Récolte périodique des enfants du shell (leçon QA ashell 07/12) :
@@ -139,6 +150,7 @@ impl Launcher {
             ("bar", &mut self.bar),
             ("notifications", &mut self.notifications),
             ("dock", &mut self.dock),
+            ("widget", &mut self.widget),
         ] {
             let Some((program, child)) = slot.as_mut() else {
                 continue;
@@ -164,6 +176,7 @@ impl Launcher {
             ("bar", &mut self.bar),
             ("notifications", &mut self.notifications),
             ("dock", &mut self.dock),
+            ("widget", &mut self.widget),
         ] {
             if let Some((_, child)) = slot.as_mut() {
                 terminate_child(child);

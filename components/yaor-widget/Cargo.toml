@@ -1,0 +1,57 @@
+# yaor-widget — widget système du profil macOS-like (maquettes 2026,
+# « Composants du profil » n° 7 : « Widget « Système » — jauges CPU /
+# mémoire / disque en temps réel »). Jetons : « Widget | 340 de large,
+# rounded 16, padding 16 », matériau « #16161BC4 + flou 28 » (routé par
+# [theme], rechargé au SIGHUP) et ombre « 0 22 50 #00000099 ».
+#
+# Membre du workspace des composants internes (components/) — client
+# layer-shell dédié, comme le dock : carte posée sur le bureau (couche
+# Bottom, au-dessus du fond et sous les fenêtres), sans zone exclusive
+# (les fenêtres gardent tout l'écran) et région d'entrée vide (les clics
+# traversent — le widget est purement informatif).
+#
+# Dépendances externes : arbre vendu de Smithay 0.7.0 (ADR-018), comme
+# yaor-dock — la config components/.cargo/config.toml remplace crates.io
+# par le dossier vendored, aucune résolution réseau.
+[package]
+name = "yaor-widget"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# Client toolkit épinglé : la version vendue dans l'arbre Smithay 0.7.0.
+[dependencies.smithay-client-toolkit]
+version = "0.19.2"
+
+# Types wayland directs (Connection, protocoles) — réexportés par sctk.
+[dependencies.wayland-client]
+version = "0.31"
+
+# poll(2) : la boucle surveille le fd Wayland, le tube SIGHUP et se réveille
+# seule toutes les REFRESH_MS pour les jauges « en temps réel » (aucun
+# minuterie dédiée, aucun thread).
+[dependencies.libc]
+version = "0.2.103"
+
+# Thème et configuration ([theme], [widget], [clients] de desktop.toml).
+[dependencies.yaor-config]
+path = "../yaor-config"
+
+# État système : lecteurs CPU (/proc/stat), mémoire (/proc/meminfo) et
+# disque (`stat -f`) — yaor-sys, « std seulement ».
+[dependencies.yaor-sys]
+path = "../yaor-sys"
+
+# Primitives de rendu partagées (verre, police, jauge du socle).
+[dependencies.yaor-ui]
+path = "../yaor-ui"
+
+# Surface carte = carte + marge d'ombre (convention yaor-overlay, comme le
+# centre de contrôle).
+[dependencies.yaor-overlay]
+path = "../yaor-overlay"
+
+# Fond d'écran décodé pour le kit verre (même chargeur que le dock).
+[dependencies.yaor-assets]
+path = "../yaor-assets"

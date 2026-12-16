@@ -205,6 +205,12 @@ impl Profile {
     pub fn wants_dock(self) -> bool {
         self == Profile::Macos
     }
+
+    /// Widget système (`yaor-widget`) visible ? Seul le profil macOS-like
+    /// en veut un (jetons « Widget Système » du profil, composant n° 7).
+    pub fn wants_widget(self) -> bool {
+        self == Profile::Macos
+    }
 }
 
 /// Section `[profile]` : profil élu. `name = None` (section absente)
@@ -223,6 +229,7 @@ pub struct ClientOverride {
     pub bar: Option<String>,
     pub notifications: Option<String>,
     pub dock: Option<String>,
+    pub widget: Option<String>,
     pub launcher: Option<String>,
     pub terminal: Option<String>,
     pub files: Option<String>,
@@ -248,6 +255,8 @@ pub struct ClientsConfig {
     pub notifications: String,
     /// Dock flottant (profil macOS-like uniquement).
     pub dock: String,
+    /// Widget système (profil macOS-like uniquement).
+    pub widget: String,
     /// Lanceur d'applications (raccourci Mod+Space).
     pub launcher: String,
     /// Émulateur de terminal (tuile « Terminal » du menu).
@@ -267,6 +276,7 @@ impl Default for ClientsConfig {
             bar: "yaor-panel".to_string(),
             notifications: "yaor-notifyd".to_string(),
             dock: "yaor-dock".to_string(),
+            widget: "yaor-widget".to_string(),
             launcher: "fuzzel".to_string(),
             terminal: "rio".to_string(),
             files: "luciole".to_string(),
@@ -281,6 +291,7 @@ pub struct ResolvedClients {
     pub bar: String,
     pub notifications: String,
     pub dock: String,
+    pub widget: String,
     pub launcher: String,
     pub terminal: String,
     pub files: String,
@@ -297,6 +308,7 @@ impl ClientsConfig {
             bar: pick(over.and_then(|o| o.bar.as_ref()), &self.bar),
             notifications: pick(over.and_then(|o| o.notifications.as_ref()), &self.notifications),
             dock: pick(over.and_then(|o| o.dock.as_ref()), &self.dock),
+            widget: pick(over.and_then(|o| o.widget.as_ref()), &self.widget),
             launcher: pick(over.and_then(|o| o.launcher.as_ref()), &self.launcher),
             terminal: pick(over.and_then(|o| o.terminal.as_ref()), &self.terminal),
             files: pick(over.and_then(|o| o.files.as_ref()), &self.files),
@@ -315,6 +327,7 @@ pub struct DesktopConfig {
     pub logo: LogoConfig,
     pub theme: ThemeConfig,
     pub dock: DockConfig,
+    pub widget: WidgetConfig,
     pub clients: ClientsConfig,
 }
 
@@ -389,6 +402,23 @@ impl Default for DockConfig {
             height: 85,
             icon: 48,
         }
+    }
+}
+
+/// Widget système du profil macOS-like (jetons « Widget » : 340 de large,
+/// `rounded 16`, padding 16 ; jauges CPU / mémoire / disque en temps réel).
+/// La géométrie vient des jetons — seule la visibilité est réglable.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct WidgetConfig {
+    /// Widget affiché ? `false` : le lanceur ne le démarre pas (et une
+    /// instance lancée à la main se masque).
+    pub visible: bool,
+}
+
+impl Default for WidgetConfig {
+    fn default() -> Self {
+        Self { visible: true }
     }
 }
 

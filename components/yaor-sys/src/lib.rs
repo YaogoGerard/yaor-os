@@ -1,7 +1,7 @@
 //! État et commandes système du bureau YAOR (v0.7).
 //!
 //! Aucune dépendance : lectures de `/sys`, `/proc` et appels à de petits
-//! binaires standards (`amixer`, `systemctl`). Tout est facultatif — une
+//! binaires standards (`amixer`, `systemctl`, `stat`). Tout est facultatif — une
 //! machine sans batterie, sans rétroéclairage ou sans `amixer` renvoie
 //! `None`, et l'interface masque simplement le contrôle correspondant.
 
@@ -169,6 +169,132 @@ pub fn toggle_mute() -> bool {
     amixer(&["sset", "Master", "toggle"]).is_some()
 }
 
+// --- CPU ------------------------------------------------------------------------
+
+/// Première ligne de `/proc/stat` (`cpu …`) : (idle, total) en jiffies —
+/// idle inclut iowait, total est la somme de tous les champs.
+pub fn parse_proc_stat(sample: &str) -> Option<(u64, u64)> {
+    let line = sample.lines().find(|l| l.starts_with("cpu "))?;
+    let mut idle = 0u64;
+    let mut total = 0u64;
+    for (i, v) in line.split_whitespace().skip(1).enumerate() {
+        let n: u64 = v.parse().ok()?;
+        total += n;
+        if i == 3 || i == 4 {
+            idle += n; // idle + iowait
+        }
+    }
+    Some((idle, total))
+}
+
+/// Usage CPU (%) entre deux échantillons (idle, total) — `None` si les
+/// compteurs n'ont pas avancé (deux lectures consécutives sans délai).
+pub fn cpu_percent(prev: (u64, u64), cur: (u64, u64)) -> Option<f64> {
+    let dt = cur.1.saturating_sub(prev.1);
+    if dt == 0 {
+        return None;
+    }
+    let di = cur.0.saturating_sub(prev.0).min(dt);
+    Some(((dt - di) as f64 / dt as f64 * 100.0).clamp(0.0, 100.0))
+}
+
+/// Première ligne de `/proc/stat`.
+pub fn read_proc_stat() -> Option<(u64, u64)> {
+    parse_proc_stat(&std::fs::read_to_string("/proc/stat").ok()?)
+}
+
+// --- mémoire ---------------------------------------------------------------------
+
+/// État de la mémoire : pourcentage d'usage + octets total/utilisés.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MemoryUsage {
+    pub percent: f64,
+    pub total_bytes: u64,
+    pub used_bytes: u64,
+}
+
+/// Analyse `/proc/meminfo` (en kB) : utilisés = MemTotal − MemAvailable.
+pub fn parse_meminfo(txt: &str) -> Option<MemoryUsage> {
+    let mut total = 0u64;
+    let mut avail = 0u64;
+    for line in txt.lines() {
+        let Some((key, val)) = line.split_once(':') else {
+            continue;
+        };
+        let Ok(kb) = val.trim().split_whitespace().next().unwrap_or("").parse::<u64>() else {
+            continue;
+        };
+        match key.trim() {
+            "MemTotal" => total = kb,
+            "MemAvailable" => avail = kb,
+            _ => {}
+        }
+    }
+    if total == 0 {
+        return None;
+    }
+    let total_b = total * 1024;
+    let used_b = total_b - avail.min(total) * 1024;
+    Some(MemoryUsage {
+        percent: (used_b as f64 / total_b as f64 * 100.0).clamp(0.0, 100.0),
+        total_bytes: total_b,
+        used_bytes: used_b,
+    })
+}
+
+/// Lit `/proc/meminfo`.
+pub fn read_memory() -> Option<MemoryUsage> {
+    parse_meminfo(&std::fs::read_to_string("/proc/meminfo").ok()?)
+}
+
+// --- disque -----------------------------------------------------------------------
+
+/// État d'un point de montage : pourcentage d'usage + octets total/utilisés.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DiskUsage {
+    pub percent: f64,
+    pub total_bytes: u64,
+    pub used_bytes: u64,
+}
+
+/// Pourcentage (%) d'après les nombres de blocs — `None` si le total est nul.
+pub fn disk_percent(total: u64, avail: u64) -> Option<f64> {
+    if total == 0 {
+        return None;
+    }
+    let used = total.saturating_sub(avail);
+    Some((used as f64 / total as f64 * 100.0).clamp(0.0, 100.0))
+}
+
+/// `stat -f` de `path` (typiquement `/`) : blocs totaux, blocs disponibles
+/// et taille de bloc — utilisés = total − disponibles (blocs réservés
+/// exclus). Sans `stat` (image minimale) : `None` — l'interface masque la
+/// jauge, jamais elle ne simule une valeur.
+pub fn read_disk(path: &Path) -> Option<DiskUsage> {
+    let out = Command::new("stat")
+        .args(["-f", "-c", "%b %a %s", &path.display().to_string()])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let txt = String::from_utf8_lossy(&out.stdout);
+    let mut f = txt.split_whitespace();
+    let blocks: u64 = f.next()?.parse().ok()?;
+    let avail: u64 = f.next()?.parse().ok()?;
+    let frag: u64 = f.next()?.parse().ok()?;
+    if frag == 0 {
+        return None;
+    }
+    let total = blocks * frag;
+    let avail_b = avail * frag;
+    Some(DiskUsage {
+        percent: disk_percent(total, avail_b)?,
+        total_bytes: total,
+        used_bytes: total.saturating_sub(avail_b),
+    })
+}
+
 // --- ne pas déranger --------------------------------------------------------------
 
 /// Répertoire d'exécution du bureau (`$XDG_RUNTIME_DIR/yaor`, repli `/tmp`).
@@ -334,6 +460,45 @@ mod tests {
         assert_eq!(parse_amixer(muted), Some(Volume { percent: 0, muted: true }));
         assert_eq!(parse_amixer("rien d'utile"), None);
         assert_eq!(parse_amixer(""), None);
+    }
+
+    #[test]
+    fn proc_stat_analyse() {
+        let sample = "cpu  100 20 30 400 50 10 5 0 0 0\ncpu0 50 10 15 200 25 5 2 0 0 0\nintr 1 2 3\n";
+        // idle = 400 + 50 (iowait) ; total = 100+20+30+400+50+10+5 = 615
+        assert_eq!(parse_proc_stat(sample), Some((450, 615)));
+        assert_eq!(parse_proc_stat("cpu"), None);
+        assert_eq!(parse_proc_stat(""), None);
+        assert_eq!(parse_proc_stat("cpu x"), None, "champ non numérique");
+    }
+
+    #[test]
+    fn cpu_usage_entre_echantillons() {
+        // 100 jiffies d'ouvrage sur 200 écoulés => 50 %.
+        assert_eq!(cpu_percent((0, 0), (100, 200)), Some(50.0));
+        assert_eq!(cpu_percent((10, 100), (10, 100)), None, "compteurs figés");
+        assert_eq!(cpu_percent((0, 0), (0, 200)), Some(100.0));
+        assert_eq!(cpu_percent((0, 0), (300, 200)), Some(0.0), "idle > delta : clampé à 0");
+    }
+
+    #[test]
+    fn meminfo_analyse() {
+        let txt = "MemTotal:       16384000 kB\nMemFree:         1024000 kB\nMemAvailable:    8192000 kB\n";
+        let m = parse_meminfo(txt).unwrap();
+        assert_eq!(m.total_bytes, 16384000 * 1024);
+        assert_eq!(m.used_bytes, 8192000 * 1024);
+        assert!((m.percent - 50.0).abs() < 1e-9);
+        assert!(parse_meminfo("MemTotal: 0 kB\n").is_none());
+        assert!(parse_meminfo("").is_none());
+        assert!(parse_meminfo("lignes sans deux-points\n").is_none());
+    }
+
+    #[test]
+    fn disque_pourcentage() {
+        assert_eq!(disk_percent(1000, 250), Some(75.0));
+        assert_eq!(disk_percent(0, 0), None);
+        assert_eq!(disk_percent(100, 0), Some(100.0));
+        assert_eq!(disk_percent(100, 300), Some(0.0), "dispo > total : saturé");
     }
 
     #[test]

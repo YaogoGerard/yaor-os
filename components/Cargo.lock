@@ -1935,6 +1935,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "yaor-widget"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "smithay-client-toolkit",
+ "wayland-client",
+ "yaor-assets",
+ "yaor-config",
+ "yaor-overlay",
+ "yaor-sys",
+ "yaor-ui",
+]
+
+[[package]]
 name = "zerocopy"
 version = "0.8.66"
 source = "registry+https://github.com/rust-lang/crates.io-index"

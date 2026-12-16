@@ -7,7 +7,8 @@
 # wallpaper.path (image PNG/JPEG ; vide = dégradé procédural),
 # wallpaper.fit (« cover » | « fit »), logo.path (image PNG ; vide =
 # bitmap incorporé), theme.* (couleurs « #RRGGBB », corner_radius,
-# shadow), dock.height, dock.icon (dock du profil macOS-like).
+# shadow), dock.height, dock.icon (dock du profil macOS-like),
+# widget.visible (widget système du profil macOS-like).
 # Champs absents : valeur par défaut compilée — fichier partiel valable.
 #
 # Configurable par l'utilisateur dans ~/.config/yaor/desktop.toml
@@ -147,19 +148,25 @@ anim_ms = 250
 
 # --- Clients du bureau (v0.8) -------------------------------------------------
 # Quel programme tient chaque rôle. Le profil décide quels rôles existent
-# (barre et notifications toujours ; dock en macOS-like seulement) ; cette
-# section décide QUI les tient. Nom nu = /usr/bin/<nom>, chemin absolu pris
-# tel quel, chaîne vide = rôle désactivé. Chaque profil peut surcharger :
+# (barre et notifications toujours ; dock et widget en macOS-like
+# seulement) ; cette section décide QUI les tient. Nom nu = /usr/bin/<nom>,
+# chemin absolu pris tel quel, chaîne vide = rôle désactivé. Chaque profil
+# peut surcharger :
 #   [clients.macos]
 #   bar = "ashell"            # barre GTK4 open source à la place de la nôtre
 #   notifications = "swaync"
 #   dock = "/usr/bin/yaor-dock"
+#   widget = "/usr/bin/yaor-widget"
 # Le changement prend effet au SIGHUP : l'ancien client est arrêté avant que
-# le nouveau démarre (aucun doublon de barre, de dock ou de démon).
+# le nouveau démarre (aucun doublon de barre, de dock, de widget ou de démon).
 [clients]
 bar = "yaor-panel"
 notifications = "yaor-notifyd"
 dock = "yaor-dock"
+# Widget système (jauges CPU / mémoire / disque, profil macOS-like seul) :
+# carte posée sur le bureau en haut à droite (jetons « Widget » : 340 de
+# large, rounded 16). La géométrie vient des jetons — pas de champ ici.
+widget = "yaor-widget"
 # Lanceur d'applications (Mod+Space) : fuzzel (codeberg/dnkl, MIT) tient le
 # rôle — Wayland natif, lit les .desktop, rendu cairo/pango. Chaîne vide
 # désactive le raccourci.
@@ -182,3 +189,11 @@ files = "luciole"
 [dock]
 height = 85
 icon = 48
+
+# Widget système du profil macOS-like (`yaor-widget`) : carte du bureau
+# (haute à droite, sous la barre de menus) avec les jauges CPU / mémoire /
+# disque en temps réel — jetons « Widget » (340 de large, rounded 16,
+# padding 16 ; matériau et ombre routés par [theme]). visible : false
+# éteint le rôle (le lanceur ne le démarre pas).
+[widget]
+visible = true

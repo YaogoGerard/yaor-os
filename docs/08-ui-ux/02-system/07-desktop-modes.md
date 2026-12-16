@@ -75,9 +75,18 @@ Rendu : `maquettes/ui-ux/screens/cupertino/07-ecran.png`.
 - **Fenêtres flottantes** aux « feux tricolores » macOS (rouge fermer,
   jaune minimiser, vert agrandir, à gauche, grisés sans focus) ;
 - **Dialog « Profils de bureau »** : cartes Classique / macOS-like /
-  Tiling avec badge **Actif**, `Annuler` / `Appliquer`.
+  Tiling avec badge **Actif**, `Annuler` / `Appliquer` ;
+- **Widget « Système »** (`yaor-widget`) : carte du bureau en haut à
+  droite (jeton « Widget » : 340 de large, `rounded 16`, padding 16 ;
+  verre du thème, ombre `0 22 50`), jauges **CPU / mémoire / disque** en
+  temps réel (relecture toutes les 2 s ; lecteur indisponible : « — »,
+  jamais simulé). Couche Bottom, sans zone exclusive, clics traversants —
+  les fenêtres gardent tout l'écran. Lancé par le profil macOS-like seul
+  (`[clients] widget`, `[widget] visible`).
 
-État : **livré** — barre de menus, dock centré et dialog « Profils de bureau » (étape 2 et 3), rendu v0.8 « maquettes 2026 » (ambre `#E8862E`, ADR-033). Preuve historique : `t-yaor-profil` **24/24 + 3** et `t-yaor-launcher` **24/24 + 6/6**, consignés dans `01-product/06-milestones.md` (harnais hors dépôt) ; `06-testing/04-evidence-graphics.md` ne couvre pas le dock ni le changement de profil.
+État : **livré** — barre de menus, dock centré, widget système et dialog
+« Profils de bureau » (étape 2 et 3), rendu v0.8 « maquettes 2026 »
+(ambre `#E8862E`, ADR-033). Preuve historique : `t-yaor-profil` **24/24 + 3** et `t-yaor-launcher` **24/24 + 6/6**, consignés dans `01-product/06-milestones.md` (harnais hors dépôt) ; `06-testing/04-evidence-graphics.md` ne couvre pas le dock ni le changement de profil. Le widget attend sa revalidation QEMU (reconstruction d'ISO).
 
 ## Tiling — REQ-SW-010, TEST-UI-003
 

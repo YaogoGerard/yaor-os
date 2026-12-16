@@ -78,8 +78,8 @@ fn usage() -> ! {
 // desktop.toml SONDE par sonde (pas de writer toml : la réécriture
 // complète écraserait les commentaires utilisateur) puis SIGHUP au
 // compositor — qui recharge sa configuration et relaie le SIGHUP à ses
-// enfants launcher (panel, dock) ; les clients lancés hors launcher
-// lisent le fichier à leur propre réveil.
+// enfants launcher (panel, dock, widget) ; les clients lancés hors
+// launcher lisent le fichier à leur propre réveil.
 // ---------------------------------------------------------------------------
 
 /// Envoie SIGHUP au compositor (v0.7 : fonction partagée avec l'app

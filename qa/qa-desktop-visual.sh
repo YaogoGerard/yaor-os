@@ -23,24 +23,30 @@ chk "accent clair #FFB259" "$(yaor-ctl theme get accent_light)" "#FFB259"
 chk "accent profond #7A3E10" "$(yaor-ctl theme get accent_deep)" "#7A3E10"
 sleep 2   # laisser le compositor relayer SIGHUP et les clients redessiner
 
-# --- 2. Trois profils : la barre et le dock suivent à chaud
+# --- 2. Trois profils : la barre, le dock et le widget suivent à chaud
 yaor-ctl profile set classic 2>/dev/null; sleep 2
 has "classic : barre masquée" "barre : masquée (profil classic)"
 has "classic : dock masqué" "rechargement : profil classic - dock masqué"
 has "classic : taskbar affichée" "taskbar : affichée (profil classic)"
+has "classic : widget désactivé" "widget désactivé (profil classic)"
 
 yaor-ctl profile set tiling 2>/dev/null; sleep 2
 has "tiling : barre affichée" "barre : affichée (profil tiling)"
 has "tiling : dock masqué" "rechargement : profil tiling - dock masqué"
 has "tiling : taskbar affichée" "taskbar : affichée (profil tiling)"
+has "tiling : widget désactivé" "widget désactivé (profil tiling)"
 
 yaor-ctl profile set macos 2>/dev/null; sleep 2
 # (la barre reste affichée depuis tiling : aucun nouveau jeton attendu)
 has "macos : dock affiché" "rechargement : profil macos - dock affiché"
 has "macos : taskbar masquée" "taskbar : masquée (profil macos)"
+has "macos : widget lancé" "widget lancé : yaor-widget"
+has "macos : widget affiché" "widget affiché"
 
 # --- 3. Géométrie du dock (planche `cupertino/03`) : 85 / 48 / 10
 has "dock : tuile 48, pas 10 (géométrie 85)" "tuile 48 pas 10"
+# Widget système (jeton « Widget | 340 de large ») : carte 340 px.
+has "widget : carte 340 (jeton Widget)" "rendu carte 340"
 
 # --- 4. Mouvement : anim_ms = 0 coupe les animations
 yaor-ctl theme tune anim_ms=0 2>/dev/null; sleep 1
@@ -54,7 +60,8 @@ CAPTURES (moniteur QEMU, `screendump`) : une par profil —
   classic : barre supérieure pleine, taskbar basse, fenêtres flottantes ;
   tiling  : maître 58 %, gaps 8, barre 36 px (espaces 22 × 22), pas de dock ;
   macos   : barre 26 px translucide, dock centré (hauteur 85, tuiles 48,
-            écart 10, survol 64),
+            écart 10, survol 64), widget système en haut à droite
+            (carte 340 px, jauges CPU / mémoire / disque),
             volet du menu ouvert (glissement + fondu, 160 ms).
 Comparer aux PNG de maquettes/ui-ux/screens/ (les exports font foi) et
 consigner les écarts dans docs/06-testing/03-test-report.md.
