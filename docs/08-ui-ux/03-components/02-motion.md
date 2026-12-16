@@ -13,8 +13,9 @@ ni masquer un échec.
 ## 2. Paramètre
 
 `anim_ms` dans `[theme]` : 0 à 600 ms, défaut 250 ms (ouverture des fenêtres, spec
-d'enrichissement § 2). `0` désactive toute animation, y compris le volet du menu et la
-magnification du dock, qui gardent sinon leur durée propre de 150 ms (§ 4 et § 3).
+d'enrichissement § 2). `0` désactive toute animation, y compris le volet du menu, la
+magnification du dock et la pastille d'app active, qui gardent sinon leur durée propre
+de 150 ms (§ 4 et § 3).
 
 | Valeur | Effet |
 |---|---|
@@ -30,6 +31,7 @@ magnification du dock, qui gardent sinon leur durée propre de 150 ms (§ 4 et �
 | Fermeture d'une fenêtre | — | — | Non livrée : exige un instantané hors écran de la surface (le client détruit son contenu à la fermeture) |
 | Ouverture du volet menu | 150 ms | sortie douce | Livrée : glissement 10 px + fondu |
 | Magnification du dock | 150 ms | sortie douce | Livrée : tuile 1.0 → 1.2, ancrée en bas |
+| Pastille d'app active (dock) | 150 ms | sortie douce | Livrée : hauteur 0 → 4 px, ancrée bas ; relancée à chaque changement de focus |
 | Ouverture d'un outil | — | — | Non animée (carte immédiate) |
 | Bascule de profil | — | — | Immédiate (rechargement) |
 

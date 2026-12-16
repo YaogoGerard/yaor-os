@@ -213,6 +213,10 @@ struct Dock {
     hovered: Option<usize>,
     /// Départ de la magnification de survol (spec § 3) ; None = au repos.
     mag_t0: Option<std::time::Instant>,
+    /// Application dont la pastille d'état s'anime (`ind_t0`) : un
+    /// changement de focus relance la croissance de la pastille.
+    active_app: Option<String>,
+    ind_t0: Option<std::time::Instant>,
     /// Animations autorisées (`[theme] anim_ms > 0`) : faux = magnification
     /// instantanée (accessibilité, QA).
     anim_on: bool,
@@ -245,6 +249,12 @@ struct DockItem {
 const MAG_MS: u64 = 150;
 const MAG_BOOST: f32 = 0.2;
 
+/// Pastille d'application active (spec § 3) : `scaleY 0 → 1` en 150 ms,
+/// ease-out, ancrée sur la ligne basse de la barre.
+const IND_MS: u64 = 150;
+/// Hauteur pleine de la pastille (px) — maquette 2026.
+const IND_H: i32 = 4;
+
 /// Rendu du dock (identité v0.7) : barre de verre, logo YAOR comme lanceur,
 /// une tuile d'application (icône + dégradé), pastille d'état dessous,
 /// survol = la tuile se soulève. Les applications épinglées restent
@@ -252,7 +262,8 @@ const MAG_BOOST: f32 = 0.2;
 /// comme le dock de macOS. Pur : aucune dépendance Wayland.
 ///
 /// `mag` : progression ease-out 0..1 de la magnification de la tuile
-/// survolée (1.0 = grossie à 1.2 ; 0.0 = au repos).
+/// survolée (1.0 = grossie à 1.2 ; 0.0 = au repos). `ind` : progression
+/// de la pastille d'app active (scaleY 0 → 1).
 #[allow(clippy::too_many_arguments)]
 fn paint_dock(
     canvas: &mut [u8],
@@ -264,6 +275,7 @@ fn paint_dock(
     pinned: usize,
     hovered: Option<usize>,
     mag: f32,
+    ind: f32,
     emblem: Option<(&[u8], i32)>,
     kit: Option<&yaor_ui::GlassKit>,
     origin: (i32, i32),
@@ -362,7 +374,12 @@ fn paint_dock(
         if item.running && !item.minimized {
             let cx = tx0 + tile / 2;
             if item.activated {
-                fill_rrect(canvas, w, h, cx - 6, h - 7, 12, 4, 2, theme.accent);
+                // scaleY 0 → 1 ancré bas : la pastille grandit depuis la
+                // ligne basse (`ind` = progression ease-out).
+                let ph = (IND_H as f32 * ind.clamp(0.0, 1.0)).round() as i32;
+                if ph > 0 {
+                    fill_rrect(canvas, w, h, cx - 6, h - 3 - ph, 12, ph, 2, theme.accent);
+                }
             } else {
                 fill_circle(canvas, w, h, cx, h - 5, 2, theme.rest_border());
             }
@@ -459,6 +476,35 @@ impl Dock {
         }
     }
 
+    /// Progression de la pastille d'app active (spec § 3). Un changement
+    /// d'application activée relance la croissance ; `anim_ms = 0` affiche
+    /// la pastille pleine d'emblée (accessibilité, QA).
+    fn ind_progress(&mut self) -> f32 {
+        let active = tiles(&self.entries)
+            .iter()
+            .find(|t| t.activated)
+            .map(|t| t.app_id.clone());
+        if active != self.active_app {
+            self.active_app = active;
+            self.ind_t0 = if self.anim_on {
+                Some(std::time::Instant::now())
+            } else {
+                None
+            };
+            return if self.anim_on { 0.0 } else { 1.0 };
+        }
+        match self.ind_t0 {
+            Some(t0) if (t0.elapsed().as_millis() as u64) < IND_MS => {
+                yaor_ui::widgets::ease_out(t0.elapsed().as_millis() as f32 / IND_MS as f32)
+            }
+            Some(_) => {
+                self.ind_t0 = None;
+                1.0
+            }
+            None => 1.0,
+        }
+    }
+
     /// Rendu de la barre : fond arrondi prémultiplié (surface transparente
     /// hors de la barre), tuiles emblème + fenêtres, point de focus.
     /// Journal : jeton « dock : rendu » (au terme de la magnification).
@@ -471,6 +517,7 @@ impl Dock {
         // Progression de la magnification figée pour ce rendu (avant que le
         // buffer n'emprunte `self.pool` mutably).
         let mag = self.mag_progress();
+        let ind = self.ind_progress();
         self.ensure_pool(w, h);
         let stride = w * 4;
         let (buffer, mut canvas) = self
@@ -524,6 +571,7 @@ impl Dock {
                 PINNED.len(),
                 self.hovered,
                 mag,
+                ind,
                 self.emblem.as_deref().map(|px| (px, self.emblem_px as i32)),
                 kit.as_deref(),
                 // La barre est centrée en bas : origine écran du pixel (0,0).
@@ -537,9 +585,9 @@ impl Dock {
             .attach_to(self.layer.wl_surface())
             .expect("attach dock");
         self.layer.commit();
-        if mag < 1.0 {
-            // Pas suivant de la magnification (spec §3) : le frame callback
-            // du compositor relancera `frame` → `draw` (chaîne sans timer).
+        if mag < 1.0 || ind < 1.0 {
+            // Pas suivant d'une animation (spec § 3) : le frame callback du
+            // compositor relancera `frame` → `draw` (chaîne sans timer).
             self.layer
                 .wl_surface()
                 .frame(&self.qh, self.layer.wl_surface().clone());
@@ -1257,6 +1305,8 @@ fn main() -> std::process::ExitCode {
         seat_object: None,
         hovered: None,
         mag_t0: None,
+        active_app: None,
+        ind_t0: None,
         anim_on: cfg.theme.anim_ms > 0,
         qh: qh.clone(),
         visible,
@@ -1350,6 +1400,7 @@ mod tests {
             PINNED.len(),
             Some(2),
             1.0, // magnification pleine : l'aperçu montre le survol
+            1.0, // pastille d'app active pleine
             logo.as_deref().map(|p| (p, emblem_px)),
             Some(&kit),
             ((sw - w) / 2, sh - h - geom.margin_bottom as i32),
@@ -1396,8 +1447,8 @@ mod tests {
         let (w, h) = (geom.width(1) as i32, geom.height as i32);
         let mut rest = vec![0u8; (w * h * 4) as usize];
         let mut hot = vec![0u8; (w * h * 4) as usize];
-        paint_dock(&mut rest, w, h, &geom, &theme, &items, 0, None, 0.0, None, None, (0, 0));
-        paint_dock(&mut hot, w, h, &geom, &theme, &items, 0, Some(1), 1.0, None, None, (0, 0));
+        paint_dock(&mut rest, w, h, &geom, &theme, &items, 0, None, 0.0, 1.0, None, None, (0, 0));
+        paint_dock(&mut hot, w, h, &geom, &theme, &items, 0, Some(1), 1.0, 1.0, None, None, (0, 0));
         // Tuile 1 : x0 = 10 + (46 + 12) = 68, centre 91 ; ty au repos = 14,
         // grossie : oy = 14 - 9 = 5 → le pixel (91, 8) est dans la tuile.
         let lum = |b: &Vec<u8>, x: i32, y: i32| {
@@ -1413,6 +1464,39 @@ mod tests {
         // La tuile grossit aussi vers le bas de sa propre boîte (ty=14 au
         // repos : y=20 est tuile dans les deux cas — pas de régression).
         assert!(lum(&hot, 91, 20) > 30 && lum(&rest, 91, 20) > 30);
+    }
+
+    #[test]
+    fn pastille_active_grandit_depuis_la_ligne_basse() {
+        // Spec §3 : la pastille de l'app active fait scaleY 0 → 1, ancrée
+        // en bas. Progression 0 : rien ; 0.5 : moitié ; 1 : 4 px pleins.
+        let geom = geometrie();
+        let theme = Theme::CANONIQUE;
+        let items = vec![DockItem {
+            app_id: "rio".into(),
+            running: true,
+            activated: true,
+            minimized: false,
+        }];
+        let (w, h) = (geom.width(1) as i32, geom.height as i32);
+        let cx = geom.tile_x(1) + geom.icon as i32 / 2;
+        let render = |ind: f32| {
+            let mut buf = vec![0u8; (w * h * 4) as usize];
+            paint_dock(&mut buf, w, h, &geom, &theme, &items, 0, None, 0.0, ind, None, None, (0, 0));
+            buf
+        };
+        let accent = |b: &Vec<u8>, y: i32| {
+            let i = ((y * w + cx) * 4) as usize;
+            (b[i + 2] as i32) > 0xB0 && (b[i] as i32) < 0x70
+        };
+        let vide = render(0.0);
+        assert!(!accent(&vide, h - 5), "progression 0 : aucune pastille");
+        let moitie = render(0.5);
+        assert!(accent(&moitie, h - 4), "moitié : pastille basse présente");
+        assert!(!accent(&moitie, h - 6), "moitié : pas encore en haut");
+        let pleine = render(1.0);
+        assert!(accent(&pleine, h - 6), "pleine : 4 px (h-7..h-3)");
+        assert!(accent(&pleine, h - 4), "pleine : bas de pastille");
     }
 
     fn geometrie() -> Geometry {
