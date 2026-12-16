@@ -2887,6 +2887,30 @@ if [[ -f "$STAMP_DIR/ch7.configure-system" ]]; then
     fi
 fi
 
+# Scan-out logiciel (QEMU sans GPU hôte) : le renderer llvmpipe peut ne
+# remonter aucune damage bien qu'il ait rendu des éléments ; smithay saute
+# alors le commit atomique et l'écran reste figé sur le buffer initial
+# (constat 16/12/2026 : bruit de canaux sur virtio-gpu et simpledrm).
+# Patch idempotent dans le même moule que celui d'anvil (restauration du
+# fichier amont du tarball, puis application) ; s'il vient d'être appliqué,
+# les marqueurs aval sont levés pour que la reconstruction le compile (le
+# compositor lie smithay par chemin).
+sm_d="$(src_dir smithay)"
+sm_mod="$sm_d/src/backend/drm/compositor/mod.rs"
+if [[ -f "$ROOT/patches/smithay-0.7.0-damage-complete-scanout.patch" && -f "$sm_mod" ]] \
+    && ! grep -q "YAOR: aucune damage" "$sm_mod"; then
+    log "patch smithay : damage complète du plan primaire (scan-out logiciel)"
+    sm_tmp="$(mktemp -d)"
+    tar -xzf "$(source_archive smithay)" -C "$sm_tmp" \
+        smithay-0.7.0/src/backend/drm/compositor/mod.rs
+    cp "$sm_tmp/smithay-0.7.0/src/backend/drm/compositor/mod.rs" "$sm_mod"
+    rm -rf "$sm_tmp"
+    patch -p1 -d "$sm_d" -i "$ROOT/patches/smithay-0.7.0-damage-complete-scanout.patch"
+    rm -f "$STAMP_DIR/ch7.yaor-components" \
+          "$STAMP_DIR/ch8.initramfs" "$STAMP_DIR/ch9.iso"
+    log "marqueurs invalidés : ch7.yaor-components, ch8.initramfs, ch9.iso (cascade)"
+fi
+
 if (($# == 0)); then
     for p in "${ALL_PHASES[@]}"; do run_phase "$p"; done
 else

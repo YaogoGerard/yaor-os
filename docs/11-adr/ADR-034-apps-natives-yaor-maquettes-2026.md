@@ -315,3 +315,21 @@ comportait en français. Renommage du crate, du binaire, du rôle compilé
 QA, des gardes du build et de la documentation. Inchangés : l'app_id
 « yaor-files » et l'id `.desktop` « yaor-files » (mappés par le panel),
 et le nom affiché « Fichiers » (maquette `classique/06`).
+
+## Note du 16/12/2026 — scan-out logiciel : damage complète (patch smithay)
+
+Revalidation pratique en QEMU (session série ttyS0 + captures) : la session
+tourne (compositor, panel, thème d'usine, fond d'écran chargés) mais l'écran
+restait figé sur un bruit de canaux — sur virtio-gpu et simpledrm. Trace
+smithay `RUST_LOG=smithay=trace` : « rendering 6 elements on the primary
+plane » puis « skipping primary plane, no damage » à chaque frame. Cause :
+le renderer logiciel (llvmpipe derrière `YAOR_SOFTWARE_OK`) ne remonte
+aucune damage bien qu'il ait rendu des éléments ; smithay en conclut « rien
+rendu » et saute le commit atomique — aucun scan-out.
+
+Correctif : `patches/smithay-0.7.0-damage-complete-scanout.patch` — quand des
+éléments ont été rendus sur le plan primaire, scanner la carte entière au
+lieu de sauter le frame (repli minimal, style anvil ; application idempotente
+dans `04_chroot_build.sh`, marqueurs aval levés pour recompiler). Le
+performance du chemin logiciel n'est pas le sujet : c'est la correction
+« rendu ≠ rien rendu ». Revalidation visuelle attendue après reconstruction.
