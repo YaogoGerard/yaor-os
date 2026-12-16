@@ -201,10 +201,22 @@ pub enum MenuKind {
 /// confirmation de suppression (destructive) ou propriétés.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Dialog {
-    Rename { target: usize, buffer: String, cursor: usize },
-    New { kind: NewKind, buffer: String, cursor: usize },
-    Delete { target: usize },
-    Properties { target: usize },
+    Rename {
+        target: usize,
+        buffer: String,
+        cursor: usize,
+    },
+    New {
+        kind: NewKind,
+        buffer: String,
+        cursor: usize,
+    },
+    Delete {
+        target: usize,
+    },
+    Properties {
+        target: usize,
+    },
 }
 
 /// Cible de clic (renvoyée par [`Model::hit`], consommée par le câblage).
@@ -444,7 +456,10 @@ impl Model {
         if i == self.active {
             name_of(&self.path)
         } else {
-            self.tabs.get(i).map(|t| name_of(&t.path)).unwrap_or_default()
+            self.tabs
+                .get(i)
+                .map(|t| name_of(&t.path))
+                .unwrap_or_default()
         }
     }
 
@@ -468,7 +483,12 @@ impl Model {
                         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                         .map(|d| d.as_secs())
                         .unwrap_or(0);
-                    self.entries.push(Entry { name, is_dir, size, mtime });
+                    self.entries.push(Entry {
+                        name,
+                        is_dir,
+                        size,
+                        mtime,
+                    });
                 }
             }
             Err(e) => {
@@ -578,16 +598,34 @@ impl Model {
     pub fn selected_row(&self) -> Option<(Entry, PathBuf)> {
         let i = self.selected?;
         if self.view == ViewMode::Tree {
-            self.tree_rows().into_iter().nth(i).map(|r| (r.entry, r.path))
+            self.tree_rows()
+                .into_iter()
+                .nth(i)
+                .map(|r| (r.entry, r.path))
         } else {
             let e = self.entries.get(i)?;
             Some((e.clone(), self.path.join(&e.name)))
         }
     }
 
+    /// Garde la sélection dans la fenêtre visible (même ajustement que
+    /// [`Model::move_sel`] — les touches de l'arbre en ont besoin aussi,
+    /// revue 16/12/2026 MEDIUM-6 : → sur la dernière rangée visible
+    /// semblait « ne rien faire »).
+    fn keep_visible(&mut self, visible: usize) {
+        if let Some(i) = self.selected {
+            if i < self.scroll_top {
+                self.scroll_top = i;
+            }
+            if visible > 0 && i >= self.scroll_top + visible {
+                self.scroll_top = i + 1 - visible;
+            }
+        }
+    }
+
     /// → (arbre) : déplie le dossier sélectionné, sinon descend à sa
     /// première enfant. Hors arbre : no-op.
-    pub fn tree_right(&mut self) {
+    pub fn tree_right(&mut self, visible: usize) {
         if self.view != ViewMode::Tree {
             return;
         }
@@ -601,6 +639,7 @@ impl Model {
             // Déplié : descendre à la première enfant.
             if rows.get(i + 1).is_some_and(|c| c.depth > row.depth) {
                 self.selected = Some(i + 1);
+                self.keep_visible(visible);
             }
         } else {
             self.tree_expanded.push(row.path.clone());
@@ -609,7 +648,7 @@ impl Model {
 
     /// ← (arbre) : replie le dossier sélectionné, sinon remonte à son
     /// ancêtre direct. Hors arbre : no-op.
-    pub fn tree_left(&mut self) {
+    pub fn tree_left(&mut self, visible: usize) {
         if self.view != ViewMode::Tree {
             return;
         }
@@ -625,6 +664,7 @@ impl Model {
             if let Some(prev) = rows.get(j) {
                 if prev.depth < row.depth {
                     self.selected = Some(j);
+                    self.keep_visible(visible);
                     return;
                 }
             }
@@ -681,20 +721,26 @@ impl Model {
     }
 
     /// Change le mode de vue : le défilement repart de zéro (la géométrie
-    /// des rangées change), le menu se ferme.
+    /// des rangées change), le menu se ferme. La sélection est effacée :
+    /// un index de rangée d'une vue ne désigne pas la même entrée dans
+    /// l'autre (revue 16/12/2026 LOW-8 — incohérence avec les siblings
+    /// spotlight/palette qui remettent la sélection à zéro).
     pub fn set_view(&mut self, v: ViewMode) {
         if self.view != v {
             self.view = v;
             self.scroll_top = 0;
+            self.selected = None;
             self.menu = None;
         }
     }
 
     /// Saisie au clavier : les caractères imputés filtrent (comportement
-    /// Finder — taper lance la recherche).
+    /// Finder — taper lance la recherche). La sélection est effacée (la
+    /// liste filtrée n'est plus la même).
     pub fn type_char(&mut self, c: char) {
         self.filter.push(c);
         self.menu = None;
+        self.selected = None;
         self.apply_sort_filter();
         self.scroll_top = 0;
     }
@@ -704,6 +750,7 @@ impl Model {
     pub fn backspace(&mut self) {
         if !self.filter.is_empty() {
             self.filter.pop();
+            self.selected = None;
             self.apply_sort_filter();
             self.scroll_top = 0;
         } else {
@@ -714,6 +761,7 @@ impl Model {
     pub fn clear_filter(&mut self) {
         if !self.filter.is_empty() {
             self.filter.clear();
+            self.selected = None;
             self.apply_sort_filter();
             self.scroll_top = 0;
         }
@@ -761,7 +809,8 @@ impl Model {
             ViewMode::Tree => (list.h / ROW_TREE).max(0) as usize,
             ViewMode::Icons => {
                 let cols = self.icon_cols_l(list.w);
-                let rows = ((list.h - 2 * ICON_PAD + ICON_GAP) / (ICON_TILE_H + ICON_GAP)).max(0) as usize;
+                let rows =
+                    ((list.h - 2 * ICON_PAD + ICON_GAP) / (ICON_TILE_H + ICON_GAP)).max(0) as usize;
                 rows * cols
             }
         }
@@ -839,7 +888,11 @@ impl Model {
         match self.hit(0, x, y) {
             Hit::Row(i) => {
                 self.select(Some(i));
-                self.menu = Some(MenuState { kind: MenuKind::Ctx(i), x, y });
+                self.menu = Some(MenuState {
+                    kind: MenuKind::Ctx(i),
+                    x,
+                    y,
+                });
             }
             _ => self.menu = None,
         }
@@ -872,8 +925,14 @@ impl Model {
             ViewMode::Icons => {
                 let cols = self.icon_cols_l(l.list.w);
                 (
-                    l.list.x + ICON_PAD + (slot % cols) as i32 * (ICON_TILE_W + ICON_GAP) + ICON_TILE_W / 2,
-                    l.list.y + ICON_PAD + (slot / cols) as i32 * (ICON_TILE_H + ICON_GAP) + ICON_TILE_H / 2,
+                    l.list.x
+                        + ICON_PAD
+                        + (slot % cols) as i32 * (ICON_TILE_W + ICON_GAP)
+                        + ICON_TILE_W / 2,
+                    l.list.y
+                        + ICON_PAD
+                        + (slot / cols) as i32 * (ICON_TILE_H + ICON_GAP)
+                        + ICON_TILE_H / 2,
                 )
             }
         };
@@ -890,7 +949,11 @@ impl Model {
         if let Some(i) = self.selected {
             if let Some(e) = self.entries.get(i) {
                 self.menu = None;
-                self.dialog = Some(Dialog::Rename { target: i, buffer: e.name.clone(), cursor: e.name.len() });
+                self.dialog = Some(Dialog::Rename {
+                    target: i,
+                    buffer: e.name.clone(),
+                    cursor: e.name.len(),
+                });
             }
         }
     }
@@ -917,14 +980,20 @@ impl Model {
 
     pub fn open_new(&mut self, kind: NewKind) {
         self.menu = None;
-        self.dialog = Some(Dialog::New { kind, buffer: String::new(), cursor: 0 });
+        self.dialog = Some(Dialog::New {
+            kind,
+            buffer: String::new(),
+            cursor: 0,
+        });
     }
 
     /// Saisie dans le champ du dialogue : insertion au curseur.
     pub fn dlg_insert(&mut self, c: char) {
         if let Some(d) = self.dialog.as_mut() {
             let (buffer, cursor) = match d {
-                Dialog::Rename { buffer, cursor, .. } | Dialog::New { buffer, cursor, .. } => (buffer, cursor),
+                Dialog::Rename { buffer, cursor, .. } | Dialog::New { buffer, cursor, .. } => {
+                    (buffer, cursor)
+                }
                 _ => return,
             };
             buffer.insert(*cursor, c);
@@ -936,7 +1005,9 @@ impl Model {
     pub fn dlg_backspace(&mut self) {
         if let Some(d) = self.dialog.as_mut() {
             let (buffer, cursor) = match d {
-                Dialog::Rename { buffer, cursor, .. } | Dialog::New { buffer, cursor, .. } => (buffer, cursor),
+                Dialog::Rename { buffer, cursor, .. } | Dialog::New { buffer, cursor, .. } => {
+                    (buffer, cursor)
+                }
                 _ => return,
             };
             if *cursor > 0 {
@@ -953,7 +1024,9 @@ impl Model {
     pub fn dlg_left(&mut self) {
         if let Some(d) = self.dialog.as_mut() {
             let (buffer, cursor) = match d {
-                Dialog::Rename { buffer, cursor, .. } | Dialog::New { buffer, cursor, .. } => (buffer, cursor),
+                Dialog::Rename { buffer, cursor, .. } | Dialog::New { buffer, cursor, .. } => {
+                    (buffer, cursor)
+                }
                 _ => return,
             };
             if *cursor > 0 {
@@ -969,7 +1042,9 @@ impl Model {
     pub fn dlg_right(&mut self) {
         if let Some(d) = self.dialog.as_mut() {
             let (buffer, cursor) = match d {
-                Dialog::Rename { buffer, cursor, .. } | Dialog::New { buffer, cursor, .. } => (buffer, cursor),
+                Dialog::Rename { buffer, cursor, .. } | Dialog::New { buffer, cursor, .. } => {
+                    (buffer, cursor)
+                }
                 _ => return,
             };
             if *cursor < buffer.len() {
@@ -1012,7 +1087,11 @@ impl Model {
     /// Nom de fichier accepté : non vide, pas « . »/« .. », sans
     /// séparateur ni NUL.
     fn valid_name(name: &str) -> bool {
-        !name.is_empty() && name != "." && name != ".." && !name.contains('/') && !name.contains('\0')
+        !name.is_empty()
+            && name != "."
+            && name != ".."
+            && !name.contains('/')
+            && !name.contains('\0')
     }
 
     fn do_rename(&mut self, target: usize, new_name: &str) {
@@ -1021,7 +1100,9 @@ impl Model {
             self.notice = Some("Nom invalide".to_string());
             return;
         }
-        let Some(e) = self.entries.get(target) else { return };
+        let Some(e) = self.entries.get(target) else {
+            return;
+        };
         if name == e.name.as_str() {
             return; // renommage sans changement : rien à faire
         }
@@ -1037,7 +1118,9 @@ impl Model {
     }
 
     fn do_delete(&mut self, target: usize) {
-        let Some(e) = self.entries.get(target) else { return };
+        let Some(e) = self.entries.get(target) else {
+            return;
+        };
         let p = self.path.join(&e.name);
         let name = e.name.clone();
         let r = if e.is_dir {
@@ -1086,7 +1169,10 @@ impl Model {
 
     /// Le presse-papiers contient-il quelque chose à coller ?
     pub fn has_clipboard(&self) -> bool {
-        self.clipboard.as_ref().map(|c| !c.paths.is_empty()).unwrap_or(false)
+        self.clipboard
+            .as_ref()
+            .map(|c| !c.paths.is_empty())
+            .unwrap_or(false)
     }
 
     /// Copier la sélection (la source reste en place). Arbre : masqué
@@ -1099,7 +1185,10 @@ impl Model {
             if let Some(e) = self.entries.get(i) {
                 let path = self.path.join(&e.name);
                 let name = e.name.clone();
-                self.clipboard = Some(Clipboard { action: ClipAction::Copy, paths: vec![path] });
+                self.clipboard = Some(Clipboard {
+                    action: ClipAction::Copy,
+                    paths: vec![path],
+                });
                 self.notice = Some(format!("Copié « {name} »"));
             }
         }
@@ -1114,7 +1203,10 @@ impl Model {
             if let Some(e) = self.entries.get(i) {
                 let path = self.path.join(&e.name);
                 let name = e.name.clone();
-                self.clipboard = Some(Clipboard { action: ClipAction::Cut, paths: vec![path] });
+                self.clipboard = Some(Clipboard {
+                    action: ClipAction::Cut,
+                    paths: vec![path],
+                });
                 self.notice = Some(format!("Coupé « {name} »"));
             }
         }
@@ -1124,7 +1216,9 @@ impl Model {
     /// des sources. Collision de nom : ignorée (comptée). Le « couper »
     /// vide le presse-papiers une fois collé ; le « copier » persiste.
     pub fn clip_paste(&mut self) {
-        let Some(clip) = self.clipboard.clone() else { return };
+        let Some(clip) = self.clipboard.clone() else {
+            return;
+        };
         let mut done = 0usize;
         let mut skipped = 0usize;
         for src in &clip.paths {
@@ -1151,7 +1245,10 @@ impl Model {
         self.notice = Some(match (done, skipped) {
             (0, e) => format!("Collage échoué ({e} en conflit)"),
             (d, 0) => format!("Collé {}", fmt_count(d as u64, "élément", "éléments")),
-            (d, e) => format!("Collé {} · {e} ignoré(s)", fmt_count(d as u64, "élément", "éléments")),
+            (d, e) => format!(
+                "Collé {} · {e} ignoré(s)",
+                fmt_count(d as u64, "élément", "éléments")
+            ),
         });
         self.load();
     }
@@ -1204,17 +1301,73 @@ impl Model {
 
         // Barres (onglets, commandes, fil d'Ariane, état) : filets de
         // séparation — chacun sous sa barre (positions via la layout).
-        p.fill_rect(Rect { x: 0, y: l.tab_bar.y + l.tab_bar.h - 1, w, h: 1 }, widgets::hairline(0x14));
-        p.fill_rect(Rect { x: 0, y: l.cmd.y + l.cmd.h - 1, w, h: 1 }, widgets::hairline(0x14));
-        p.fill_rect(Rect { x: 0, y: l.crumb.y + l.crumb.h - 1, w, h: 1 }, widgets::hairline(0x14));
-        p.fill_rect(Rect { x: 0, y: h - STATUS_H, w, h: STATUS_H }, th.surface);
-        p.fill_rect(Rect { x: 0, y: h - STATUS_H, w, h: 1 }, widgets::hairline(0x14));
+        p.fill_rect(
+            Rect {
+                x: 0,
+                y: l.tab_bar.y + l.tab_bar.h - 1,
+                w,
+                h: 1,
+            },
+            widgets::hairline(0x14),
+        );
+        p.fill_rect(
+            Rect {
+                x: 0,
+                y: l.cmd.y + l.cmd.h - 1,
+                w,
+                h: 1,
+            },
+            widgets::hairline(0x14),
+        );
+        p.fill_rect(
+            Rect {
+                x: 0,
+                y: l.crumb.y + l.crumb.h - 1,
+                w,
+                h: 1,
+            },
+            widgets::hairline(0x14),
+        );
+        p.fill_rect(
+            Rect {
+                x: 0,
+                y: h - STATUS_H,
+                w,
+                h: STATUS_H,
+            },
+            th.surface,
+        );
+        p.fill_rect(
+            Rect {
+                x: 0,
+                y: h - STATUS_H,
+                w,
+                h: 1,
+            },
+            widgets::hairline(0x14),
+        );
 
         // Volets (navigation, aperçu) : surfaces élevées + filets.
         p.fill_rect(l.nav, th.surface_elevated);
-        p.fill_rect(Rect { x: l.nav.w - 1, y: l.nav.y, w: 1, h: l.nav.h }, widgets::hairline(0x0A));
+        p.fill_rect(
+            Rect {
+                x: l.nav.w - 1,
+                y: l.nav.y,
+                w: 1,
+                h: l.nav.h,
+            },
+            widgets::hairline(0x0A),
+        );
         p.fill_rect(l.preview, th.surface_elevated);
-        p.fill_rect(Rect { x: l.preview.x - 1, y: l.preview.y, w: 1, h: l.preview.h }, widgets::hairline(0x0A));
+        p.fill_rect(
+            Rect {
+                x: l.preview.x - 1,
+                y: l.preview.y,
+                w: 1,
+                h: l.preview.h,
+            },
+            widgets::hairline(0x0A),
+        );
 
         self.paint_tab_bar(p, &l, &mut hits);
         self.paint_command_bar(p, &l, &mut hits);
@@ -1254,22 +1407,56 @@ impl Model {
                 break;
             }
             let active = i == self.active;
-            let tab = Rect { x, y: ty, w: tw, h: TAB_ITEM_H };
+            let tab = Rect {
+                x,
+                y: ty,
+                w: tw,
+                h: TAB_ITEM_H,
+            };
             if active {
                 p.fill_rrect(tab, 6, widgets::tint(th.accent, 0x14));
             }
-            p.icon(Icon::Folder, x + 10, ty + (TAB_ITEM_H - 12) / 2, 12, if active { th.accent } else { th.text_gray });
-            p.text(&shown, x + 28, ty + (TAB_ITEM_H - 14) / 2, 12, Weight::Regular, if active { th.text_fg } else { th.text_gray });
+            p.icon(
+                Icon::Folder,
+                x + 10,
+                ty + (TAB_ITEM_H - 12) / 2,
+                12,
+                if active { th.accent } else { th.text_gray },
+            );
+            p.text(
+                &shown,
+                x + 28,
+                ty + (TAB_ITEM_H - 14) / 2,
+                12,
+                Weight::Regular,
+                if active { th.text_fg } else { th.text_gray },
+            );
             // Croix de fermeture (zone de clic prioritaire sur l'onglet).
-            let close = Rect { x: x + tw - 21, y: ty + (TAB_ITEM_H - 13) / 2, w: 13, h: 13 };
+            let close = Rect {
+                x: x + tw - 21,
+                y: ty + (TAB_ITEM_H - 13) / 2,
+                w: 13,
+                h: 13,
+            };
             p.icon(Icon::Close, close.x, close.y, 13, th.text_muted);
             hits.push((tab, Hit::Tab(i)));
             hits.push((close, Hit::TabClose(i)));
             x += tw + 6;
         }
         // Bouton « nouvel onglet ».
-        let nb = Rect { x: x + 4, y: ty, w: 24, h: TAB_ITEM_H };
-        p.icon(Icon::Plus, nb.x + (nb.w - 13) / 2, nb.y + (nb.h - 13) / 2, 13, th.text_gray);
+        let nb = Rect {
+            x: x + 4,
+            y: ty,
+            w: 24,
+            h: TAB_ITEM_H,
+        };
+        p.icon(
+            Icon::Plus,
+            nb.x + (nb.w - 13) / 2,
+            nb.y + (nb.h - 13) / 2,
+            13,
+            th.text_gray,
+        );
         hits.push((nb, Hit::NewTab));
     }
 
@@ -1278,7 +1465,15 @@ impl Model {
         // « Nouveau » (palier 2 : menu Nouveau dossier / Nouveau document).
         // Couper / copier / coller (presse-papiers) et Affichage (vues) :
         // palier 3 — masqués tant qu'ils n'existent pas.
-        widgets::button(p, th, widgets::ButtonKind::Secondary, widgets::ButtonState::Rest, "+ Nouveau", l.new_btn.x, l.new_btn.y);
+        widgets::button(
+            p,
+            th,
+            widgets::ButtonKind::Secondary,
+            widgets::ButtonState::Rest,
+            "+ Nouveau",
+            l.new_btn.x,
+            l.new_btn.y,
+        );
         hits.push((l.new_btn, Hit::NewBtn));
         // Couper / Copier / Coller : boutons icônes, grisés selon la
         // sélection (couper/copier) et le presse-papiers (coller).
@@ -1293,17 +1488,49 @@ impl Model {
             (l.paste_btn, Icon::Paste, has_clip, Hit::PasteBtn),
         ] {
             let col = if enabled { th.text_fg } else { th.text_muted };
-            p.icon(icon, rect.x + (rect.w - 15) / 2, rect.y + (rect.h - 15) / 2, 15, col);
+            p.icon(
+                icon,
+                rect.x + (rect.w - 15) / 2,
+                rect.y + (rect.h - 15) / 2,
+                15,
+                col,
+            );
             if enabled {
                 hits.push((rect, hit));
             }
         }
         // « Affichage » (modes de vue) à droite, « Trier » à sa gauche.
-        p.icon(Icon::Grid, l.view_btn.x, l.view_btn.y + (l.view_btn.h - 13) / 2, 13, th.text_gray);
-        p.text("Affichage", l.view_btn.x + 17, l.view_btn.y + (l.view_btn.h - 14) / 2, 12, Weight::Regular, th.text_fg);
+        p.icon(
+            Icon::Grid,
+            l.view_btn.x,
+            l.view_btn.y + (l.view_btn.h - 13) / 2,
+            13,
+            th.text_gray,
+        );
+        p.text(
+            "Affichage",
+            l.view_btn.x + 17,
+            l.view_btn.y + (l.view_btn.h - 14) / 2,
+            12,
+            Weight::Regular,
+            th.text_fg,
+        );
         hits.push((l.view_btn, Hit::ViewBtn));
-        p.icon(Icon::ArrowUpDown, l.sort_btn.x, l.sort_btn.y + (l.sort_btn.h - 13) / 2, 13, th.text_gray);
-        p.text("Trier", l.sort_btn.x + 17, l.sort_btn.y + (l.sort_btn.h - 14) / 2, 12, Weight::Regular, th.text_fg);
+        p.icon(
+            Icon::ArrowUpDown,
+            l.sort_btn.x,
+            l.sort_btn.y + (l.sort_btn.h - 13) / 2,
+            13,
+            th.text_gray,
+        );
+        p.text(
+            "Trier",
+            l.sort_btn.x + 17,
+            l.sort_btn.y + (l.sort_btn.h - 14) / 2,
+            12,
+            Weight::Regular,
+            th.text_fg,
+        );
         hits.push((l.sort_btn, Hit::SortBtn));
     }
 
@@ -1313,10 +1540,21 @@ impl Model {
         for (rect, icon, hit, enabled) in [
             (l.back, Icon::ArrowLeft, Hit::Back, self.can_back()),
             (l.fwd, Icon::ArrowRight, Hit::Fwd, self.can_fwd()),
-            (l.up, Icon::ArrowUp, Hit::Up, self.path.parent().is_some_and(|q| q != &self.path)),
+            (
+                l.up,
+                Icon::ArrowUp,
+                Hit::Up,
+                self.path.parent().is_some_and(|q| q != &self.path),
+            ),
         ] {
             let col = if enabled { th.text_fg } else { th.text_muted };
-            p.icon(icon, rect.x + (rect.w - 13) / 2, rect.y + (rect.h - 13) / 2, 13, col);
+            p.icon(
+                icon,
+                rect.x + (rect.w - 13) / 2,
+                rect.y + (rect.h - 13) / 2,
+                13,
+                col,
+            );
             if enabled {
                 hits.push((rect, hit));
             }
@@ -1331,18 +1569,34 @@ impl Model {
                 if x + 14 >= limit {
                     break;
                 }
-                p.icon(Icon::ChevronRight, x, l.crumb.y + (CRUMB_H - 10) / 2, 10, th.text_muted);
+                p.icon(
+                    Icon::ChevronRight,
+                    x,
+                    l.crumb.y + (CRUMB_H - 10) / 2,
+                    10,
+                    th.text_muted,
+                );
                 x += 14;
             }
             if x >= limit {
                 break;
             }
             let is_last = i + 1 == crumbs.len();
-            let weight = if is_last { Weight::Bold } else { Weight::Regular };
+            let weight = if is_last {
+                Weight::Bold
+            } else {
+                Weight::Regular
+            };
             let col = if is_last { th.text_fg } else { th.text_gray };
             let mut tx = x;
             if i == 0 {
-                p.icon(Icon::Window, tx, l.crumb.y + (CRUMB_H - 12) / 2, 12, th.text_gray);
+                p.icon(
+                    Icon::Window,
+                    tx,
+                    l.crumb.y + (CRUMB_H - 12) / 2,
+                    12,
+                    th.text_gray,
+                );
                 tx += 16;
             }
             let shown = yaor_ui::fit_text(p, label, (limit - tx).max(1), 12, weight);
@@ -1360,14 +1614,49 @@ impl Model {
         // Champ de recherche (300 × 26, à droite).
         let active = !self.filter.is_empty();
         p.fill_rrect(l.search, 6, th.surface_content);
-        p.stroke_rrect(l.search, 6, 1, if active { th.accent } else { widgets::hairline(0x14) });
-        p.icon(Icon::Search, l.search.x + 8, l.search.y + (SEARCH_H - 14) / 2, 14, th.text_muted);
+        p.stroke_rrect(
+            l.search,
+            6,
+            1,
+            if active {
+                th.accent
+            } else {
+                widgets::hairline(0x14)
+            },
+        );
+        p.icon(
+            Icon::Search,
+            l.search.x + 8,
+            l.search.y + (SEARCH_H - 14) / 2,
+            14,
+            th.text_muted,
+        );
         let tx = l.search.x + 28;
         if active {
-            let t = yaor_ui::fit_text(p, &self.filter, (l.search.w - 36).max(1), 12, Weight::Regular);
-            p.text(&t, tx, l.search.y + (SEARCH_H - 14) / 2, 12, Weight::Regular, th.text_fg);
+            let t = yaor_ui::fit_text(
+                p,
+                &self.filter,
+                (l.search.w - 36).max(1),
+                12,
+                Weight::Regular,
+            );
+            p.text(
+                &t,
+                tx,
+                l.search.y + (SEARCH_H - 14) / 2,
+                12,
+                Weight::Regular,
+                th.text_fg,
+            );
         } else {
-            p.text("Rechercher", tx, l.search.y + (SEARCH_H - 14) / 2, 12, Weight::Regular, th.text_muted);
+            p.text(
+                "Rechercher",
+                tx,
+                l.search.y + (SEARCH_H - 14) / 2,
+                12,
+                Weight::Regular,
+                th.text_muted,
+            );
         }
         hits.push((l.search, Hit::Search));
     }
@@ -1388,11 +1677,22 @@ impl Model {
                 last_group = Some(quick);
             }
             let current = self.path == item.path;
-            let r = Rect { x: l.nav.x + 6, y, w: l.nav.w - 12, h: 28 };
+            let r = Rect {
+                x: l.nav.x + 6,
+                y,
+                w: l.nav.w - 12,
+                h: 28,
+            };
             if current {
                 p.fill_rrect(r, 6, widgets::tint(th.accent, 0x1A));
             }
-            p.icon(item.icon, r.x + 8, y + 7, 14, if current { th.accent } else { th.text_gray });
+            p.icon(
+                item.icon,
+                r.x + 8,
+                y + 7,
+                14,
+                if current { th.accent } else { th.text_gray },
+            );
             let t = yaor_ui::fit_text(p, &item.label, (r.w - 36).max(1), 12, Weight::Regular);
             p.text(&t, r.x + 28, y + 7, 12, Weight::Regular, th.text_fg);
             hits.push((r, Hit::Side(i)));
@@ -1432,7 +1732,11 @@ impl Model {
             self.entries.is_empty()
         };
         if empty {
-            let msg = if self.filter.is_empty() { "Dossier vide" } else { "Aucun résultat" };
+            let msg = if self.filter.is_empty() {
+                "Dossier vide"
+            } else {
+                "Aucun résultat"
+            };
             p.text(msg, l.list.x + 12, top, 11, Weight::Regular, th.text_muted);
             return true;
         }
@@ -1449,8 +1753,17 @@ impl Model {
         }
         let th = &self.theme;
         let thumb_h = ((visible as f64 / count as f64) * track.h as f64).max(24.0) as i32;
-        let thumb_y = track.y + (self.scroll_top as f64 / max as f64 * (track.h - thumb_h) as f64) as i32;
-        p.fill_rect(Rect { x: track.x + track.w - 5, y: thumb_y, w: 3, h: thumb_h }, widgets::tint(th.text_muted, 0x40));
+        let thumb_y =
+            track.y + (self.scroll_top as f64 / max as f64 * (track.h - thumb_h) as f64) as i32;
+        p.fill_rect(
+            Rect {
+                x: track.x + track.w - 5,
+                y: thumb_y,
+                w: 3,
+                h: thumb_h,
+            },
+            widgets::tint(th.text_muted, 0x40),
+        );
     }
 
     /// Vue liste détaillée : en-tête triable NOM / MODIFIÉ LE / TAILLE,
@@ -1458,39 +1771,126 @@ impl Model {
     fn paint_view_list(&self, p: &mut dyn Painter, l: &Layout, hits: &mut Vec<(Rect, Hit)>) {
         let th = &self.theme;
         let cols = list_columns(l.list.w);
-        widgets::table_header(p, th, l.list.x, l.list.y, l.list.w, &cols, Some(widgets::TableSort {
-            column: match self.sort {
-                SortKey::Name => 0,
-                SortKey::Date => 1,
-                SortKey::Size => 2,
-            },
-            ascending: self.asc,
-        }));
+        widgets::table_header(
+            p,
+            th,
+            l.list.x,
+            l.list.y,
+            l.list.w,
+            &cols,
+            Some(widgets::TableSort {
+                column: match self.sort {
+                    SortKey::Name => 0,
+                    SortKey::Date => 1,
+                    SortKey::Size => 2,
+                },
+                ascending: self.asc,
+            }),
+        );
         if self.paint_empty_state(p, l) {
             return;
         }
         let vis = self.visible_count_l(l.list);
         let rows_y = l.list.y + widgets::TABLE_HEADER_H;
         let xs = widgets::table_col_x(l.list.x, &cols);
-        for (i, e) in self.entries.iter().enumerate().skip(self.scroll_top).take(vis) {
+        for (i, e) in self
+            .entries
+            .iter()
+            .enumerate()
+            .skip(self.scroll_top)
+            .take(vis)
+        {
             let y = rows_y + (i - self.scroll_top) as i32 * ROW_H;
             let selected = self.selected == Some(i);
             if selected {
-                p.fill_rect(Rect { x: l.list.x, y, w: l.list.w, h: ROW_H }, widgets::tint(th.accent, 0x1A));
-                p.fill_rect(Rect { x: l.list.x, y: y + 4, w: 2, h: ROW_H - 8 }, th.accent);
+                p.fill_rect(
+                    Rect {
+                        x: l.list.x,
+                        y,
+                        w: l.list.w,
+                        h: ROW_H,
+                    },
+                    widgets::tint(th.accent, 0x1A),
+                );
+                p.fill_rect(
+                    Rect {
+                        x: l.list.x,
+                        y: y + 4,
+                        w: 2,
+                        h: ROW_H - 8,
+                    },
+                    th.accent,
+                );
             }
-            p.icon(if e.is_dir { Icon::Folder } else { Icon::Document }, xs[0] + 10, y + (ROW_H - 14) / 2, 14, if e.is_dir { th.accent } else { th.text_gray });
+            p.icon(
+                if e.is_dir {
+                    Icon::Folder
+                } else {
+                    Icon::Document
+                },
+                xs[0] + 10,
+                y + (ROW_H - 14) / 2,
+                14,
+                if e.is_dir { th.accent } else { th.text_gray },
+            );
             let name = yaor_ui::fit_text(p, &e.name, (cols[0].w - 34).max(1), 12, Weight::Regular);
-            p.text(&name, xs[0] + 30, y + (ROW_H - 14) / 2, 12, Weight::Regular, th.text_fg);
+            p.text(
+                &name,
+                xs[0] + 30,
+                y + (ROW_H - 14) / 2,
+                12,
+                Weight::Regular,
+                th.text_fg,
+            );
             let date = fmt_datetime(e.mtime);
-            p.text(&date, xs[1] + 10, y + (ROW_H - 14) / 2, 12, Weight::Regular, th.text_gray);
+            p.text(
+                &date,
+                xs[1] + 10,
+                y + (ROW_H - 14) / 2,
+                12,
+                Weight::Regular,
+                th.text_gray,
+            );
             let size = fmt_size(e.size, e.is_dir);
             let sw = widgets::tabular_width(p, &size, 12, Weight::Regular);
-            widgets::draw_tabular(p, &size, xs[2] + cols[2].w - 10 - sw, y + (ROW_H - 14) / 2, 12, Weight::Regular, th.text_gray);
-            p.fill_rect(Rect { x: l.list.x + 10, y: y + ROW_H - 1, w: l.list.w - 20, h: 1 }, widgets::hairline(0x0A));
-            hits.push((Rect { x: l.list.x, y, w: l.list.w, h: ROW_H }, Hit::Row(i)));
+            widgets::draw_tabular(
+                p,
+                &size,
+                xs[2] + cols[2].w - 10 - sw,
+                y + (ROW_H - 14) / 2,
+                12,
+                Weight::Regular,
+                th.text_gray,
+            );
+            p.fill_rect(
+                Rect {
+                    x: l.list.x + 10,
+                    y: y + ROW_H - 1,
+                    w: l.list.w - 20,
+                    h: 1,
+                },
+                widgets::hairline(0x0A),
+            );
+            hits.push((
+                Rect {
+                    x: l.list.x,
+                    y,
+                    w: l.list.w,
+                    h: ROW_H,
+                },
+                Hit::Row(i),
+            ));
         }
-        self.paint_scroll_thumb(p, Rect { x: l.list.x, y: rows_y, w: l.list.w, h: (l.list.h - widgets::TABLE_HEADER_H).max(0) }, vis);
+        self.paint_scroll_thumb(
+            p,
+            Rect {
+                x: l.list.x,
+                y: rows_y,
+                w: l.list.w,
+                h: (l.list.h - widgets::TABLE_HEADER_H).max(0),
+            },
+            vis,
+        );
     }
 
     /// Vue icônes : grille de tuiles 96 × 112 (icône 24, libellé deux
@@ -1504,16 +1904,31 @@ impl Model {
         let vis = self.visible_count_l(l.list);
         let pitch_x = ICON_TILE_W + ICON_GAP;
         let pitch_y = ICON_TILE_H + ICON_GAP;
-        for (i, e) in self.entries.iter().enumerate().skip(self.scroll_top).take(vis) {
+        for (i, e) in self
+            .entries
+            .iter()
+            .enumerate()
+            .skip(self.scroll_top)
+            .take(vis)
+        {
             let slot = i - self.scroll_top;
             let cx = l.list.x + ICON_PAD + (slot % cols) as i32 * pitch_x;
             let cy = l.list.y + ICON_PAD + (slot / cols) as i32 * pitch_y;
-            let tile = Rect { x: cx, y: cy, w: ICON_TILE_W, h: ICON_TILE_H };
+            let tile = Rect {
+                x: cx,
+                y: cy,
+                w: ICON_TILE_W,
+                h: ICON_TILE_H,
+            };
             if self.selected == Some(i) {
                 p.fill_rrect(tile, 8, widgets::tint(th.accent, 0x1A));
             }
             p.icon(
-                if e.is_dir { Icon::Folder } else { Icon::Document },
+                if e.is_dir {
+                    Icon::Folder
+                } else {
+                    Icon::Document
+                },
                 cx + (ICON_TILE_W - ICON_GLYPH) / 2,
                 cy + 14,
                 ICON_GLYPH,
@@ -1524,7 +1939,14 @@ impl Model {
             let mut ly = cy + 14 + ICON_GLYPH + 8;
             for line in &lines {
                 let lw = p.text_width(line, 10, Weight::Regular);
-                p.text(line, cx + (ICON_TILE_W - lw).max(0) / 2, ly, 10, Weight::Regular, th.text_fg);
+                p.text(
+                    line,
+                    cx + (ICON_TILE_W - lw).max(0) / 2,
+                    ly,
+                    10,
+                    Weight::Regular,
+                    th.text_fg,
+                );
                 ly += 13;
             }
             hits.push((tile, Hit::Row(i)));
@@ -1540,13 +1962,31 @@ impl Model {
             return;
         }
         let vis = self.visible_count_l(l.list);
-        for (i, e) in self.entries.iter().enumerate().skip(self.scroll_top).take(vis) {
+        for (i, e) in self
+            .entries
+            .iter()
+            .enumerate()
+            .skip(self.scroll_top)
+            .take(vis)
+        {
             let y = l.list.y + (i - self.scroll_top) as i32 * ROW_COMPACT;
             if self.selected == Some(i) {
-                p.fill_rect(Rect { x: l.list.x, y, w: l.list.w, h: ROW_COMPACT }, widgets::tint(th.accent, 0x1A));
+                p.fill_rect(
+                    Rect {
+                        x: l.list.x,
+                        y,
+                        w: l.list.w,
+                        h: ROW_COMPACT,
+                    },
+                    widgets::tint(th.accent, 0x1A),
+                );
             }
             p.icon(
-                if e.is_dir { Icon::Folder } else { Icon::Document },
+                if e.is_dir {
+                    Icon::Folder
+                } else {
+                    Icon::Document
+                },
                 l.list.x + 8,
                 y + (ROW_COMPACT - 14) / 2,
                 14,
@@ -1554,10 +1994,33 @@ impl Model {
             );
             let date = fmt_datetime(e.mtime);
             let dw = p.text_width(&date, 10, Weight::Regular);
-            let name = yaor_ui::fit_text(p, &e.name, (l.list.w - 40 - dw).max(1), 12, Weight::Regular);
-            p.text(&name, l.list.x + 28, y + (ROW_COMPACT - 14) / 2, 12, Weight::Regular, th.text_fg);
-            p.text(&date, l.list.x + l.list.w - 10 - dw, y + (ROW_COMPACT - 12) / 2, 10, Weight::Regular, th.text_muted);
-            hits.push((Rect { x: l.list.x, y, w: l.list.w, h: ROW_COMPACT }, Hit::Row(i)));
+            let name =
+                yaor_ui::fit_text(p, &e.name, (l.list.w - 40 - dw).max(1), 12, Weight::Regular);
+            p.text(
+                &name,
+                l.list.x + 28,
+                y + (ROW_COMPACT - 14) / 2,
+                12,
+                Weight::Regular,
+                th.text_fg,
+            );
+            p.text(
+                &date,
+                l.list.x + l.list.w - 10 - dw,
+                y + (ROW_COMPACT - 12) / 2,
+                10,
+                Weight::Regular,
+                th.text_muted,
+            );
+            hits.push((
+                Rect {
+                    x: l.list.x,
+                    y,
+                    w: l.list.w,
+                    h: ROW_COMPACT,
+                },
+                Hit::Row(i),
+            ));
         }
         self.paint_scroll_thumb(p, l.list, vis);
     }
@@ -1576,22 +2039,47 @@ impl Model {
         for (i, r) in rows.iter().enumerate().skip(self.scroll_top).take(vis) {
             let y = l.list.y + (i - self.scroll_top) as i32 * ROW_TREE;
             if self.selected == Some(i) {
-                p.fill_rect(Rect { x: l.list.x, y, w: l.list.w, h: ROW_TREE }, widgets::tint(th.accent, 0x1A));
-                p.fill_rect(Rect { x: l.list.x, y: y + 3, w: 2, h: ROW_TREE - 6 }, th.accent);
+                p.fill_rect(
+                    Rect {
+                        x: l.list.x,
+                        y,
+                        w: l.list.w,
+                        h: ROW_TREE,
+                    },
+                    widgets::tint(th.accent, 0x1A),
+                );
+                p.fill_rect(
+                    Rect {
+                        x: l.list.x,
+                        y: y + 3,
+                        w: 2,
+                        h: ROW_TREE - 6,
+                    },
+                    th.accent,
+                );
             }
             let indent = l.list.x + 8 + r.depth as i32 * TREE_INDENT;
             // Guides verticaux des niveaux parents (1 px, segment de la
             // rangée — continus entre rangées voisines).
             for d in 0..r.depth {
                 p.fill_rect(
-                    Rect { x: l.list.x + 8 + d as i32 * TREE_INDENT + 5, y, w: 1, h: ROW_TREE },
+                    Rect {
+                        x: l.list.x + 8 + d as i32 * TREE_INDENT + 5,
+                        y,
+                        w: 1,
+                        h: ROW_TREE,
+                    },
                     widgets::hairline(0x14),
                 );
             }
             // Chevron (dossier déplié/replié) puis icône dossier/fichier.
             let expanded = r.entry.is_dir && self.tree_expanded.contains(&r.path);
             let chev = if r.entry.is_dir {
-                Some(if expanded { Icon::ChevronDown } else { Icon::ChevronRight })
+                Some(if expanded {
+                    Icon::ChevronDown
+                } else {
+                    Icon::ChevronRight
+                })
             } else {
                 None
             };
@@ -1599,19 +2087,56 @@ impl Model {
                 p.icon(ic, indent, y + (ROW_TREE - 10) / 2, 10, th.text_muted);
             }
             p.icon(
-                if r.entry.is_dir { Icon::Folder } else { Icon::Document },
+                if r.entry.is_dir {
+                    Icon::Folder
+                } else {
+                    Icon::Document
+                },
                 indent + 14,
                 y + (ROW_TREE - 14) / 2,
                 14,
-                if r.entry.is_dir { th.accent } else { th.text_gray },
+                if r.entry.is_dir {
+                    th.accent
+                } else {
+                    th.text_gray
+                },
             );
             // Correspondance du filtre : ambre (planche « surlignée en
             // ambre 600 » — le nom passe en accent).
             let name_col = if r.matched { th.accent } else { th.text_fg };
             let tw = (l.list.w - (indent - l.list.x) - 40).max(1);
-            let name = yaor_ui::fit_text(p, &r.entry.name, tw, 12, if r.matched { Weight::Bold } else { Weight::Regular });
-            p.text(&name, indent + 34, y + (ROW_TREE - 14) / 2, 12, if r.matched { Weight::Bold } else { Weight::Regular }, name_col);
-            hits.push((Rect { x: l.list.x, y, w: l.list.w, h: ROW_TREE }, Hit::Row(i)));
+            let name = yaor_ui::fit_text(
+                p,
+                &r.entry.name,
+                tw,
+                12,
+                if r.matched {
+                    Weight::Bold
+                } else {
+                    Weight::Regular
+                },
+            );
+            p.text(
+                &name,
+                indent + 34,
+                y + (ROW_TREE - 14) / 2,
+                12,
+                if r.matched {
+                    Weight::Bold
+                } else {
+                    Weight::Regular
+                },
+                name_col,
+            );
+            hits.push((
+                Rect {
+                    x: l.list.x,
+                    y,
+                    w: l.list.w,
+                    h: ROW_TREE,
+                },
+                Hit::Row(i),
+            ));
         }
         self.paint_scroll_thumb(p, l.list, vis);
     }
@@ -1621,40 +2146,82 @@ impl Model {
         match self.preview() {
             None => {
                 let t = "Aucun élément sélectionné";
-                p.text(t, l.preview.x + 16, l.preview.y + 16, 11, Weight::Regular, th.text_muted);
+                p.text(
+                    t,
+                    l.preview.x + 16,
+                    l.preview.y + 16,
+                    11,
+                    Weight::Regular,
+                    th.text_muted,
+                );
             }
             Some(pv) => {
                 let x = l.preview.x + 20;
-                let name = yaor_ui::fit_text(p, &pv.name, (l.preview.w - 40).max(1), 14, Weight::Bold);
+                let name =
+                    yaor_ui::fit_text(p, &pv.name, (l.preview.w - 40).max(1), 14, Weight::Bold);
                 p.text(&name, x, l.preview.y + 16, 14, Weight::Bold, th.text_fg);
                 let mut y = l.preview.y + 44;
-                p.fill_rect(Rect { x, y, w: l.preview.w - 40, h: 1 }, widgets::hairline(0x0A));
+                p.fill_rect(
+                    Rect {
+                        x,
+                        y,
+                        w: l.preview.w - 40,
+                        h: 1,
+                    },
+                    widgets::hairline(0x0A),
+                );
                 y += 14;
                 for (label, value) in [
                     ("Type", pv.kind.to_string()),
-                    ("Éléments", pv.elements.map(|n| n.to_string()).unwrap_or_else(|| "—".into())),
+                    (
+                        "Éléments",
+                        pv.elements
+                            .map(|n| n.to_string())
+                            .unwrap_or_else(|| "—".into()),
+                    ),
                     ("Modifié", pv.mtime.clone()),
                     ("Taille", pv.size.clone()),
                 ] {
                     p.text(label, x, y, 12, Weight::Regular, th.text_gray);
-                    let v = yaor_ui::fit_text(p, &value, (l.preview.w - 160).max(1), 12, Weight::Regular);
+                    let v = yaor_ui::fit_text(
+                        p,
+                        &value,
+                        (l.preview.w - 160).max(1),
+                        12,
+                        Weight::Regular,
+                    );
                     p.text(&v, x + 100, y, 12, Weight::Regular, th.text_fg);
                     y += 22;
                 }
                 y += 8;
                 p.text("Chemin", x, y, 12, Weight::Regular, th.text_gray);
                 y += 18;
-                let path = yaor_ui::fit_text(p, &pv.path, (l.preview.w - 40).max(1), 10, Weight::Regular);
+                let path =
+                    yaor_ui::fit_text(p, &pv.path, (l.preview.w - 40).max(1), 10, Weight::Regular);
                 p.text(&path, x, y, 10, Weight::Regular, th.text_muted);
                 // Bouton « Ouvrir » (dossiers uniquement — les fichiers
-                // restent inertes au palier 1).
-                if let Some(i) = self.selected {
-                    if self.entries.get(i).map(|e| e.is_dir).unwrap_or(false) {
-                        let bw = widgets::button_width("Ouvrir");
-                        let r = Rect { x: l.preview.x + 20, y: l.preview.y + l.preview.h - 56, w: bw, h: widgets::BUTTON_H };
-                        widgets::button(p, th, widgets::ButtonKind::Secondary, widgets::ButtonState::Rest, "Ouvrir", r.x, r.y);
-                        hits.push((r, Hit::Open));
-                    }
+                // restent inertes au palier 1). Source de vérité : la
+                // RANGÉE sélectionnée (arbre ou liste à plat) — l'index
+                // à plat en vue arborescence désignait une autre entrée
+                // (revue 16/12/2026 HIGH-4).
+                if self.selected_row().is_some_and(|(e, _)| e.is_dir) {
+                    let bw = widgets::button_width("Ouvrir");
+                    let r = Rect {
+                        x: l.preview.x + 20,
+                        y: l.preview.y + l.preview.h - 56,
+                        w: bw,
+                        h: widgets::BUTTON_H,
+                    };
+                    widgets::button(
+                        p,
+                        th,
+                        widgets::ButtonKind::Secondary,
+                        widgets::ButtonState::Rest,
+                        "Ouvrir",
+                        r.x,
+                        r.y,
+                    );
+                    hits.push((r, Hit::Open));
                 }
             }
         }
@@ -1663,7 +2230,14 @@ impl Model {
     fn paint_status(&self, p: &mut dyn Painter, l: &Layout) {
         let th = &self.theme;
         let t = self.status_text();
-        p.text(&t, l.status.x + 12, l.status.y + 8, 11, Weight::Regular, th.text_gray);
+        p.text(
+            &t,
+            l.status.x + 12,
+            l.status.y + 8,
+            11,
+            Weight::Regular,
+            th.text_gray,
+        );
     }
 
     /// Menu unifié : tri (bouton Trier), contextuel (clic droit sur une
@@ -1675,12 +2249,32 @@ impl Model {
         let (entries, actions, mw): (Vec<widgets::MenuEntry>, Vec<MenuItem>, i32) = match ms.kind {
             MenuKind::Sort => (
                 vec![
-                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Nom", shortcut: "", checked: self.sort == SortKey::Name }),
-                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Modifié le", shortcut: "", checked: self.sort == SortKey::Date }),
-                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Taille", shortcut: "", checked: self.sort == SortKey::Size }),
+                    widgets::MenuEntry::Row(widgets::MenuRow {
+                        label: "Nom",
+                        shortcut: "",
+                        checked: self.sort == SortKey::Name,
+                    }),
+                    widgets::MenuEntry::Row(widgets::MenuRow {
+                        label: "Modifié le",
+                        shortcut: "",
+                        checked: self.sort == SortKey::Date,
+                    }),
+                    widgets::MenuEntry::Row(widgets::MenuRow {
+                        label: "Taille",
+                        shortcut: "",
+                        checked: self.sort == SortKey::Size,
+                    }),
                     widgets::MenuEntry::Sep,
-                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Croissant", shortcut: "", checked: self.asc }),
-                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Décroissant", shortcut: "", checked: !self.asc }),
+                    widgets::MenuEntry::Row(widgets::MenuRow {
+                        label: "Croissant",
+                        shortcut: "",
+                        checked: self.asc,
+                    }),
+                    widgets::MenuEntry::Row(widgets::MenuRow {
+                        label: "Décroissant",
+                        shortcut: "",
+                        checked: !self.asc,
+                    }),
                 ],
                 vec![
                     MenuItem::Sort(SortAction::ByName),
@@ -1701,37 +2295,88 @@ impl Model {
                 let mut entries = Vec::new();
                 let mut actions = Vec::new();
                 if is_dir {
-                    entries.push(widgets::MenuEntry::Row(widgets::MenuRow { label: "Ouvrir", shortcut: "", checked: false }));
+                    entries.push(widgets::MenuEntry::Row(widgets::MenuRow {
+                        label: "Ouvrir",
+                        shortcut: "",
+                        checked: false,
+                    }));
                     actions.push(MenuItem::Ctx(CtxAction::Open));
                 }
-                entries.push(widgets::MenuEntry::Row(widgets::MenuRow { label: "Renommer…", shortcut: "", checked: false }));
+                entries.push(widgets::MenuEntry::Row(widgets::MenuRow {
+                    label: "Renommer…",
+                    shortcut: "",
+                    checked: false,
+                }));
                 actions.push(MenuItem::Ctx(CtxAction::Rename));
-                entries.push(widgets::MenuEntry::Row(widgets::MenuRow { label: "Copier", shortcut: "", checked: false }));
+                entries.push(widgets::MenuEntry::Row(widgets::MenuRow {
+                    label: "Copier",
+                    shortcut: "",
+                    checked: false,
+                }));
                 actions.push(MenuItem::Ctx(CtxAction::Copy));
                 if self.has_clipboard() {
-                    entries.push(widgets::MenuEntry::Row(widgets::MenuRow { label: "Coller", shortcut: "", checked: false }));
+                    entries.push(widgets::MenuEntry::Row(widgets::MenuRow {
+                        label: "Coller",
+                        shortcut: "",
+                        checked: false,
+                    }));
                     actions.push(MenuItem::Ctx(CtxAction::Paste));
                 }
-                entries.push(widgets::MenuEntry::Row(widgets::MenuRow { label: "Propriétés…", shortcut: "", checked: false }));
+                entries.push(widgets::MenuEntry::Row(widgets::MenuRow {
+                    label: "Propriétés…",
+                    shortcut: "",
+                    checked: false,
+                }));
                 actions.push(MenuItem::Ctx(CtxAction::Properties));
-                entries.push(widgets::MenuEntry::Row(widgets::MenuRow { label: "Supprimer…", shortcut: "", checked: false }));
+                entries.push(widgets::MenuEntry::Row(widgets::MenuRow {
+                    label: "Supprimer…",
+                    shortcut: "",
+                    checked: false,
+                }));
                 actions.push(MenuItem::Ctx(CtxAction::Delete));
                 (entries, actions, 170)
             }
             MenuKind::New => (
                 vec![
-                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Nouveau dossier", shortcut: "", checked: false }),
-                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Nouveau document", shortcut: "", checked: false }),
+                    widgets::MenuEntry::Row(widgets::MenuRow {
+                        label: "Nouveau dossier",
+                        shortcut: "",
+                        checked: false,
+                    }),
+                    widgets::MenuEntry::Row(widgets::MenuRow {
+                        label: "Nouveau document",
+                        shortcut: "",
+                        checked: false,
+                    }),
                 ],
-                vec![MenuItem::New(NewKind::Folder), MenuItem::New(NewKind::Document)],
+                vec![
+                    MenuItem::New(NewKind::Folder),
+                    MenuItem::New(NewKind::Document),
+                ],
                 190,
             ),
             MenuKind::View => (
                 vec![
-                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Liste détaillée", shortcut: "", checked: self.view == ViewMode::List }),
-                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Icônes", shortcut: "", checked: self.view == ViewMode::Icons }),
-                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Compacte", shortcut: "", checked: self.view == ViewMode::Compact }),
-                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Arborescence", shortcut: "", checked: self.view == ViewMode::Tree }),
+                    widgets::MenuEntry::Row(widgets::MenuRow {
+                        label: "Liste détaillée",
+                        shortcut: "",
+                        checked: self.view == ViewMode::List,
+                    }),
+                    widgets::MenuEntry::Row(widgets::MenuRow {
+                        label: "Icônes",
+                        shortcut: "",
+                        checked: self.view == ViewMode::Icons,
+                    }),
+                    widgets::MenuEntry::Row(widgets::MenuRow {
+                        label: "Compacte",
+                        shortcut: "",
+                        checked: self.view == ViewMode::Compact,
+                    }),
+                    widgets::MenuEntry::Row(widgets::MenuRow {
+                        label: "Arborescence",
+                        shortcut: "",
+                        checked: self.view == ViewMode::Tree,
+                    }),
                 ],
                 vec![
                     MenuItem::View(ViewMode::List),
@@ -1742,22 +2387,38 @@ impl Model {
                 180,
             ),
         };
-        let seps = entries.iter().filter(|e| matches!(e, widgets::MenuEntry::Sep)).count();
+        let seps = entries
+            .iter()
+            .filter(|e| matches!(e, widgets::MenuEntry::Sep))
+            .count();
         let rows = entries.len() - seps;
         let mh = 2 * widgets::MENU_PAD + rows as i32 * widgets::MENU_ITEM_H + seps as i32 * 9;
         let x = ms.x.clamp(8, (w - mw - 8).max(8));
         let y = ms.y.clamp(8, (h - mh - 8).max(8));
         widgets::menu(p, th, x, y, mw, &entries, None);
         // Zones de clic des lignes (miroir de la mise en page du menu).
+        // L'index d'action n'avance QUE sur les Rangées : le zip
+        // positionnel faisait consommer une action au séparateur du
+        // menu Trier (« Croissant » appliquait Décroissant, « Décroissant »
+        // était mort — revue 16/12/2026 HIGH-3, préexistant fb68eb8).
         let mut iy = y + widgets::MENU_PAD;
-        for (e, a) in entries.iter().zip(actions.iter()) {
+        let mut ai = 0;
+        for e in entries.iter() {
             match e {
                 widgets::MenuEntry::Sep => iy += 9,
                 widgets::MenuEntry::Row(_) => {
-                    hits.push((
-                        Rect { x: x + widgets::MENU_PAD, y: iy, w: mw - 2 * widgets::MENU_PAD, h: widgets::MENU_ITEM_H },
-                        Hit::MenuItem(*a),
-                    ));
+                    if let Some(a) = actions.get(ai) {
+                        hits.push((
+                            Rect {
+                                x: x + widgets::MENU_PAD,
+                                y: iy,
+                                w: mw - 2 * widgets::MENU_PAD,
+                                h: widgets::MENU_ITEM_H,
+                            },
+                            Hit::MenuItem(*a),
+                        ));
+                    }
+                    ai += 1;
                     iy += widgets::MENU_ITEM_H;
                 }
             }
@@ -1774,22 +2435,39 @@ impl Model {
         // Voile (planche 09 : « 60 % noir »).
         p.fill_rect(Rect { x: 0, y: 0, w, h }, widgets::tint(0x00_00_00, 0x99));
 
-        let (dw, dh, title, buttons): (i32, i32, &str, Vec<(&str, widgets::ButtonKind, DialogAction)>) = match dlg {
+        let (dw, dh, title, buttons): (
+            i32,
+            i32,
+            &str,
+            Vec<(&str, widgets::ButtonKind, DialogAction)>,
+        ) = match dlg {
             Dialog::Rename { .. } => (
                 380,
                 170,
                 "Renommer",
                 vec![
-                    ("Annuler", widgets::ButtonKind::Secondary, DialogAction::Cancel),
+                    (
+                        "Annuler",
+                        widgets::ButtonKind::Secondary,
+                        DialogAction::Cancel,
+                    ),
                     ("Renommer", widgets::ButtonKind::Primary, DialogAction::Go),
                 ],
             ),
             Dialog::New { kind, .. } => (
                 380,
                 170,
-                if matches!(kind, NewKind::Folder) { "Nouveau dossier" } else { "Nouveau document" },
+                if matches!(kind, NewKind::Folder) {
+                    "Nouveau dossier"
+                } else {
+                    "Nouveau document"
+                },
                 vec![
-                    ("Annuler", widgets::ButtonKind::Secondary, DialogAction::Cancel),
+                    (
+                        "Annuler",
+                        widgets::ButtonKind::Secondary,
+                        DialogAction::Cancel,
+                    ),
                     ("Créer", widgets::ButtonKind::Primary, DialogAction::Go),
                 ],
             ),
@@ -1798,7 +2476,11 @@ impl Model {
                 180,
                 "Supprimer ?",
                 vec![
-                    ("Annuler", widgets::ButtonKind::Secondary, DialogAction::Cancel),
+                    (
+                        "Annuler",
+                        widgets::ButtonKind::Secondary,
+                        DialogAction::Cancel,
+                    ),
                     ("Supprimer", widgets::ButtonKind::Danger, DialogAction::Go),
                 ],
             ),
@@ -1816,13 +2498,37 @@ impl Model {
         match dlg {
             Dialog::Rename { buffer, cursor, .. } | Dialog::New { buffer, cursor, .. } => {
                 // Champ focalisé + curseur (1 px ambre à la position).
-                widgets::field(p, th, content.x, content.y, content.w, buffer, buffer.is_empty(), true, None);
-                let cx = content.x + 11 + p.text_width(&buffer[..(*cursor).min(buffer.len())], 12, Weight::Regular);
-                p.fill_rect(Rect { x: cx, y: content.y + 8, w: 1, h: widgets::FIELD_H - 16 }, th.accent);
+                widgets::field(
+                    p,
+                    th,
+                    content.x,
+                    content.y,
+                    content.w,
+                    buffer,
+                    buffer.is_empty(),
+                    true,
+                    None,
+                );
+                let cx = content.x
+                    + 11
+                    + p.text_width(&buffer[..(*cursor).min(buffer.len())], 12, Weight::Regular);
+                p.fill_rect(
+                    Rect {
+                        x: cx,
+                        y: content.y + 8,
+                        w: 1,
+                        h: widgets::FIELD_H - 16,
+                    },
+                    th.accent,
+                );
             }
             Dialog::Delete { target } => {
                 // « Cette action est définitive. « X » sera perdu. » (planche 09).
-                let name = self.entries.get(*target).map(|e| e.name.as_str()).unwrap_or("?");
+                let name = self
+                    .entries
+                    .get(*target)
+                    .map(|e| e.name.as_str())
+                    .unwrap_or("?");
                 let body = format!("Cette action est définitive. « {name} » sera perdu.");
                 let lines = yaor_ui::wrap_text(p, &body, content.w, 12, Weight::Regular, 3);
                 let mut by = content.y;
@@ -1838,18 +2544,32 @@ impl Model {
                     } else {
                         format!("{}/{}", self.path.display(), e.name)
                     };
-                    let elements = e.is_dir
-                        .then(|| std::fs::read_dir(self.path.join(&e.name)).map(|rd| rd.count()).unwrap_or(0));
+                    let elements = e.is_dir.then(|| {
+                        std::fs::read_dir(self.path.join(&e.name))
+                            .map(|rd| rd.count())
+                            .unwrap_or(0)
+                    });
                     let mut y0 = content.y;
                     for (label, value) in [
                         ("Nom", e.name.clone()),
                         ("Type", type_of(e).to_string()),
                         ("Taille", fmt_size(e.size, e.is_dir)),
                         ("Modifié", fmt_datetime(e.mtime)),
-                        ("Éléments", elements.map(|n| n.to_string()).unwrap_or_else(|| "—".into())),
+                        (
+                            "Éléments",
+                            elements
+                                .map(|n| n.to_string())
+                                .unwrap_or_else(|| "—".into()),
+                        ),
                     ] {
                         p.text(label, content.x, y0, 12, Weight::Regular, th.text_gray);
-                        let v = yaor_ui::fit_text(p, &value, (content.w - 120).max(1), 12, Weight::Regular);
+                        let v = yaor_ui::fit_text(
+                            p,
+                            &value,
+                            (content.w - 120).max(1),
+                            12,
+                            Weight::Regular,
+                        );
                         p.text(&v, content.x + 110, y0, 12, Weight::Regular, th.text_fg);
                         y0 += 22;
                     }
@@ -1879,7 +2599,6 @@ impl Model {
             bx -= 8;
         }
     }
-
 }
 
 // --- Géométrie ---------------------------------------------------------------------
@@ -1911,20 +2630,70 @@ pub struct Layout {
 }
 
 pub fn layout(w: i32, h: i32) -> Layout {
-    let tab_bar = Rect { x: 0, y: 0, w, h: TAB_H };
-    let cmd = Rect { x: 0, y: TAB_H, w, h: CMD_H };
-    let crumb = Rect { x: 0, y: TAB_H + CMD_H, w, h: CRUMB_H };
+    let tab_bar = Rect {
+        x: 0,
+        y: 0,
+        w,
+        h: TAB_H,
+    };
+    let cmd = Rect {
+        x: 0,
+        y: TAB_H,
+        w,
+        h: CMD_H,
+    };
+    let crumb = Rect {
+        x: 0,
+        y: TAB_H + CMD_H,
+        w,
+        h: CRUMB_H,
+    };
     let body_y = TAB_H + CMD_H + CRUMB_H;
     let body_h = (h - body_y - STATUS_H).max(0);
     let nav_w = NAV_W.min(w);
-    let nav = Rect { x: 0, y: body_y, w: nav_w, h: body_h };
+    let nav = Rect {
+        x: 0,
+        y: body_y,
+        w: nav_w,
+        h: body_h,
+    };
     let preview_x = (w - PREVIEW_W).max(nav_w);
-    let list = Rect { x: nav_w, y: body_y, w: (preview_x - nav_w).max(0), h: body_h };
-    let preview = Rect { x: preview_x, y: body_y, w: (w - preview_x).max(0), h: body_h };
-    let status = Rect { x: 0, y: h - STATUS_H, w, h: STATUS_H };
-    let back = Rect { x: 12, y: crumb.y + (CRUMB_H - 20) / 2, w: 20, h: 20 };
-    let fwd = Rect { x: 36, y: crumb.y + (CRUMB_H - 20) / 2, w: 20, h: 20 };
-    let up = Rect { x: 60, y: crumb.y + (CRUMB_H - 20) / 2, w: 20, h: 20 };
+    let list = Rect {
+        x: nav_w,
+        y: body_y,
+        w: (preview_x - nav_w).max(0),
+        h: body_h,
+    };
+    let preview = Rect {
+        x: preview_x,
+        y: body_y,
+        w: (w - preview_x).max(0),
+        h: body_h,
+    };
+    let status = Rect {
+        x: 0,
+        y: h - STATUS_H,
+        w,
+        h: STATUS_H,
+    };
+    let back = Rect {
+        x: 12,
+        y: crumb.y + (CRUMB_H - 20) / 2,
+        w: 20,
+        h: 20,
+    };
+    let fwd = Rect {
+        x: 36,
+        y: crumb.y + (CRUMB_H - 20) / 2,
+        w: 20,
+        h: 20,
+    };
+    let up = Rect {
+        x: 60,
+        y: crumb.y + (CRUMB_H - 20) / 2,
+        w: 20,
+        h: 20,
+    };
     let search = Rect {
         x: w - SEARCH_W - 12,
         y: crumb.y + (CRUMB_H - SEARCH_H) / 2,
@@ -1933,19 +2702,67 @@ pub fn layout(w: i32, h: i32) -> Layout {
     };
     // « Nouveau » à gauche (planche 06 : 96 × 30 à (12,7)) ; la primitive
     // du socle porte sa hauteur (34) centrée dans la barre de 44.
-    let new_btn = Rect { x: 12, y: cmd.y + (CMD_H - widgets::BUTTON_H) / 2, w: 96, h: widgets::BUTTON_H };
+    let new_btn = Rect {
+        x: 12,
+        y: cmd.y + (CMD_H - widgets::BUTTON_H) / 2,
+        w: 96,
+        h: widgets::BUTTON_H,
+    };
     // Couper / Copier / Coller : boutons icônes 28 × 28 après Nouveau.
     let cb_y = cmd.y + (CMD_H - 28) / 2;
     let mut cb_x = new_btn.x + new_btn.w + 10;
-    let cut_btn = Rect { x: cb_x, y: cb_y, w: 28, h: 28 };
+    let cut_btn = Rect {
+        x: cb_x,
+        y: cb_y,
+        w: 28,
+        h: 28,
+    };
     cb_x += 28 + 6;
-    let copy_btn = Rect { x: cb_x, y: cb_y, w: 28, h: 28 };
+    let copy_btn = Rect {
+        x: cb_x,
+        y: cb_y,
+        w: 28,
+        h: 28,
+    };
     cb_x += 28 + 6;
-    let paste_btn = Rect { x: cb_x, y: cb_y, w: 28, h: 28 };
+    let paste_btn = Rect {
+        x: cb_x,
+        y: cb_y,
+        w: 28,
+        h: 28,
+    };
     // « Affichage » à droite (planche 06), « Trier » à sa gauche.
-    let view_btn = Rect { x: w - 12 - 90, y: cmd.y + (CMD_H - 30) / 2, w: 90, h: 30 };
-    let sort_btn = Rect { x: view_btn.x - 8 - 80, y: cmd.y + (CMD_H - 30) / 2, w: 80, h: 30 };
-    Layout { tab_bar, cmd, crumb, back, fwd, up, search, new_btn, cut_btn, copy_btn, paste_btn, sort_btn, view_btn, nav, list, preview, status }
+    let view_btn = Rect {
+        x: w - 12 - 90,
+        y: cmd.y + (CMD_H - 30) / 2,
+        w: 90,
+        h: 30,
+    };
+    let sort_btn = Rect {
+        x: view_btn.x - 8 - 80,
+        y: cmd.y + (CMD_H - 30) / 2,
+        w: 80,
+        h: 30,
+    };
+    Layout {
+        tab_bar,
+        cmd,
+        crumb,
+        back,
+        fwd,
+        up,
+        search,
+        new_btn,
+        cut_btn,
+        copy_btn,
+        paste_btn,
+        sort_btn,
+        view_btn,
+        nav,
+        list,
+        preview,
+        status,
+    }
 }
 
 /// Colonnes de la liste : NOM (flexible), MODIFIÉ LE, TAILLE.
@@ -1954,9 +2771,21 @@ pub fn list_columns(list_w: i32) -> Vec<TableColumn<'static>> {
     let size = 90;
     let name = (list_w - date - size).max(120);
     vec![
-        TableColumn { label: "NOM", w: name, numeric: false },
-        TableColumn { label: "MODIFIÉ LE", w: date, numeric: false },
-        TableColumn { label: "TAILLE", w: size, numeric: true },
+        TableColumn {
+            label: "NOM",
+            w: name,
+            numeric: false,
+        },
+        TableColumn {
+            label: "MODIFIÉ LE",
+            w: date,
+            numeric: false,
+        },
+        TableColumn {
+            label: "TAILLE",
+            w: size,
+            numeric: true,
+        },
     ]
 }
 
@@ -2009,7 +2838,14 @@ pub fn fmt_datetime(epoch: u64) -> String {
     }
     let (y, m, d) = civil_from_days((epoch / 86400) as i64);
     let secs = epoch % 86400;
-    format!("{:02}/{:02}/{:04} {:02}:{:02}", d, m, y, secs / 3600, (secs % 3600) / 60)
+    format!(
+        "{:02}/{:02}/{:04} {:02}:{:02}",
+        d,
+        m,
+        y,
+        secs / 3600,
+        (secs % 3600) / 60
+    )
 }
 
 /// « 1 élément » / « 12 éléments » — pluriel français.
@@ -2059,20 +2895,29 @@ pub fn sort_entries(entries: &mut [Entry], key: SortKey, asc: bool) {
 /// jamais. `file_type` (sans symlink suivi) : pas de boucle possible.
 fn read_dir_entries(dir: &Path) -> Vec<Entry> {
     let mut out = Vec::new();
-    let Ok(rd) = std::fs::read_dir(dir) else { return out };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return out;
+    };
     for res in rd.flatten() {
         let name = res.file_name().to_string_lossy().into_owned();
         let meta = res.metadata().ok();
-        // Dossiers seuls (les liens symboliques comptent comme fichiers —
-        // jamais suivis : pas de boucle).
-        let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
+        // Dossiers seuls — `file_type` (lstat : symlink JAMAIS suivi,
+        // contrairement à metadata() = stat : une boucle de symlinks
+        // épuisait la borne de visites et tronquait l'arbre, revue
+        // 16/12/2026 MEDIUM-5). Les symlinks comptent comme fichiers.
+        let is_dir = res.file_type().map(|t| t.is_dir()).unwrap_or(false);
         let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
         let mtime = meta
             .and_then(|m| m.modified().ok())
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|d| d.as_secs())
             .unwrap_or(0);
-        out.push(Entry { name, is_dir, size, mtime });
+        out.push(Entry {
+            name,
+            is_dir,
+            size,
+            mtime,
+        });
     }
     out
 }
@@ -2111,9 +2956,23 @@ fn tree_walk(
         // filtre, tous (les ANCÊTRES d'une correspondance doivent rester
         // visibles — planche) : l'élagage se fait par la borne de
         // visites et la conservation ci-dessous.
-        let open = e.is_dir && (if filtering { true } else { expanded.contains(&path) });
+        let open = e.is_dir
+            && (if filtering {
+                true
+            } else {
+                expanded.contains(&path)
+            });
         let children = if open {
-            tree_walk(&path, depth + 1, needle, matched, expanded, sort, asc, visited)
+            tree_walk(
+                &path,
+                depth + 1,
+                needle,
+                matched,
+                expanded,
+                sort,
+                asc,
+                visited,
+            )
         } else {
             Vec::new()
         };
@@ -2123,7 +2982,12 @@ fn tree_walk(
         if filtering && !matched && children.is_empty() {
             continue;
         }
-        out.push(TreeRow { depth, entry: e, path, matched });
+        out.push(TreeRow {
+            depth,
+            entry: e,
+            path,
+            matched,
+        });
         out.extend(children);
     }
     out
@@ -2163,12 +3027,20 @@ pub fn side_items_for(home: &Path) -> Vec<SideItem> {
         for n in names {
             let p = home.join(n);
             if p.is_dir() {
-                out.push(SideItem { label: label.to_string(), path: p, icon: Icon::Folder });
+                out.push(SideItem {
+                    label: label.to_string(),
+                    path: p,
+                    icon: Icon::Folder,
+                });
                 break;
             }
         }
     }
-    out.push(SideItem { label: "Ce PC".to_string(), path: PathBuf::from("/"), icon: Icon::Window });
+    out.push(SideItem {
+        label: "Ce PC".to_string(),
+        path: PathBuf::from("/"),
+        icon: Icon::Window,
+    });
     out
 }
 
@@ -2246,12 +3118,31 @@ mod tests {
     #[test]
     fn tri_dossiers_toujours_en_tete() {
         let mut e = vec![
-            Entry { name: "zele".into(), is_dir: false, size: 5, mtime: 1 },
-            Entry { name: "blier".into(), is_dir: true, size: 0, mtime: 2 },
-            Entry { name: "aaier".into(), is_dir: false, size: 9, mtime: 3 },
+            Entry {
+                name: "zele".into(),
+                is_dir: false,
+                size: 5,
+                mtime: 1,
+            },
+            Entry {
+                name: "blier".into(),
+                is_dir: true,
+                size: 0,
+                mtime: 2,
+            },
+            Entry {
+                name: "aaier".into(),
+                is_dir: false,
+                size: 9,
+                mtime: 3,
+            },
         ];
         sort_entries(&mut e, SortKey::Name, true);
-        assert_eq!((e[0].name.as_str(), e[0].is_dir), ("blier", true), "dossier d'abord");
+        assert_eq!(
+            (e[0].name.as_str(), e[0].is_dir),
+            ("blier", true),
+            "dossier d'abord"
+        );
         assert_eq!((e[1].name.as_str(), e[2].name.as_str()), ("aaier", "zele"));
         sort_entries(&mut e, SortKey::Name, false);
         assert_eq!(e[0].name, "blier", "dossier d'abord même décroissant");
@@ -2282,13 +3173,33 @@ mod tests {
 
     #[test]
     fn types_lus_de_l_extension() {
-        let dir = Entry { name: "Captures".into(), is_dir: true, size: 0, mtime: 0 };
+        let dir = Entry {
+            name: "Captures".into(),
+            is_dir: true,
+            size: 0,
+            mtime: 0,
+        };
         assert_eq!(type_of(&dir), "Dossier");
-        let img = Entry { name: "photo.png".into(), is_dir: false, size: 0, mtime: 0 };
+        let img = Entry {
+            name: "photo.png".into(),
+            is_dir: false,
+            size: 0,
+            mtime: 0,
+        };
         assert_eq!(type_of(&img), "Image");
-        let doc = Entry { name: "notes.md".into(), is_dir: false, size: 0, mtime: 0 };
+        let doc = Entry {
+            name: "notes.md".into(),
+            is_dir: false,
+            size: 0,
+            mtime: 0,
+        };
         assert_eq!(type_of(&doc), "Document");
-        let other = Entry { name: "binaire".into(), is_dir: false, size: 0, mtime: 0 };
+        let other = Entry {
+            name: "binaire".into(),
+            is_dir: false,
+            size: 0,
+            mtime: 0,
+        };
         assert_eq!(type_of(&other), "Fichier");
     }
 
@@ -2336,11 +3247,17 @@ mod tests {
         // onglet mémorise où il en était.
         m.switch_tab(0);
         assert_eq!(m.path, root.join("d1"), "onglet 0 : chemin restauré");
-        assert!(m.entries.iter().any(|e| e.name == "un.txt"), "onglet 0 : contenu restauré");
+        assert!(
+            m.entries.iter().any(|e| e.name == "un.txt"),
+            "onglet 0 : contenu restauré"
+        );
         // Bascule retour : l'onglet 1 est à d2.
         m.switch_tab(1);
         assert_eq!(m.path, root.join("d2"), "onglet 1 : chemin restauré");
-        assert!(m.entries.iter().any(|e| e.name == "deux.txt"), "onglet 1 : contenu restauré");
+        assert!(
+            m.entries.iter().any(|e| e.name == "deux.txt"),
+            "onglet 1 : contenu restauré"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -2414,7 +3331,11 @@ mod tests {
             // Fenêtre opaque : volet de navigation et contenu peints.
             let mid = ((h / 2) * w) as usize * 4;
             assert_eq!(buf[mid + 100 * 4 + 3], 255, "{name} : volet peint");
-            assert_eq!(buf[mid + (w / 2) as usize * 4 + 3], 255, "{name} : contenu peint");
+            assert_eq!(
+                buf[mid + (w / 2) as usize * 4 + 3],
+                255,
+                "{name} : contenu peint"
+            );
             let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
             for px in buf.chunks_exact(4) {
                 out.extend_from_slice(&[px[2], px[1], px[0]]);
@@ -2439,7 +3360,10 @@ mod tests {
 
         // Liste : lignes de 30 sous l'en-tête.
         m.set_view(ViewMode::List);
-        assert_eq!(m.visible_count(w, h), ((l.list.h - widgets::TABLE_HEADER_H) / ROW_H) as usize);
+        assert_eq!(
+            m.visible_count(w, h),
+            ((l.list.h - widgets::TABLE_HEADER_H) / ROW_H) as usize
+        );
         // Compacte : lignes de 24, sans en-tête.
         m.set_view(ViewMode::Compact);
         assert_eq!(m.visible_count(w, h), (l.list.h / ROW_COMPACT) as usize);
@@ -2479,7 +3403,8 @@ mod tests {
 
     /// Arbre de test : racine/{a.txt, docs/notes.md, src/app/main.rs}.
     fn dossier_arbre(name: &str) -> PathBuf {
-        let root = std::env::temp_dir().join(format!("yaor-explor-arbre-{}-{name}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("yaor-explor-arbre-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("docs")).unwrap();
         std::fs::create_dir_all(root.join("src/app")).unwrap();
@@ -2501,21 +3426,21 @@ mod tests {
         assert_eq!(rows[0].entry.name, "docs");
         // → sur « docs » : déplie (notes.md apparaît en depth 1).
         m.select(Some(0));
-        m.tree_right();
+        m.tree_right(0);
         let rows = m.tree_rows();
         assert_eq!(rows.len(), 4);
         assert_eq!(rows[1].entry.name, "notes.md");
         assert_eq!(rows[1].depth, 1);
         // ← : replie.
-        m.tree_left();
+        m.tree_left(0);
         assert_eq!(m.tree_rows().len(), 3);
         // →→ sur « src » : déplie puis descend à la première enfant.
         m.select(Some(1)); // src
-        m.tree_right();
+        m.tree_right(0);
         let rows = m.tree_rows();
         assert_eq!(rows[2].entry.name, "app");
         assert_eq!(m.selected, Some(1), "premier → : déplie seul");
-        m.tree_right();
+        m.tree_right(0);
         assert_eq!(m.selected, Some(2), "second → : descend");
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -2531,15 +3456,27 @@ mod tests {
         // contient « m » → aussi. Les non-correspondances de la branche
         // « docs » (a.txt) sont masquées.
         let rows = m.tree_rows();
-        let main = rows.iter().find(|r| r.entry.name == "main.rs").expect("main.rs");
+        let main = rows
+            .iter()
+            .find(|r| r.entry.name == "main.rs")
+            .expect("main.rs");
         assert!(main.matched, "la correspondance est signalée");
-        assert!(rows.iter().any(|r| r.entry.name == "src" && !r.matched), "ancêtre visible");
-        assert!(rows.iter().any(|r| r.entry.name == "app" && !r.matched), "ancêtre visible");
-        assert!(!rows.iter().any(|r| r.entry.name == "a.txt"), "branche sans correspondance masquée");
+        assert!(
+            rows.iter().any(|r| r.entry.name == "src" && !r.matched),
+            "ancêtre visible"
+        );
+        assert!(
+            rows.iter().any(|r| r.entry.name == "app" && !r.matched),
+            "ancêtre visible"
+        );
+        assert!(
+            !rows.iter().any(|r| r.entry.name == "a.txt"),
+            "branche sans correspondance masquée"
+        );
         // ← remonte à l'ancêtre direct.
         let i = rows.iter().position(|r| r.entry.name == "main.rs").unwrap();
         m.select(Some(i));
-        m.tree_left();
+        m.tree_left(0);
         assert_eq!(m.selected, Some(i - 1), "remonte au parent");
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -2580,19 +3517,26 @@ mod tests {
         m.set_view(ViewMode::Tree);
         // Ouvrir « docs » (rangée 0) : navigue, l'arbre repart à zéro.
         m.select(Some(0));
-        m.tree_right(); // déplie (notes.md visible)
+        m.tree_right(0); // déplie (notes.md visible)
         m.open_selected();
         assert_eq!(m.path, root.join("docs"));
-        assert!(m.tree_expanded.is_empty(), "la navigation repart de la nouvelle racine");
+        assert!(
+            m.tree_expanded.is_empty(),
+            "la navigation repart de la nouvelle racine"
+        );
         // Aperçu sur une rangée profonde : le chemin EST le chemin réel.
         m.navigate(root.clone());
         m.set_view(ViewMode::Tree);
         m.select(Some(0)); // docs
-        m.tree_right();
+        m.tree_right(0);
         m.select(Some(1)); // notes.md
         let pv = m.preview().expect("aperçu");
         assert_eq!(pv.name, "notes.md");
-        assert!(pv.path.ends_with("docs/notes.md"), "chemin réel : {}", pv.path);
+        assert!(
+            pv.path.ends_with("docs/notes.md"),
+            "chemin réel : {}",
+            pv.path
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -2603,9 +3547,40 @@ mod tests {
         let l = layout(w, h);
         let mut m = Model::new(Theme::CANONIQUE, root.clone());
         m.set_view(ViewMode::Tree);
-        assert_eq!(m.visible_count(w, h), (l.list.h / ROW_TREE) as usize, "rangée 28 (planche)");
+        assert_eq!(
+            m.visible_count(w, h),
+            (l.list.h / ROW_TREE) as usize,
+            "rangée 28 (planche)"
+        );
         assert_eq!(ROW_TREE, 28);
         assert_eq!(TREE_INDENT, 14, "retrait par niveau (planche)");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn menu_trier_jumage_actions() {
+        // Le séparateur du menu Trier ne doit CONSOMMER aucune action
+        // (revue 16/12/2026 HIGH-3 : « Croissant » appliquait
+        // Décroissant, « Décroissant » était mort).
+        let root = dossier_test("tri-menu");
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        let (w, h) = (PREF_W, PREF_H);
+        m.open_menu(MenuKind::Sort, 100, 100);
+        let mut buf = vec![0u8; (w * h * 4) as usize];
+        m.draw(&mut buf, w, h);
+        let x = 100 + widgets::MENU_PAD + 4;
+        // Rangée 4 (« Croissant ») : 3 rangées + le séparateur (9 px).
+        let y = 100 + widgets::MENU_PAD + 3 * widgets::MENU_ITEM_H + 9 + widgets::MENU_ITEM_H / 2;
+        match m.hit(w, x, y) {
+            Hit::MenuItem(MenuItem::Sort(SortAction::Asc)) => {}
+            other => panic!("Croissant → Asc, reçu {other:?}"),
+        }
+        // Rangée 5 (« Décroissant ») : zone vive.
+        let y2 = y + widgets::MENU_ITEM_H;
+        match m.hit(w, x, y2) {
+            Hit::MenuItem(MenuItem::Sort(SortAction::Desc)) => {}
+            other => panic!("Décroissant → Desc, reçu {other:?}"),
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -2623,7 +3598,10 @@ mod tests {
         let y = l.list.y + ICON_PAD + ICON_TILE_H / 2;
         m.context_menu_at(x, y);
         match m.menu {
-            Some(MenuState { kind: MenuKind::Ctx(0), .. }) => {}
+            Some(MenuState {
+                kind: MenuKind::Ctx(0),
+                ..
+            }) => {}
             other => panic!("menu contextuel sur la tuile 0 : {other:?}"),
         }
         let _ = std::fs::remove_dir_all(&root);
@@ -2644,12 +3622,18 @@ mod tests {
         // Coller dans le MÊME dossier : collision → ignorée, source préservée.
         m.clip_paste();
         assert!(root.join("a.txt").exists(), "source préservée (copie)");
-        assert!(m.notice.as_deref().unwrap().contains("conflit"), "collision comptée");
+        assert!(
+            m.notice.as_deref().unwrap().contains("conflit"),
+            "collision comptée"
+        );
 
         // Coller dans un sous-dossier : la copie aboutit, l'original reste.
         m.navigate(root.join("sous"));
         m.clip_paste();
-        assert!(root.join("sous/a.txt").exists(), "copié dans le sous-dossier");
+        assert!(
+            root.join("sous/a.txt").exists(),
+            "copié dans le sous-dossier"
+        );
         assert!(root.join("a.txt").exists(), "original intact");
         assert!(m.has_clipboard(), "la copie persiste après collage");
 
@@ -2689,7 +3673,10 @@ mod tests {
         m.clip_copy();
         m.navigate(root.join("a"));
         m.clip_paste();
-        assert!(root.join("a/src/interieur/profond.txt").exists(), "copie récursive");
+        assert!(
+            root.join("a/src/interieur/profond.txt").exists(),
+            "copie récursive"
+        );
         assert!(root.join("src/fichier.txt").exists(), "source préservée");
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -2727,7 +3714,8 @@ mod tests {
     /// Dossier d'essai — un suffixe par test (les tests courent en
     /// parallèle dans un même processus : pas de dossier partagé).
     fn dossier_test(name: &str) -> PathBuf {
-        let root = std::env::temp_dir().join(format!("yaor-explor-p2-{}-{name}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("yaor-explor-p2-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(root.join("a.txt"), b"contenu\n").unwrap();
@@ -2757,7 +3745,10 @@ mod tests {
         // Créer un dossier — sélectionné après création.
         m.do_new(NewKind::Folder, "docs");
         assert!(root.join("docs").is_dir());
-        assert_eq!(m.selected, Some(m.entries.iter().position(|e| e.name == "docs").unwrap()));
+        assert_eq!(
+            m.selected,
+            Some(m.entries.iter().position(|e| e.name == "docs").unwrap())
+        );
 
         // Nom invalide : refusé, disque intact.
         m.do_rename(0, "");
@@ -2846,7 +3837,10 @@ mod tests {
         let y = l.list.y + widgets::TABLE_HEADER_H + ROW_H / 2;
         m.context_menu_at(l.list.x + 40, y);
         match m.menu {
-            Some(MenuState { kind: MenuKind::Ctx(row), .. }) => {
+            Some(MenuState {
+                kind: MenuKind::Ctx(row),
+                ..
+            }) => {
                 assert_eq!(row, 0);
                 assert_eq!(m.selected, Some(0), "la rangée visée est sélectionnée");
             }

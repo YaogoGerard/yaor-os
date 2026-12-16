@@ -2716,7 +2716,7 @@ phase_yaor_components() {
     # luciole) restent en surcharge : on vérifie les uns et les autres,
     # sinon le bureau aurait des raccourcis/tuiles inertes ou des
     # surcharges cassées.
-    run chroot_run "test -x /usr/bin/yaor-slot && test -x /usr/bin/yaor-install && test -x /usr/bin/yaor-compositor && test -x /usr/bin/yaor-panel && test -x /usr/bin/yaor-dock && test -x /usr/bin/yaor-widget && test -x /usr/bin/yaor-explorateur && test -x /usr/bin/yaor-spotlight && test -x /usr/bin/yaor-palette && test -x /usr/bin/yaor-terminal && test -x /usr/bin/yaor-settings && test -x /usr/bin/yaor-ctl && test -x /usr/bin/fuzzel && test -x /usr/bin/rio && test -x /usr/bin/luciole && echo 'composants YAOR installés'"
+    run chroot_run "test -x /usr/bin/yaor-slot && test -x /usr/bin/yaor-install && test -x /usr/bin/yaor-compositor && test -x /usr/bin/yaor-panel && test -x /usr/bin/yaor-dock && test -x /usr/bin/yaor-widget && test -x /usr/bin/yaor-explorateur && test -x /usr/bin/yaor-spotlight && test -x /usr/bin/yaor-palette && test -x /usr/bin/yaor-terminal && test -x /usr/bin/yaor-settings && test -x /usr/bin/yaor-ctl && test -f /usr/share/terminfo/x/xterm-256color && test -x /usr/bin/fuzzel && test -x /usr/bin/rio && test -x /usr/bin/luciole && echo 'composants YAOR installés'"
     # Configuration du bureau par défaut (v0.5, REQ-SW-006/015) : la
     # valeur d'usine vit dans l'image (/etc/yaor/desktop.toml) — l'écran
     # profil Classique est la valeur d'usine ; l'utilisateur la surcharge

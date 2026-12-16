@@ -4,6 +4,11 @@ Cette arborescence **reflète la racine du système** : chaque fichier placé so
 `config/rootfs/` est installé au même chemin dans l'image. Par exemple,
 `config/rootfs/etc/iwd/main.conf` devient `/etc/iwd/main.conf`.
 
+`usr/share/terminfo/x/xterm-256color` : entrée terminfo COMPILÉE (format
+terminfo = données indépendantes de l'architecture) pour `yaor-terminal`
+(ADR-034 — `TERM=xterm-256color` exporté par le terminal lui-même) ;
+l'image ne portait que la terminfo de rio (`xterm-rio`).
+
 Elle est copiée par la **phase de configuration système** de
 `scripts/04_chroot_build.sh` — `cp -a config/rootfs/. "$LFS/"` — **après**
 l'installation des paquets et **avant** la construction de l'image, afin que la

@@ -65,7 +65,14 @@ impl MonoFont {
         // Cellule = contenu + 4 px d'air (respiration lisble).
         let cell_h = content + 4;
         let baseline = (cell_h - content) / 2 + ascent.ceil() as i32;
-        Some(MonoFont { face, size, cell_w, cell_h, baseline, cache: HashMap::new() })
+        Some(MonoFont {
+            face,
+            size,
+            cell_w,
+            cell_h,
+            baseline,
+            cache: HashMap::new(),
+        })
     }
 
     /// Glyphe (cache par (caractère, couleur)) — `None` si absent de la
@@ -113,6 +120,12 @@ impl MonoFont {
         let dx = bounds.min.x.floor() as i32;
         let dy = self.baseline - bounds.max.y.ceil() as i32;
         let bmp = Rc::new(GlyphBitmap { w, h, dx, dy, bgra });
+        // Borne simple (revue 16/12/2026 M4) : une sortie 256 couleurs
+        // dense peut produire des dizaines de milliers d'entrées — on
+        // vide au-delà (pas de LRU : honnête et suffisant).
+        if self.cache.len() >= 4096 {
+            self.cache.clear();
+        }
         self.cache.insert((c, color), bmp.clone());
         Some(bmp)
     }
@@ -147,9 +160,20 @@ mod tests {
             return;
         };
         let f = MonoFont::load(&path, 14.0).expect("police lisible");
-        assert!(f.cell_w >= 6 && f.cell_w <= 16, "largeur de cellule plausible : {}", f.cell_w);
-        assert!(f.cell_h >= 14 && f.cell_h <= 28, "hauteur plausible : {}", f.cell_h);
-        assert!(f.baseline > 0 && f.baseline < f.cell_h, "baseline dans la cellule");
+        assert!(
+            f.cell_w >= 6 && f.cell_w <= 16,
+            "largeur de cellule plausible : {}",
+            f.cell_w
+        );
+        assert!(
+            f.cell_h >= 14 && f.cell_h <= 28,
+            "hauteur plausible : {}",
+            f.cell_h
+        );
+        assert!(
+            f.baseline > 0 && f.baseline < f.cell_h,
+            "baseline dans la cellule"
+        );
     }
 
     #[test]
@@ -167,7 +191,11 @@ mod tests {
         // Cache : le même (caractère, couleur) revient (Rc partagé).
         let g1 = f.glyph('A', 0xFF_E8E4DA).unwrap();
         let g2 = f.glyph('A', 0xFF_E8E4DA).unwrap();
-        assert_eq!(Rc::as_ptr(&g1), Rc::as_ptr(&g2), "cache par (caractère, couleur)");
+        assert_eq!(
+            Rc::as_ptr(&g1),
+            Rc::as_ptr(&g2),
+            "cache par (caractère, couleur)"
+        );
         // Une autre couleur : autre entrée.
         assert!(f.glyph('A', 0xFF_FF0000).is_some());
         // L'espace : jamais rasterisé.

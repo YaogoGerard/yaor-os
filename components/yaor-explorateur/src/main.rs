@@ -133,6 +133,11 @@ impl App {
     }
 
     fn navigate_log(&mut self) {
+        // La détection de double-clic ne survit PAS à la navigation :
+        // sinon un clic sur le même index < 300 ms après un
+        // double-clic ayant navigué ouvrait immédiatement (revue
+        // 16/12/2026 LOW-10).
+        self.last_press = None;
         eprintln!(
             "{PROG}: [{:.3}] navigation : {}",
             uptime(),
@@ -219,7 +224,11 @@ impl App {
             }
             ui::Hit::NewBtn => {
                 let l = ui::layout(w, h);
-                self.model.open_menu(ui::MenuKind::New, l.new_btn.x, l.new_btn.y + l.new_btn.h + 4);
+                self.model.open_menu(
+                    ui::MenuKind::New,
+                    l.new_btn.x,
+                    l.new_btn.y + l.new_btn.h + 4,
+                );
             }
             ui::Hit::CutBtn => {
                 self.model.clip_cut();
@@ -236,25 +245,46 @@ impl App {
             ui::Hit::Tab(i) => {
                 self.model.switch_tab(i);
                 self.sync_title();
-                eprintln!("{PROG}: [{:.3}] onglet : {} ({})", uptime(), self.model.tab_name(i), i);
+                eprintln!(
+                    "{PROG}: [{:.3}] onglet : {} ({})",
+                    uptime(),
+                    self.model.tab_name(i),
+                    i
+                );
             }
             ui::Hit::TabClose(i) => {
                 self.model.close_tab(i);
                 self.sync_title();
-                eprintln!("{PROG}: [{:.3}] onglet fermé : {i} ({} restant(s))", uptime(), self.model.tab_count());
+                eprintln!(
+                    "{PROG}: [{:.3}] onglet fermé : {i} ({} restant(s))",
+                    uptime(),
+                    self.model.tab_count()
+                );
             }
             ui::Hit::NewTab => {
                 self.model.new_tab();
                 self.sync_title();
-                eprintln!("{PROG}: [{:.3}] nouvel onglet ({} au total)", uptime(), self.model.tab_count());
+                eprintln!(
+                    "{PROG}: [{:.3}] nouvel onglet ({} au total)",
+                    uptime(),
+                    self.model.tab_count()
+                );
             }
             ui::Hit::SortBtn => {
                 let l = ui::layout(w, h);
-                self.model.open_menu(ui::MenuKind::Sort, l.sort_btn.x + l.sort_btn.w - 180, l.sort_btn.y + l.sort_btn.h + 4);
+                self.model.open_menu(
+                    ui::MenuKind::Sort,
+                    l.sort_btn.x + l.sort_btn.w - 180,
+                    l.sort_btn.y + l.sort_btn.h + 4,
+                );
             }
             ui::Hit::ViewBtn => {
                 let l = ui::layout(w, h);
-                self.model.open_menu(ui::MenuKind::View, l.view_btn.x + l.view_btn.w - 180, l.view_btn.y + l.view_btn.h + 4);
+                self.model.open_menu(
+                    ui::MenuKind::View,
+                    l.view_btn.x + l.view_btn.w - 180,
+                    l.view_btn.y + l.view_btn.h + 4,
+                );
             }
             ui::Hit::Open => {
                 self.model.open_selected();
@@ -325,11 +355,39 @@ impl App {
 // --------------------------------------------------------------------- sctk
 
 impl CompositorHandler for App {
-    fn scale_factor_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: i32) {}
-    fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: wl_output::Transform) {}
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: i32,
+    ) {
+    }
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
     fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
-    fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
-    fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
 }
 
 impl OutputHandler for App {
@@ -399,7 +457,13 @@ impl SeatHandler for App {
         &mut self.seat_state
     }
     fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
-    fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat, capability: Capability) {
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        capability: Capability,
+    ) {
         if capability == Capability::Pointer && self.pointer.is_none() {
             self.pointer = self.seat_state.get_pointer(qh, &seat).ok();
         }
@@ -407,7 +471,13 @@ impl SeatHandler for App {
             self.keyboard = self.seat_state.get_keyboard(qh, &seat, None).ok();
         }
     }
-    fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat, capability: Capability) {
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: wl_seat::WlSeat,
+        capability: Capability,
+    ) {
         if capability == Capability::Pointer {
             if let Some(p) = self.pointer.take() {
                 p.release();
@@ -423,10 +493,35 @@ impl SeatHandler for App {
 }
 
 impl KeyboardHandler for App {
-    fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32, _: &[u32], _: &[Keysym]) {}
-    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32) {}
+    fn enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: &wl_surface::WlSurface,
+        _: u32,
+        _: &[u32],
+        _: &[Keysym],
+    ) {
+    }
+    fn leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: &wl_surface::WlSurface,
+        _: u32,
+    ) {
+    }
 
-    fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, event: KeyEvent) {
+    fn press_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        event: KeyEvent,
+    ) {
         // Dialogue modal : saisie de texte + validation — rien d'autre ne
         // répond tant qu'il est ouvert.
         if self.model.dialog.is_some() {
@@ -463,9 +558,10 @@ impl KeyboardHandler for App {
             Keysym::Up => self.model.move_sel(-1, vis),
             Keysym::Down => self.model.move_sel(1, vis),
             // Arborescence (vue tiling/06) : déplie/descend, replie/remonte
-            // — no-op dans les autres vues.
-            Keysym::Right => self.model.tree_right(),
-            Keysym::Left => self.model.tree_left(),
+            // — no-op dans les autres vues. `vis` : la sélection reste
+            // dans la fenêtre visible (revue 16/12/2026 MEDIUM-6).
+            Keysym::Right => self.model.tree_right(vis),
+            Keysym::Left => self.model.tree_left(vis),
             Keysym::Return | Keysym::KP_Enter => {
                 self.model.open_selected();
                 self.sync_title();
@@ -495,7 +591,11 @@ impl KeyboardHandler for App {
                         }
                     }
                     if typed {
-                        eprintln!("{PROG}: [{:.3}] recherche : « {} »", uptime(), self.model.filter);
+                        eprintln!(
+                            "{PROG}: [{:.3}] recherche : « {} »",
+                            uptime(),
+                            self.model.filter
+                        );
                     }
                 }
             }
@@ -503,9 +603,25 @@ impl KeyboardHandler for App {
         self.draw();
     }
 
-    fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: KeyEvent) {}
+    fn release_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        _: KeyEvent,
+    ) {
+    }
 
-    fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, m: Modifiers, _: u32) {
+    fn update_modifiers(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        m: Modifiers,
+        _: u32,
+    ) {
         // Maj : menu contextuel clavier (Maj+F10).
         self.model.shift = m.shift;
     }
@@ -516,7 +632,14 @@ impl WindowHandler for App {
         self.exit = true;
     }
 
-    fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Window, configure: WindowConfigure, _: u32) {
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &Window,
+        configure: WindowConfigure,
+        _: u32,
+    ) {
         if let Some(w) = configure.new_size.0 {
             self.width = w.get().max(ui::MIN_W as u32);
         }
@@ -555,7 +678,10 @@ impl ProvidesRegistryState for App {
 }
 
 fn uptime() -> f64 {
-    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
     // SAFETY : clock_gettime écrit dans `ts`, valide.
     unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
     ts.tv_sec as f64 + ts.tv_nsec as f64 / 1e9

@@ -47,7 +47,8 @@ use wayland_client::{
     globals::registry_queue_init,
     protocol::{
         wl_data_device::WlDataDevice, wl_data_device_manager::WlDataDeviceManager,
-        wl_data_source::WlDataSource, wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface,
+        wl_data_source::WlDataSource, wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm,
+        wl_surface,
     },
     Connection, Dispatch, QueueHandle,
 };
@@ -77,7 +78,12 @@ const FONT_PATHS: [&str; 2] = [
 
 // `forkpty` (glibc/pty.h) — non déclaré par la crate libc.
 extern "C" {
-    fn forkpty(amaster: *mut RawFd, aname: *mut c_char, termp: *const std::os::raw::c_void, winp: *const libc::winsize) -> libc::pid_t;
+    fn forkpty(
+        amaster: *mut RawFd,
+        aname: *mut c_char,
+        termp: *const std::os::raw::c_void,
+        winp: *const libc::winsize,
+    ) -> libc::pid_t;
 }
 
 struct App {
@@ -106,6 +112,10 @@ struct App {
     data_device: Option<WlDataDevice>,
     clip: Option<(WlDataSource, String)>,
     dragging: bool,
+    /// Redessin en attente (bridage par frame — revue 16/12/2026 M2 :
+    /// un `cat` volumineux ne déclenche qu'un commit par passe du
+    /// compositeur, pas un par tranche de 8 Ko du pty).
+    dirty: bool,
     /// Grille + machine VT.
     term: Vt,
     /// Police monospace (None : repli police bitmap, journalisé).
@@ -134,7 +144,15 @@ impl App {
             .expect("création du tampon du terminal");
         // Champs distincts passés séparément (le tampon emprunte le
         // pool — `self` entier serait un double emprunt).
-        paint(canvas, w, h, &mut self.term, &mut self.mono, self.cell_w, self.cell_h);
+        paint(
+            canvas,
+            w,
+            h,
+            &mut self.term,
+            &mut self.mono,
+            self.cell_w,
+            self.cell_h,
+        );
         self.window.wl_surface().damage_buffer(0, 0, w, h);
         buffer
             .attach_to(self.window.wl_surface())
@@ -152,7 +170,9 @@ impl App {
             return;
         }
         self.term.grid.resize(cols as usize, rows as usize);
-        // Taille du PTY (le shell la reçoit par SIGWINCH).
+        // Taille du PTY : TIOCSWINSZ suffit — le noyau envoie déjà
+        // SIGWINCH au processus de premier plan du pty (test empirique,
+        // revue 16/12/2026 L2 : le kill explicite était redondant).
         let ws = libc::winsize {
             ws_row: rows as u16,
             ws_col: cols as u16,
@@ -161,17 +181,16 @@ impl App {
         };
         // SAFETY : ioctl sur le fd maître qu'on possède.
         unsafe { libc::ioctl(self.master, libc::TIOCSWINSZ, &ws) };
-        // SAFETY : signal au processus fils qu'on a forké.
-        unsafe { libc::kill(self.pid, libc::SIGWINCH) };
     }
 
-    /// Écrit des octets vers le shell (PTY maître).
+    /// Écrit des octets vers le shell (PTY maître, O_NONBLOCK — posé
+    /// après forkpty). Tampon d'entrée plein (shell occupé) : la frappe
+    /// est rejetée et journalisée — JAMAIS de write bloquant (gel
+    /// complet du terminal, revue 16/12/2026).
     fn write_pty(&self, bytes: &[u8]) {
-        // SAFETY : write sur le fd maître (non bloquant côté client :
-        // le shell lit en continu ; un PTY plein bornerait — cas
-        // pathologique, on ignore).
         let mut off = 0;
         while off < bytes.len() {
+            // SAFETY : write sur le fd maître en mode non bloquant.
             let n = unsafe {
                 libc::write(
                     self.master,
@@ -179,31 +198,65 @@ impl App {
                     bytes.len() - off,
                 )
             };
-            if n <= 0 {
-                break;
+            if n > 0 {
+                off += n as usize;
+                continue;
             }
-            off += n as usize;
+            if n < 0 {
+                let e = std::io::Error::last_os_error();
+                if e.kind() == std::io::ErrorKind::WouldBlock {
+                    eprintln!(
+                        "{PROG}: [{:.3}] tampon d'entrée du pty plein — frappe rejetée",
+                        uptime()
+                    );
+                }
+            }
+            break;
         }
     }
 
     /// Lit le PTY : données → VT → redessin. `false` : le shell est
-    /// mort (fd fermé) — on quitte.
+    /// mort (EOF ou EIO) — on quitte. EAGAIN (non bloquant) : pas de
+    /// données, on continue. À la mort du shell, poll ne positionne QUE
+    /// POLLHUP (test empirique, revue 16/12/2026) — la boucle sonde
+    /// aussi POLLHUP/POLLERR.
     fn drain_pty(&mut self) -> bool {
         let mut buf = [0u8; 8192];
         // SAFETY : lecture du fd maître dans un tampon local.
-        let n = unsafe { libc::read(self.master, buf.as_mut_ptr() as *mut std::os::raw::c_void, buf.len()) };
-        if n <= 0 {
+        let n = unsafe {
+            libc::read(
+                self.master,
+                buf.as_mut_ptr() as *mut std::os::raw::c_void,
+                buf.len(),
+            )
+        };
+        if n > 0 {
+            self.term.feed(&buf[..n as usize]);
+            self.dirty = true;
+            return true;
+        }
+        if n == 0 {
             return false;
         }
-        self.term.feed(&buf[..n as usize]);
-        self.draw();
-        true
+        let e = std::io::Error::last_os_error();
+        if e.kind() == std::io::ErrorKind::WouldBlock {
+            return true;
+        }
+        false
     }
 }
 
 /// Peint la grille : fond, cellules (fond + glyphe), curseur. Fonction
 /// libre (champs distincts — le tampon emprunte le pool).
-fn paint(canvas: &mut [u8], w: i32, h: i32, term: &mut Vt, mono: &mut Option<font::MonoFont>, cell_w: i32, cell_h: i32) {
+fn paint(
+    canvas: &mut [u8],
+    w: i32,
+    h: i32,
+    term: &mut Vt,
+    mono: &mut Option<font::MonoFont>,
+    cell_w: i32,
+    cell_h: i32,
+) {
     let mut cpu = CpuPainter::new_premul(canvas, w, h);
     // Fond du terminal (palette, jamais le thème — un shell garde sa
     // lisibilité quel que soit le préset).
@@ -212,14 +265,27 @@ fn paint(canvas: &mut [u8], w: i32, h: i32, term: &mut Vt, mono: &mut Option<fon
     // Défilement : la vue montre l'historique + le haut de la fenêtre.
     let live = term.grid.view_off == 0;
     for y in 0..rows {
-        let Some(row) = term.grid.view_row(y) else { continue };
+        let Some(row) = term.grid.view_row(y) else {
+            continue;
+        };
         let doc = term.grid.doc_of(y);
         for x in 0..cols {
-            let Some(cell) = row.get(x).copied() else { continue };
+            let Some(cell) = row.get(x).copied() else {
+                continue;
+            };
             let cx = PAD + x as i32 * cell_w;
             let cy = PAD + y as i32 * cell_h;
-            let rect = yaor_ui::Rect { x: cx, y: cy, w: cell_w, h: cell_h };
-            let (fg, bg) = if cell.inverse { (cell.bg, cell.fg) } else { (cell.fg, cell.bg) };
+            let rect = yaor_ui::Rect {
+                x: cx,
+                y: cy,
+                w: cell_w,
+                h: cell_h,
+            };
+            let (fg, bg) = if cell.inverse {
+                (cell.bg, cell.fg)
+            } else {
+                (cell.fg, cell.bg)
+            };
             // Sélection (palier 2) : bleu planche sous le glyphe.
             let selected = term.grid.sel_has(doc, x);
             if selected {
@@ -230,7 +296,8 @@ fn paint(canvas: &mut [u8], w: i32, h: i32, term: &mut Vt, mono: &mut Option<fon
             }
             // Curseur : bloc plein (fg), glyphe renversé — seulement en
             // vue live (défilé : le curseur est hors écran).
-            let cursor_here = live && term.grid.cursor_visible && x == term.grid.cx && y == term.grid.cy;
+            let cursor_here =
+                live && term.grid.cursor_visible && x == term.grid.cx && y == term.grid.cy;
             if cursor_here {
                 cpu.fill_rect(rect, fg);
             }
@@ -248,7 +315,14 @@ fn paint(canvas: &mut [u8], w: i32, h: i32, term: &mut Vt, mono: &mut Option<fon
             if !painted {
                 // Repli : police bitmap embarquée (dégradé, journalisé au
                 // démarrage).
-                cpu.text(&cell.c.to_string(), cx + 1, cy + (cell_h - 7) / 2, 10, yaor_ui::text::Weight::Regular, gcolor);
+                cpu.text(
+                    &cell.c.to_string(),
+                    cx + 1,
+                    cy + (cell_h - 7) / 2,
+                    10,
+                    yaor_ui::text::Weight::Regular,
+                    gcolor,
+                );
             }
         }
     }
@@ -256,18 +330,60 @@ fn paint(canvas: &mut [u8], w: i32, h: i32, term: &mut Vt, mono: &mut Option<fon
     if !live && term.grid.view_off > 0 {
         let label = format!("↑ {}", term.grid.view_off);
         let wlabel = cpu.text_width(&label, 10, yaor_ui::text::Weight::Regular);
-        cpu.text(&label, w - 8 - wlabel, 4, 10, yaor_ui::text::Weight::Regular, 0x99_E8E4DA);
+        cpu.text(
+            &label,
+            w - 8 - wlabel,
+            4,
+            10,
+            yaor_ui::text::Weight::Regular,
+            0x99_E8E4DA,
+        );
     }
 }
 
 // --------------------------------------------------------------------- sctk
 
 impl CompositorHandler for App {
-    fn scale_factor_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: i32) {}
-    fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: wl_output::Transform) {}
-    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
-    fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
-    fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: i32,
+    ) {
+    }
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
+    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {
+        // Bridage par frame : le redessin différé (sortie du shell) a
+        // lieu au rythme du compositeur.
+        if self.dirty {
+            self.dirty = false;
+            self.draw();
+        }
+    }
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
 }
 
 impl OutputHandler for App {
@@ -301,9 +417,15 @@ impl App {
     /// serial est ignoré par Smithay pour `set_selection` (presse-papiers
     /// — le serial ne pilote que les grabs de glisser-déposer).
     fn copy_selection(&mut self) {
-        let Some(text) = self.term.grid.sel_text() else { return };
-        let (Some(mgr), Some(device)) = (self.data_manager.clone(), self.data_device.clone()) else {
-            eprintln!("{PROG}: [{:.3}] presse-papiers indisponible (siège absent)", uptime());
+        let Some(text) = self.term.grid.sel_text() else {
+            return;
+        };
+        let (Some(mgr), Some(device)) = (self.data_manager.clone(), self.data_device.clone())
+        else {
+            eprintln!(
+                "{PROG}: [{:.3}] presse-papiers indisponible (siège absent)",
+                uptime()
+            );
             return;
         };
         let source = mgr.create_data_source(&self.qh, ());
@@ -315,7 +437,13 @@ impl App {
 }
 
 impl PointerHandler for App {
-    fn pointer_frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[PointerEvent]) {
+    fn pointer_frame(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_pointer::WlPointer,
+        events: &[PointerEvent],
+    ) {
         for ev in events {
             if &ev.surface != self.window.wl_surface() {
                 continue;
@@ -331,7 +459,9 @@ impl PointerHandler for App {
                     self.draw();
                 }
                 PointerEventKind::Motion { .. } if self.dragging => {
-                    if let (Some((doc, col)), Some((a, _))) = (self.cell_at(x, y), self.term.grid.selection()) {
+                    if let (Some((doc, col)), Some((a, _))) =
+                        (self.cell_at(x, y), self.term.grid.selection())
+                    {
                         self.term.grid.sel_set(a, (doc, col));
                         self.draw();
                     }
@@ -373,7 +503,13 @@ impl SeatHandler for App {
             }
         }
     }
-    fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat, cap: Capability) {
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
         if cap == Capability::Pointer && self.pointer.is_none() {
             self.pointer = self.seat_state.get_pointer(qh, &seat).ok();
         }
@@ -381,7 +517,13 @@ impl SeatHandler for App {
             self.keyboard = self.seat_state.get_keyboard(qh, &seat, None).ok();
         }
     }
-    fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat, cap: Capability) {
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
         if cap == Capability::Pointer {
             if let Some(p) = self.pointer.take() {
                 p.release();
@@ -397,10 +539,35 @@ impl SeatHandler for App {
 }
 
 impl KeyboardHandler for App {
-    fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32, _: &[u32], _: &[Keysym]) {}
-    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32) {}
+    fn enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: &wl_surface::WlSurface,
+        _: u32,
+        _: &[u32],
+        _: &[Keysym],
+    ) {
+    }
+    fn leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: &wl_surface::WlSurface,
+        _: u32,
+    ) {
+    }
 
-    fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, event: KeyEvent) {
+    fn press_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        event: KeyEvent,
+    ) {
         // Ctrl+Maj+C : copie de la sélection (palier 2) — l'accord est
         // consommé (jamais envoyé au shell : Ctrl+C seul = SIGINT).
         if event.keysym == Keysym::C && self.mods.ctrl && self.mods.shift {
@@ -413,9 +580,25 @@ impl KeyboardHandler for App {
         }
     }
 
-    fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: KeyEvent) {}
+    fn release_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        _: KeyEvent,
+    ) {
+    }
 
-    fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, m: Modifiers, _: u32) {
+    fn update_modifiers(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        m: Modifiers,
+        _: u32,
+    ) {
         self.mods = m;
     }
 }
@@ -481,7 +664,14 @@ impl WindowHandler for App {
         self.exit = true;
     }
 
-    fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Window, configure: WindowConfigure, _: u32) {
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &Window,
+        configure: WindowConfigure,
+        _: u32,
+    ) {
         if let Some(w) = configure.new_size.0 {
             self.width = w.get().max(240);
         }
@@ -530,14 +720,31 @@ impl Dispatch<WlDataSource, ()> for App {
         if let wayland_client::protocol::wl_data_source::Event::Send { mime_type, fd } = event {
             if mime_type.starts_with("text/plain") {
                 if let Some((_, text)) = state.clip.take() {
-                    // SAFETY : fd fourni par le compositor — écrire le
-                    // texte (la fermeture revient à l'`OwnedFd`).
+                    // SAFETY : fd fourni par le compositor (pipe du
+                    // client de collage, ~64 Ko par défaut) — boucle
+                    // d'écriture partielle (une écriture unique
+                    // tronquait silencieusement au-delà, revue
+                    // 16/12/2026 H3) + non bloquant (lecteur mort :
+                    // pas de gel de la boucle). La fermeture revient à
+                    // l'`OwnedFd`.
                     unsafe {
-                        libc::write(
+                        libc::fcntl(
                             std::os::fd::AsRawFd::as_raw_fd(&fd),
-                            text.as_ptr() as *const std::os::raw::c_void,
-                            text.len(),
+                            libc::F_SETFL,
+                            libc::O_NONBLOCK,
                         );
+                        let mut off = 0;
+                        while off < text.len() {
+                            let n = libc::write(
+                                std::os::fd::AsRawFd::as_raw_fd(&fd),
+                                text[off..].as_ptr() as *const std::os::raw::c_void,
+                                text.len() - off,
+                            );
+                            if n <= 0 {
+                                break;
+                            }
+                            off += n as usize;
+                        }
                     }
                     return;
                 }
@@ -554,7 +761,10 @@ impl ProvidesRegistryState for App {
 }
 
 fn uptime() -> f64 {
-    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
     // SAFETY : clock_gettime écrit dans `ts`, valide.
     unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
     ts.tv_sec as f64 + ts.tv_nsec as f64 / 1e9
@@ -578,14 +788,30 @@ mod tests {
         term.feed(b"\x1b[1;34mmaquettes\x1b[0m  \x1b[1;34msources\x1b[0m  README.md\n");
         term.feed(b"\x1b[31merreur\x1b[0m_test \x1b[7mselection\x1b[0m\n");
         term.feed(" accents éàü — tracés │\r\n".as_bytes());
-        let mut mono = font::MonoFont::load("/usr/share/fonts/jetbrains-mono/JetBrainsMonoVariable.ttf", FONT_SIZE)
-            .or_else(|| font::MonoFont::load("../build/rootfs/usr/share/fonts/jetbrains-mono/JetBrainsMonoVariable.ttf", FONT_SIZE));
-        let (cw, ch) = mono.as_ref().map(|f| (f.cell_w, f.cell_h)).unwrap_or(FALLBACK_CELL);
+        let mut mono = font::MonoFont::load(
+            "/usr/share/fonts/jetbrains-mono/JetBrainsMonoVariable.ttf",
+            FONT_SIZE,
+        )
+        .or_else(|| {
+            font::MonoFont::load(
+                "../build/rootfs/usr/share/fonts/jetbrains-mono/JetBrainsMonoVariable.ttf",
+                FONT_SIZE,
+            )
+        });
+        let (cw, ch) = mono
+            .as_ref()
+            .map(|f| (f.cell_w, f.cell_h))
+            .unwrap_or(FALLBACK_CELL);
         let mut buf = vec![0u8; (w * h * 4) as usize];
         paint(&mut buf, w, h, &mut term, &mut mono, cw, ch);
         // Encre présente : des pixels diffèrent du fond (glyphes ou
         // repli bitmap — jamais qu'un fond uni).
-        let bg = [DEFAULT_BG as u8, (DEFAULT_BG >> 8) as u8, (DEFAULT_BG >> 16) as u8, 0xFF];
+        let bg = [
+            DEFAULT_BG as u8,
+            (DEFAULT_BG >> 8) as u8,
+            (DEFAULT_BG >> 16) as u8,
+            0xFF,
+        ];
         assert!(
             buf.chunks_exact(4).any(|px| px != bg),
             "des glyphes sont peints au-delà du fond"
@@ -602,19 +828,47 @@ mod tests {
     fn encodage_clavier() {
         let sans = Modifiers::default();
         // Texte : octets UTF-8.
-        assert_eq!(encode_key(Keysym::Z, &Some("z".into()), &sans), Some(b"z".to_vec()));
+        assert_eq!(
+            encode_key(Keysym::Z, &Some("z".into()), &sans),
+            Some(b"z".to_vec())
+        );
         // Contrôles.
-        assert_eq!(encode_key(Keysym::Return, &None, &sans), Some(b"\r".to_vec()));
-        assert_eq!(encode_key(Keysym::BackSpace, &None, &sans), Some(b"\x7f".to_vec()));
-        assert_eq!(encode_key(Keysym::Up, &None, &sans), Some(b"\x1b[A".to_vec()));
-        assert_eq!(encode_key(Keysym::F5, &None, &sans), Some(b"\x1b[15~".to_vec()));
+        assert_eq!(
+            encode_key(Keysym::Return, &None, &sans),
+            Some(b"\r".to_vec())
+        );
+        assert_eq!(
+            encode_key(Keysym::BackSpace, &None, &sans),
+            Some(b"\x7f".to_vec())
+        );
+        assert_eq!(
+            encode_key(Keysym::Up, &None, &sans),
+            Some(b"\x1b[A".to_vec())
+        );
+        assert_eq!(
+            encode_key(Keysym::F5, &None, &sans),
+            Some(b"\x1b[15~".to_vec())
+        );
         // Ctrl+C = 0x03 (le texte « c » ne part pas en texte).
-        let ctrl = Modifiers { ctrl: true, ..Modifiers::default() };
-        assert_eq!(encode_key(Keysym::C, &Some("c".into()), &ctrl), Some(vec![0x03]));
+        let ctrl = Modifiers {
+            ctrl: true,
+            ..Modifiers::default()
+        };
+        assert_eq!(
+            encode_key(Keysym::C, &Some("c".into()), &ctrl),
+            Some(vec![0x03])
+        );
         // Majuscule Ctrl : même octet de contrôle.
-        assert_eq!(encode_key(Keysym::C, &Some("C".into()), &ctrl), Some(vec![0x03]));
+        assert_eq!(
+            encode_key(Keysym::C, &Some("C".into()), &ctrl),
+            Some(vec![0x03])
+        );
         // Ctrl+Maj : accord du terminal (copie) — jamais envoyé au shell.
-        let cshift = Modifiers { ctrl: true, shift: true, ..Modifiers::default() };
+        let cshift = Modifiers {
+            ctrl: true,
+            shift: true,
+            ..Modifiers::default()
+        };
         assert_eq!(encode_key(Keysym::C, &Some("c".into()), &cshift), None);
         // Touche sans équivalent : rien.
         assert_eq!(encode_key(Keysym::F13, &None, &sans), None);
@@ -644,12 +898,26 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
-    let (globals, mut event_queue) = registry_queue_init(&conn).expect("registry");
+    // Erreurs de démarrage au format journal YAOR (préfixe + horodatage
+    // — les jetons QA les cherchent ; revue 16/12/2026 M3 : pas de
+    // `.expect` brut, exit 101 sans préfixe).
+    macro_rules! need {
+        ($res:expr, $what:expr) => {
+            match $res {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("{PROG}: [{:.3}] {} indisponible : {e}", uptime(), $what);
+                    return std::process::ExitCode::FAILURE;
+                }
+            }
+        };
+    }
+    let (globals, mut event_queue) = need!(registry_queue_init(&conn), "registre wayland");
     let qh = event_queue.handle();
-    let compositor = CompositorState::bind(&globals, &qh).expect("wl_compositor");
-    let shm = Shm::bind(&globals, &qh).expect("wl_shm");
-    let xdg = XdgShell::bind(&globals, &qh).expect("xdg_shell");
-    let pool = SlotPool::new((960 * 600 * 4) as usize, &shm).expect("pool");
+    let compositor = need!(CompositorState::bind(&globals, &qh), "wl_compositor");
+    let shm = need!(Shm::bind(&globals, &qh), "wl_shm");
+    let xdg = need!(XdgShell::bind(&globals, &qh), "xdg_shell");
+    let pool = need!(SlotPool::new((960 * 600 * 4) as usize, &shm), "pool shm");
 
     let surface = compositor.create_surface(&qh);
     let window = xdg.create_window(surface, WindowDecorations::RequestServer, &qh);
@@ -661,9 +929,14 @@ fn main() -> std::process::ExitCode {
     // Presse-papiers Wayland (palier 2 : copie de la sélection). Le
     // manager est un global du serveur ; absent → copie journalisée
     // comme indisponible (jamais simulée).
-    let data_manager = globals.bind::<WlDataDeviceManager, App, ()>(&qh, 1..=3, ()).ok();
+    let data_manager = globals
+        .bind::<WlDataDeviceManager, App, ()>(&qh, 1..=3, ())
+        .ok();
     if data_manager.is_none() {
-        eprintln!("{PROG}: [{:.3}] wl_data_device_manager absent — copie masquée", uptime());
+        eprintln!(
+            "{PROG}: [{:.3}] wl_data_device_manager absent — copie masquée",
+            uptime()
+        );
     }
 
     // Police : JetBrains Mono (image live) ; repli bitmap journalisé.
@@ -673,7 +946,10 @@ fn main() -> std::process::ExitCode {
     let (cell_w, cell_h) = match &mono {
         Some(f) => (f.cell_w, f.cell_h),
         None => {
-            eprintln!("{PROG}: [{:.3}] JetBrains Mono absente — repli police bitmap (rendu dégradé)", uptime());
+            eprintln!(
+                "{PROG}: [{:.3}] JetBrains Mono absente — repli police bitmap (rendu dégradé)",
+                uptime()
+            );
             FALLBACK_CELL
         }
     };
@@ -684,7 +960,12 @@ fn main() -> std::process::ExitCode {
     let term = Vt::new(cols, rows);
 
     // PTY : forkpty + shell interactif ($SHELL ou /bin/sh).
-    let ws = libc::winsize { ws_row: rows as u16, ws_col: cols as u16, ws_xpixel: 960, ws_ypixel: 600 };
+    let ws = libc::winsize {
+        ws_row: rows as u16,
+        ws_col: cols as u16,
+        ws_xpixel: 960,
+        ws_ypixel: 600,
+    };
     let mut master: RawFd = -1;
     // SAFETY : forkpty avec un winsize initial ; le fils execve immédiatement.
     let pid = unsafe { forkpty(&mut master, std::ptr::null_mut(), std::ptr::null(), &ws) };
@@ -693,16 +974,31 @@ fn main() -> std::process::ExitCode {
         return std::process::ExitCode::FAILURE;
     }
     if pid == 0 {
-        // Fils : exec du shell (le PTY le rend interactif).
+        // Fils : exec du shell (le PTY le rend interactif). TERM : le
+        // service de session ne l'exporte pas (pas de tty) — vim/less/
+        // top refusent sans lui ; la terminfo xterm-256color est dans
+        // l'image (config/rootfs, revue 16/12/2026 M1).
+        if std::env::var_os("TERM").is_none() {
+            std::env::set_var("TERM", "xterm-256color");
+        }
         let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_string());
-        let prog = std::ffi::CString::new(shell.clone()).unwrap_or_else(|_| std::ffi::CString::new("/bin/sh").unwrap());
+        let prog = std::ffi::CString::new(shell.clone())
+            .unwrap_or_else(|_| std::ffi::CString::new("/bin/sh").unwrap());
         let argv: [*const std::os::raw::c_char; 2] = [prog.as_ptr(), std::ptr::null()];
         // SAFETY : execvp dans le processus fils issu de forkpty.
         unsafe { libc::execvp(prog.as_ptr(), argv.as_ptr()) };
         // SAFETY : échec d'exec — mort propre.
         unsafe { libc::_exit(127) };
     }
-    eprintln!("{PROG}: [{:.3}] shell : pid {pid}, {cols}x{rows} cellules", uptime());
+    // Maître en mode non bloquant : un write pendant qu'un shell occupe
+    // son entrée ne gèle jamais la boucle (revue 16/12/2026 H2 — glibc
+    // forkpty ne positionne PAS O_NONBLOCK, test empirique).
+    // SAFETY : fcntl sur le fd maître qu'on possède.
+    unsafe { libc::fcntl(master, libc::F_SETFL, libc::O_NONBLOCK) };
+    eprintln!(
+        "{PROG}: [{:.3}] shell : pid {pid}, {cols}x{rows} cellules",
+        uptime()
+    );
 
     let mut app = App {
         registry_state: RegistryState::new(&globals),
@@ -725,6 +1021,7 @@ fn main() -> std::process::ExitCode {
         data_device: None,
         clip: None,
         dragging: false,
+        dirty: false,
         term,
         mono,
         cell_w,
@@ -734,25 +1031,73 @@ fn main() -> std::process::ExitCode {
         mods: Modifiers::default(),
     };
 
+    // sctk ne déclenche PAS new_seat pour les sièges annoncés au
+    // démarrage (les handlers de registre ne couvrent que les `global`
+    // suivants — revue 16/12/2026 H1) : amorce du data device depuis
+    // les sièges déjà là, sinon la copie serait morte dès le départ.
+    // new_seat reste le repli pour les sièges à chaud.
+    if app.data_device.is_none() {
+        if let Some(mgr) = &app.data_manager {
+            if let Some(seat) = app.seat_state.seats().next() {
+                app.data_device = Some(mgr.get_data_device(&seat, &app.qh, ()));
+            }
+        }
+    }
+
     let wl_fd = conn.backend().poll_fd().as_raw_fd();
     while !app.exit {
-        // SAFETY : poll sur les deux fds possédés (wayland + PTY maître).
+        // SAFETY : poll sur les deux fds possédés (wayland + PTY
+        // maître). Le pty sonde aussi POLLHUP/POLLERR : à la mort du
+        // shell, poll ne positionne QUE POLLHUP (test empirique —
+        // revue 16/12/2026 C2).
         let mut fds = [
-            libc::pollfd { fd: wl_fd, events: libc::POLLIN, revents: 0 },
-            libc::pollfd { fd: app.master, events: libc::POLLIN, revents: 0 },
+            libc::pollfd {
+                fd: wl_fd,
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: app.master,
+                events: libc::POLLIN | libc::POLLHUP | libc::POLLERR,
+                revents: 0,
+            },
         ];
         let n = unsafe { libc::poll(fds.as_mut_ptr(), 2, 100) };
         if n > 0 {
-            if fds[1].revents & libc::POLLIN != 0 {
+            if fds[1].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
                 if !app.drain_pty() {
                     eprintln!("{PROG}: [{:.3}] shell terminé", uptime());
                     break;
                 }
+                // Redessin différé au rythme du compositeur (M2) —
+                // même motif que le panel/dock (jeton = surface).
+                let _ = app
+                    .window
+                    .wl_surface()
+                    .frame(&app.qh, app.window.wl_surface().clone());
             }
             if fds[0].revents & libc::POLLIN != 0 {
-                // Événements Wayland en attente : un dispatch non
-                // bloquant (poll se réveillera s'il en revient d'autres).
-                let _ = event_queue.dispatch_pending(&mut app);
+                // LIRE le socket dans le tampon interne AVANT le
+                // dispatch : `dispatch_pending` ne dispatche que ce qui
+                // a été lu (wayland-client, multi-fd — revue
+                // 16/12/2026 C1 : sans cette lecture, aucun événement
+                // jamais, busy-loop). EOF compositeur mort → Err → on
+                // quitte proprement.
+                if let Some(guard) = event_queue.prepare_read() {
+                    match guard.read() {
+                        Ok(_) => {}
+                        Err(wayland_client::backend::WaylandError::Io(e))
+                            if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                        Err(e) => {
+                            eprintln!("{PROG}: [{:.3}] lecture wayland : {e}", uptime());
+                            break;
+                        }
+                    }
+                }
+                if let Err(e) = event_queue.dispatch_pending(&mut app) {
+                    eprintln!("{PROG}: [{:.3}] dispatch wayland : {e}", uptime());
+                    break;
+                }
                 let _ = conn.flush();
             }
         }

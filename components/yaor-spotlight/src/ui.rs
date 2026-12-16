@@ -32,8 +32,10 @@ pub const ROW_RADIUS: i32 = 8;
 const PAD: i32 = 16;
 const SEARCH_H: i32 = 44;
 const HINT_H: i32 = 22;
-/// Résultats visibles maximum (fenêtre de défilement autour de la sélection).
-const MAX_VISIBLE: usize = 7;
+/// Résultats visibles maximum (fenêtre de défilement autour de la
+/// sélection) — 6 : la 7ᵉ chevauchait l'indice clavier (bande à
+/// card.y+362, rangée jusqu'à +376 — revue 16/12/2026 LOW-13).
+const MAX_VISIBLE: usize = 6;
 /// Ombre — planche : `0 24 60 #000000A6`.
 const SHADOW_BLUR: i32 = 60;
 const SHADOW_OFFSET: i32 = 24;
@@ -114,7 +116,12 @@ pub struct Spotlight {
 
 impl Spotlight {
     pub fn new(apps: Vec<AppEntry>) -> Spotlight {
-        Spotlight { apps, files: Vec::new(), query: String::new(), selected: 0 }
+        Spotlight {
+            apps,
+            files: Vec::new(),
+            query: String::new(),
+            selected: 0,
+        }
     }
 
     /// Applications filtrées (sous-chaîne du nom, insensible à la casse).
@@ -125,14 +132,20 @@ impl Spotlight {
     /// Résultats fusionnés : applications d'abord, puis fichiers (la
     /// sélection et les rangées parcourent cette liste).
     pub fn results(&self) -> Vec<Hit> {
-        let mut v: Vec<Hit> = self.filtered().into_iter().map(|a| Hit::App(a.clone())).collect();
+        let mut v: Vec<Hit> = self
+            .filtered()
+            .into_iter()
+            .map(|a| Hit::App(a.clone()))
+            .collect();
         v.extend(self.files.iter().cloned().map(Hit::File));
         v
     }
 
     /// Le résultat sélectionné (si la liste n'est pas vide).
     pub fn selected_hit(&self) -> Option<Hit> {
-        self.results().into_iter().nth(self.selected.min(self.results().len().saturating_sub(1)))
+        self.results()
+            .into_iter()
+            .nth(self.selected.min(self.results().len().saturating_sub(1)))
     }
 
     pub fn type_char(&mut self, c: char) {
@@ -189,14 +202,27 @@ impl Spotlight {
         if count <= MAX_VISIBLE {
             return (0, count);
         }
-        let start = self.selected.saturating_sub(MAX_VISIBLE / 2).min(count - MAX_VISIBLE);
+        let start = self
+            .selected
+            .saturating_sub(MAX_VISIBLE / 2)
+            .min(count - MAX_VISIBLE);
         (start, start + MAX_VISIBLE)
     }
 
     /// (carte, champ de recherche, rangées, indice) — coordonnées écran.
     pub fn layout(&self, sw: i32, sh: i32) -> (Rect, Rect, Vec<(usize, Rect)>, Rect) {
-        let card = Rect { x: (sw - CARD_W) / 2, y: (sh - CARD_H) / 2, w: CARD_W, h: CARD_H };
-        let search = Rect { x: card.x + PAD, y: card.y + PAD, w: card.w - 2 * PAD, h: SEARCH_H };
+        let card = Rect {
+            x: (sw - CARD_W) / 2,
+            y: (sh - CARD_H) / 2,
+            w: CARD_W,
+            h: CARD_H,
+        };
+        let search = Rect {
+            x: card.x + PAD,
+            y: card.y + PAD,
+            w: card.w - 2 * PAD,
+            h: SEARCH_H,
+        };
         let n = self.results().len();
         let (a, b) = self.visible_window(n);
         let rows_y = search.y + search.h + 8;
@@ -213,7 +239,12 @@ impl Spotlight {
                 )
             })
             .collect();
-        let hint = Rect { x: card.x + PAD, y: card.y + card.h - PAD - HINT_H, w: card.w - 2 * PAD, h: HINT_H };
+        let hint = Rect {
+            x: card.x + PAD,
+            y: card.y + card.h - PAD - HINT_H,
+            w: card.w - 2 * PAD,
+            h: HINT_H,
+        };
         (card, search, rows, hint)
     }
 
@@ -224,7 +255,10 @@ impl Spotlight {
         if !inside(&card) {
             return Err(true);
         }
-        rows.iter().find(|(_, r)| inside(r)).map(|(i, _)| *i).ok_or(false)
+        rows.iter()
+            .find(|(_, r)| inside(r))
+            .map(|(i, _)| *i)
+            .ok_or(false)
     }
 
     // --- rendu ----------------------------------------------------------------------------
@@ -242,23 +276,54 @@ impl Spotlight {
         // bureau ; pas de raccourci simulé).
         p.fill_rrect(search, ROW_RADIUS, th.surface_content);
         p.stroke_rrect(search, ROW_RADIUS, 1, hairline(0x14));
-        p.icon(Icon::Search, search.x + 12, search.y + (SEARCH_H - 16) / 2, 16, th.text_muted);
+        p.icon(
+            Icon::Search,
+            search.x + 12,
+            search.y + (SEARCH_H - 16) / 2,
+            16,
+            th.text_muted,
+        );
         let tx = search.x + 36;
         if self.query.is_empty() {
-            p.text("Essayez « maquettes »…", tx, search.y + (SEARCH_H - 14) / 2, 12, Weight::Regular, th.text_muted);
+            p.text(
+                "Essayez « maquettes »…",
+                tx,
+                search.y + (SEARCH_H - 14) / 2,
+                12,
+                Weight::Regular,
+                th.text_muted,
+            );
         } else {
             let q = fit_text(p, &self.query, (search.w - 44).max(1), 13, Weight::Regular);
-            p.text(&q, tx, search.y + (SEARCH_H - 14) / 2, 13, Weight::Regular, th.text_fg);
+            p.text(
+                &q,
+                tx,
+                search.y + (SEARCH_H - 14) / 2,
+                13,
+                Weight::Regular,
+                th.text_fg,
+            );
         }
 
         let results = self.results();
         if results.is_empty() {
             // « Aucun résultat » (planche) — centré dans la zone de liste.
-            let msg = if self.query.is_empty() { "Aucune application" } else { "Aucun résultat" };
+            let msg = if self.query.is_empty() {
+                "Aucune application"
+            } else {
+                "Aucun résultat"
+            };
             let w = p.text_width(msg, 13, Weight::Regular);
             let top = search.y + search.h + 8;
             let bottom = card.y + card.h - PAD - HINT_H;
-            p.text(msg, card.x + (card.w - w) / 2, top + (bottom - top) / 2, 13, Weight::Regular, th.text_gray);
+            p.text(
+                msg,
+                card.x + (card.w - w) / 2,
+                top + (bottom - top) / 2,
+                13,
+                Weight::Regular,
+                th.text_gray,
+            );
         }
         for (i, r) in &rows {
             let Some(hit) = results.get(*i) else { continue };
@@ -276,7 +341,11 @@ impl Spotlight {
                     th.text_muted,
                 ),
                 Hit::File(f) => {
-                    let sub = if f.dir.is_empty() { "~".to_string() } else { f.dir.clone() };
+                    let sub = if f.dir.is_empty() {
+                        "~".to_string()
+                    } else {
+                        f.dir.clone()
+                    };
                     (f.name.clone(), sub, th.text_fg, th.text_muted)
                 }
             };
@@ -285,8 +354,18 @@ impl Spotlight {
             match hit {
                 Hit::App(app) => paint_app_icon(p, &app.id, r.x + 10, r.y + (ROW_H - 28) / 2, 28),
                 Hit::File(f) => {
-                    let icon = if f.is_dir { Icon::Folder } else { Icon::Document };
-                    p.icon(icon, r.x + 14, r.y + (ROW_H - 20) / 2, 20, if sel { th.accent } else { th.text_muted });
+                    let icon = if f.is_dir {
+                        Icon::Folder
+                    } else {
+                        Icon::Document
+                    };
+                    p.icon(
+                        icon,
+                        r.x + 14,
+                        r.y + (ROW_H - 20) / 2,
+                        20,
+                        if sel { th.accent } else { th.text_muted },
+                    );
                 }
             }
             let tw = (r.w - 56).max(1);
@@ -299,11 +378,25 @@ impl Spotlight {
         // Indice clavier (planche : « ↩ Ouvrir · … · Échap »). « Ouvrir un
         // terminal ici » n'apparaît QUE sur un dossier sélectionné (règle
         // YAOR : pas de fonction simulée).
-        p.text("↩ Ouvrir · Échap fermer", hint.x, hint.y + (HINT_H - 12) / 2, 11, Weight::Regular, th.text_muted);
+        p.text(
+            "↩ Ouvrir · Échap fermer",
+            hint.x,
+            hint.y + (HINT_H - 12) / 2,
+            11,
+            Weight::Regular,
+            th.text_muted,
+        );
         if self.terminal_here().is_some() {
             const T: &str = "Mod+T : terminal ici";
             let w = p.text_width(T, 11, Weight::Regular);
-            p.text(T, hint.x + hint.w - w, hint.y + (HINT_H - 12) / 2, 11, Weight::Regular, th.text_muted);
+            p.text(
+                T,
+                hint.x + hint.w - w,
+                hint.y + (HINT_H - 12) / 2,
+                11,
+                Weight::Regular,
+                th.text_muted,
+            );
         }
     }
 }
@@ -338,7 +431,9 @@ pub fn search_files(root: &Path, query: &str) -> Vec<FileHit> {
         if hits.len() >= SEARCH_MAX_HITS || visited >= SEARCH_MAX_VISITED {
             break;
         }
-        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         let mut entries: Vec<_> = rd.filter_map(|e| e.ok()).collect();
         entries.sort_by_key(|e| e.file_name());
         for entry in entries {
@@ -358,7 +453,12 @@ pub fn search_files(root: &Path, query: &str) -> Vec<FileHit> {
                     .and_then(|p| p.strip_prefix(root).ok())
                     .filter(|rel| !rel.as_os_str().is_empty())
                     .map_or_else(String::new, |rel| rel.to_string_lossy().into_owned());
-                hits.push(FileHit { name, path: path.clone(), dir: display, is_dir });
+                hits.push(FileHit {
+                    name,
+                    path: path.clone(),
+                    dir: display,
+                    is_dir,
+                });
             }
             // On descend dans les dossiers (jamais dans les fichiers).
             if is_dir && depth + 1 < SEARCH_MAX_DEPTH {
@@ -386,7 +486,12 @@ mod tests {
     use yaor_ui::Recorder;
 
     fn app(id: &str, name: &str) -> AppEntry {
-        AppEntry { id: id.into(), name: name.into(), exec: id.into(), icon: None }
+        AppEntry {
+            id: id.into(),
+            name: name.into(),
+            exec: id.into(),
+            icon: None,
+        }
     }
 
     fn catalog() -> Vec<AppEntry> {
@@ -411,7 +516,11 @@ mod tests {
 
     impl TmpRoot {
         fn new(tag: &str) -> TmpRoot {
-            let p = std::env::temp_dir().join(format!("yaor-spotlight-test-{}-{}", tag, std::process::id()));
+            let p = std::env::temp_dir().join(format!(
+                "yaor-spotlight-test-{}-{}",
+                tag,
+                std::process::id()
+            ));
             let _ = std::fs::remove_dir_all(&p);
             std::fs::create_dir_all(p.join("maquettes/ui-ux")).unwrap();
             std::fs::create_dir_all(p.join("docs")).unwrap();
@@ -437,7 +546,10 @@ mod tests {
         s.type_char('r');
         // « rio », « Réglages », « Thunderbird »… (sous-chaîne « r »).
         assert!(s.filtered().iter().any(|a| a.id == "rio"));
-        assert!(s.filtered().iter().all(|a| a.name.to_lowercase().contains('r')));
+        assert!(s
+            .filtered()
+            .iter()
+            .all(|a| a.name.to_lowercase().contains('r')));
         s.query = "fire".into();
         assert_eq!(s.filtered().len(), 1);
         assert_eq!(s.filtered()[0].id, "firefox");
@@ -451,8 +563,16 @@ mod tests {
         // « yaor-cupertino.png » non. Le dossier caché est SAUTÉ
         // (.cache/maquettes-cache.md).
         assert!(hits.iter().any(|h| h.name == "maquettes" && h.is_dir));
-        assert!(hits.iter().all(|h| h.name.to_lowercase().contains("maquettes")), "sous-chaîne du nom");
-        assert!(hits.iter().all(|h| !h.path.to_string_lossy().contains("/.cache/")), "dossiers cachés sautés");
+        assert!(
+            hits.iter()
+                .all(|h| h.name.to_lowercase().contains("maquettes")),
+            "sous-chaîne du nom"
+        );
+        assert!(
+            hits.iter()
+                .all(|h| !h.path.to_string_lossy().contains("/.cache/")),
+            "dossiers cachés sautés"
+        );
         // Le chemin affiché est relatif à la racine.
         let dir = hits.iter().find(|h| h.name == "maquettes").unwrap();
         assert_eq!(dir.dir, "", "dossier à la racine : chemin vide");
@@ -488,7 +608,9 @@ mod tests {
         s.query = "maquettes".into();
         s.files = search_files(&t.0, &s.query);
         s.selected = s.results().len() - 1; // le dossier « maquettes »
-        let dir = s.terminal_here().expect("dossier sélectionné : terminal ici");
+        let dir = s
+            .terminal_here()
+            .expect("dossier sélectionné : terminal ici");
         assert!(dir.ends_with("maquettes"));
         // Entrée sur le dossier : l'ouvre dans l'explorateur.
         assert_eq!(s.commit(), Outcome::OpenFolder(dir));
@@ -527,7 +649,7 @@ mod tests {
         let mut s = Spotlight::new(catalog());
         s.selected = 6;
         let (a, b) = s.visible_window(8);
-        assert_eq!(b - a, 7, "MAX_VISIBLE");
+        assert_eq!(b - a, 6, "MAX_VISIBLE");
         assert!(a <= 6 && 6 < b, "la sélection est dans la fenêtre");
         s.selected = 0;
         let (a, _) = s.visible_window(8);
@@ -565,14 +687,20 @@ mod tests {
         let s = Spotlight::new(catalog());
         let mut rec = Recorder::new(640, 400);
         s.paint(&mut rec, &th, 640, 400);
-        assert!(rec.texts().contains(&"Essayez « maquettes »…"), "invite de recherche (planche)");
+        assert!(
+            rec.texts().contains(&"Essayez « maquettes »…"),
+            "invite de recherche (planche)"
+        );
         // Sans résultat : « Aucun résultat » (planche).
         let mut s2 = Spotlight::new(catalog());
         s2.query = "zzz".into();
         let mut rec2 = Recorder::new(640, 400);
         s2.paint(&mut rec2, &th, 640, 400);
         assert!(rec2.texts().contains(&"Aucun résultat"), "état vide");
-        assert!(rec2.texts().contains(&"↩ Ouvrir · Échap fermer"), "indice clavier");
+        assert!(
+            rec2.texts().contains(&"↩ Ouvrir · Échap fermer"),
+            "indice clavier"
+        );
     }
 
     #[test]
@@ -587,7 +715,10 @@ mod tests {
         let texts = rec.texts();
         assert!(texts.contains(&"tokens.md"), "nom du fichier");
         assert!(texts.contains(&"maquettes/ui-ux"), "chemin du fichier");
-        assert!(!texts.iter().any(|t| t.contains("terminal ici")), "Mod+T masqué sur un fichier");
+        assert!(
+            !texts.iter().any(|t| t.contains("terminal ici")),
+            "Mod+T masqué sur un fichier"
+        );
         // Sur un dossier : l'action apparaît.
         let mut s2 = Spotlight::new(catalog());
         s2.query = "maquettes".into();
@@ -595,6 +726,9 @@ mod tests {
         s2.selected = s2.results().len() - 1;
         let mut rec2 = Recorder::new(640, 400);
         s2.paint(&mut rec2, &th, 640, 400);
-        assert!(rec2.texts().iter().any(|t| t.contains("terminal ici")), "Mod+T visible sur un dossier");
+        assert!(
+            rec2.texts().iter().any(|t| t.contains("terminal ici")),
+            "Mod+T visible sur un dossier"
+        );
     }
 }

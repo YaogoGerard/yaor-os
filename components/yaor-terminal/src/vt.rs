@@ -24,10 +24,22 @@ pub const DEFAULT_BG: u32 = 0xFF_17171D;
 
 /// Palette ANSI 16 (index 0-7 normales, 8-15 vives).
 pub const PALETTE: [u32; 16] = [
-    0xFF_4C5263, 0xFF_E85C4A, 0xFF_7FB25C, 0xFF_E8B04A, // noir, rouge, vert, jaune
-    0xFF_5B8DEF, 0xFF_B07ADF, 0xFF_4AB8C4, 0xFF_C8C4BA, // bleu, magenta, cyan, blanc
-    0xFF_6B7288, 0xFF_FF7A66, 0xFF_9CD077, 0xFF_FFCC66, // vives
-    0xFF_7AA5FF, 0xFF_CC99FF, 0xFF_66D9E6, 0xFFF_2EEE4,
+    0xFF_4C5263,
+    0xFF_E85C4A,
+    0xFF_7FB25C,
+    0xFF_E8B04A, // noir, rouge, vert, jaune
+    0xFF_5B8DEF,
+    0xFF_B07ADF,
+    0xFF_4AB8C4,
+    0xFF_C8C4BA, // bleu, magenta, cyan, blanc
+    0xFF_6B7288,
+    0xFF_FF7A66,
+    0xFF_9CD077,
+    0xFF_FFCC66, // vives
+    0xFF_7AA5FF,
+    0xFF_CC99FF,
+    0xFF_66D9E6,
+    0xFFF_2EEE4,
 ];
 
 /// Capacity of the scrollback (number of lines pushed out from the top).
@@ -49,7 +61,12 @@ pub struct Cell {
 
 impl Cell {
     fn blank() -> Cell {
-        Cell { c: ' ', fg: DEFAULT_FG, bg: DEFAULT_BG, inverse: false }
+        Cell {
+            c: ' ',
+            fg: DEFAULT_FG,
+            bg: DEFAULT_BG,
+            inverse: false,
+        }
     }
 }
 
@@ -196,7 +213,12 @@ impl Grid {
             self.line_feed();
         }
         if let Some(cell) = self.cells.get_mut(self.cy * self.cols + self.cx) {
-            *cell = Cell { c, fg: self.fg, bg: self.bg, inverse: self.inverse };
+            *cell = Cell {
+                c,
+                fg: self.fg,
+                bg: self.bg,
+                inverse: self.inverse,
+            };
         }
         self.cx += 1;
     }
@@ -299,7 +321,11 @@ impl Grid {
     /// La cellule (document, colonne) est-elle sélectionnée ?
     pub fn sel_has(&self, doc: usize, col: usize) -> bool {
         let Some((a, f)) = self.sel else { return false };
-        let (s, e) = if a.0 < f.0 || (a.0 == f.0 && a.1 <= f.1) { (a, f) } else { (f, a) };
+        let (s, e) = if a.0 < f.0 || (a.0 == f.0 && a.1 <= f.1) {
+            (a, f)
+        } else {
+            (f, a)
+        };
         if doc < s.0 || doc > e.0 {
             return false;
         }
@@ -319,7 +345,11 @@ impl Grid {
     /// de bord retranchés) — copy (Ctrl+Maj+C).
     pub fn sel_text(&self) -> Option<String> {
         let (a, f) = self.sel?;
-        let (s, e) = if a.0 < f.0 || (a.0 == f.0 && a.1 <= f.1) { (a, f) } else { (f, a) };
+        let (s, e) = if a.0 < f.0 || (a.0 == f.0 && a.1 <= f.1) {
+            (a, f)
+        } else {
+            (f, a)
+        };
         let mut out = String::new();
         for doc in s.0..=e.0 {
             let row: &[Cell] = if doc < self.history.len() {
@@ -329,7 +359,11 @@ impl Grid {
                 &self.cells[g * self.cols..(g + 1) * self.cols]
             };
             let c0 = if doc == s.0 { s.1.min(row.len()) } else { 0 };
-            let c1 = if doc == e.0 { (e.1 + 1).min(row.len()) } else { row.len() };
+            let c1 = if doc == e.0 {
+                (e.1 + 1).min(row.len())
+            } else {
+                row.len()
+            };
             let line: String = row[c0..c1].iter().map(|c| c.c).collect();
             out.push_str(line.trim_end());
             out.push('\n');
@@ -353,7 +387,11 @@ impl Grid {
             1 => 0,
             _ => 0,
         };
-        let to = if mode == 1 { self.cx.min(self.cols) } else { self.cols };
+        let to = if mode == 1 {
+            self.cx.min(self.cols)
+        } else {
+            self.cols
+        };
         for x in from..to {
             self.put_blank(x, self.cy);
         }
@@ -390,18 +428,31 @@ impl Grid {
     }
 
     /// IL : n lignes vierges à la ligne du curseur (les suivantes sont
-    /// repoussées vers le bas, celles du bas disparaissent).
+    /// repoussées vers le bas, celles du bas disparaissent). Position
+    /// d'insertion bornée à la longueur après drain — sans Shift, une
+    /// grande n avec le curseur bas faisait sortir `splice` des bornes
+    /// (panique prouvée, revue 16/12/2026).
     pub fn insert_lines(&mut self, n: usize) {
         let n = n.min(self.rows);
+        if n == 0 {
+            return;
+        }
         let row = self.cols;
+        // Les n lignes du bas disparaissent…
         self.cells.drain((self.rows - n) * row..);
-        self.cells.splice(self.cy * row..self.cy * row, vec![Cell::blank(); row * n]);
+        // …et n vierges naissent au curseur (ou en fin si le curseur et
+        // n débordent de la grille).
+        let at = (self.cy * row).min(self.cells.len());
+        self.cells.splice(at..at, vec![Cell::blank(); row * n]);
     }
 
     /// DL : n lignes supprimées à la ligne du curseur (les suivantes
-    /// remontent, le bas se remplit de vierges).
+    /// remontent, le bas se remplit de vierges). n borné comme IL.
     pub fn delete_lines(&mut self, n: usize) {
-        let n = n.min(self.rows);
+        let n = n.min(self.rows.saturating_sub(self.cy));
+        if n == 0 {
+            return;
+        }
         let row = self.cols;
         let start = self.cy * row;
         self.cells.drain(start..start + row * n);
@@ -412,20 +463,36 @@ impl Grid {
     /// bord droit disparaît).
     pub fn insert_blanks(&mut self, n: usize) {
         let n = n.min(self.cols.saturating_sub(self.cx));
+        if n == 0 {
+            return;
+        }
         let line = self.cy * self.cols;
         self.cells.drain(line + self.cols - n..line + self.cols);
-        self.cells.splice(line + self.cx..line + self.cx, vec![Cell::blank(); n]);
+        self.cells
+            .splice(line + self.cx..line + self.cx, vec![Cell::blank(); n]);
     }
 
     /// DCH : n cellules supprimées au curseur (la droite remplit à
-    /// gauche, le bord DROIT de la ligne se remplit de vierges).
+    /// gauche, le bord DROIT de la ligne se remplit de vierges). Sur la
+    /// DERNIÈRE ligne, la place libérée est la fin du vecteur : on
+    /// étend plutôt que d'insérer (sinon `splice` hors bornes — panique
+    /// prouvée, revue 16/12/2026).
     pub fn delete_chars(&mut self, n: usize) {
         let n = n.min(self.cols.saturating_sub(self.cx));
+        if n == 0 {
+            return;
+        }
         let line = self.cy * self.cols;
         let start = line + self.cx;
         self.cells.drain(start..start + n);
-        // Après drain, la place libérée est en FIN de ligne.
-        self.cells.splice(line + self.cols - n..line + self.cols, vec![Cell::blank(); n]);
+        if self.cy + 1 == self.rows {
+            self.cells.extend(vec![Cell::blank(); n]);
+        } else {
+            self.cells.splice(
+                line + self.cols - n..line + self.cols,
+                vec![Cell::blank(); n],
+            );
+        }
     }
 
     /// Redimensionnement : le contenu est conservé en haut-gauche ; si
@@ -445,6 +512,11 @@ impl Grid {
         self.cells = next;
         self.cx = self.cx.min(cols - 1);
         self.cy = self.cy.min(rows - 1);
+        // La sélection peut désigner des cellules disparues (colonnes
+        // coupées) — effacée, comme au débordement d'historique (sinon
+        // `sel_text` tranche hors bornes — panique prouvée, revue
+        // 16/12/2026).
+        self.sel = None;
     }
 
     fn reset_attrs(&mut self) {
@@ -456,7 +528,11 @@ impl Grid {
 
 /// Paramètre n-ième d'une séquence CSI (zéro/absent = `default`).
 fn param(params: &[u32], i: usize, default: u32) -> u32 {
-    params.get(i).copied().filter(|&v| v != 0).unwrap_or(default)
+    params
+        .get(i)
+        .copied()
+        .filter(|&v| v != 0)
+        .unwrap_or(default)
 }
 
 /// Machine à états : octets du PTY → [`Grid`].
@@ -471,6 +547,9 @@ pub struct Vt {
     utf8: Vec<u8>,
     /// Dans une OSC (titres…) : tout avaler jusqu'à BEL ou ESC \.
     osc: bool,
+    /// Dans une OSC : le dernier octet était ESC (terminaison ST =
+    /// ESC \ — les OSC modernes — tmux, shell, hyperlians — l'utilisent).
+    osc_esc: bool,
     /// Le caractère suivant d'un désignateur de jeu (ESC ( B…).
     charset: bool,
 }
@@ -484,7 +563,18 @@ enum State {
 
 impl Vt {
     pub fn new(cols: usize, rows: usize) -> Vt {
-        Vt { grid: Grid::new(cols, rows), state: State::Ground, params: Vec::new(), cur: 0, has_param: false, private: false, utf8: Vec::new(), osc: false, charset: false }
+        Vt {
+            grid: Grid::new(cols, rows),
+            state: State::Ground,
+            params: Vec::new(),
+            cur: 0,
+            has_param: false,
+            private: false,
+            utf8: Vec::new(),
+            osc: false,
+            osc_esc: false,
+            charset: false,
+        }
     }
 
     /// N octets de sortie du shell.
@@ -495,11 +585,20 @@ impl Vt {
     }
 
     fn feed_byte(&mut self, b: u8) {
-        // OSC : avaler jusqu'à BEL ou ST (ESC \).
+        // OSC : avaler jusqu'à BEL ou ST (ESC \). Deux terminaisons :
+        // BEL (classique) et ST (ESC \ — tmux, intégrations de shell,
+        // hyperlians OSC 8). Sans la seconde, tout le flux suivant est
+        // avalé définitivement (revue 16/12/2026).
         if self.osc {
-            if b == 0x07 || (self.charset && b == b'\\') {
+            if b == 0x07 {
                 self.osc = false;
-                self.charset = false;
+            } else if self.osc_esc {
+                self.osc_esc = false;
+                if b == b'\\' {
+                    self.osc = false;
+                }
+            } else if b == 0x1b {
+                self.osc_esc = true;
             }
             return;
         }
@@ -522,7 +621,7 @@ impl Vt {
             b'\r' => self.grid.carriage_return(),
             0x08 => self.grid.backspace(),
             0x09 => self.grid.tab(),
-            0x07 => {} // BEL
+            0x07 => {}        // BEL
             0x00..=0x1f => {} // autres contrôles ignorés
             _ => {
                 // UTF-8 : on accumule, on décode quand complet.
@@ -536,7 +635,7 @@ impl Vt {
                         self.utf8.clear();
                     }
                     Err(e) if e.error_len().is_none() => {} // multi-octets : attendre
-                    Err(_) => self.utf8.clear(),         // invalide : on repart propre
+                    Err(_) => self.utf8.clear(),            // invalide : on repart propre
                 }
             }
         }
@@ -622,8 +721,16 @@ impl Vt {
                 g.cx = 0;
                 g.cy = g.cy.saturating_sub(param(params, 0, 1) as usize);
             }
-            b'G' | b'`' => g.cx = (param(params, 0, 1) as usize).saturating_sub(1).min(g.cols - 1),
-            b'd' => g.cy = (param(params, 0, 1) as usize).saturating_sub(1).min(g.rows - 1),
+            b'G' | b'`' => {
+                g.cx = (param(params, 0, 1) as usize)
+                    .saturating_sub(1)
+                    .min(g.cols - 1)
+            }
+            b'd' => {
+                g.cy = (param(params, 0, 1) as usize)
+                    .saturating_sub(1)
+                    .min(g.rows - 1)
+            }
             b'H' | b'f' => {
                 let row = param(params, 0, 1);
                 let col = params.get(1).copied().unwrap_or(row);
@@ -752,7 +859,11 @@ mod tests {
         // visibles : ligne3, ligne4, ligne5, vierge.
         assert_eq!(t.grid.cell(0, 0).unwrap().c, 'l', "ligne3 en haut");
         assert_eq!(t.grid.cell(5, 2).unwrap().c, '5', "ligne5 visible");
-        assert_eq!(t.grid.cell(4, 3).unwrap().c, ' ', "dernier \r\n : défile une fois");
+        assert_eq!(
+            t.grid.cell(4, 3).unwrap().c,
+            ' ',
+            "dernier \r\n : défile une fois"
+        );
     }
 
     #[test]
@@ -795,7 +906,11 @@ mod tests {
         t.feed(b"\x1b[31mR\x1b[0mW\x1b[1;32mV\x1b[97mw");
         assert_eq!(t.grid.cell(0, 0).unwrap().fg, PALETTE[1], "rouge");
         assert_eq!(t.grid.cell(1, 0).unwrap().fg, DEFAULT_FG, "reset");
-        assert_eq!(t.grid.cell(2, 0).unwrap().fg, PALETTE[2], "vert (graisse ignorée)");
+        assert_eq!(
+            t.grid.cell(2, 0).unwrap().fg,
+            PALETTE[2],
+            "vert (graisse ignorée)"
+        );
         assert_eq!(t.grid.cell(3, 0).unwrap().fg, PALETTE[15], "blanc vif");
         t.feed(b"\n\r\x1b[44m\x1b[7mB");
         let c = t.grid.cell(0, 1).unwrap();
@@ -813,7 +928,11 @@ mod tests {
         assert_eq!(t.grid.cell(0, 0).unwrap().fg, color256(196));
         t.feed(b"\x1b[38;2;255;0;0mY");
         // 255/44 = 5 → cube 16 + 5×36 = 196 (rouge).
-        assert_eq!(t.grid.cell(1, 0).unwrap().fg, color256(16 + 5 * 36), "rouge vrai → cube");
+        assert_eq!(
+            t.grid.cell(1, 0).unwrap().fg,
+            color256(16 + 5 * 36),
+            "rouge vrai → cube"
+        );
     }
 
     #[test]
@@ -837,6 +956,43 @@ mod tests {
         t.feed(b"\x1b]0;yaor-terminal\x07AB");
         assert_eq!(t.grid.cell(0, 0).unwrap().c, 'A');
         assert_eq!(t.grid.cell(1, 0).unwrap().c, 'B');
+    }
+
+    #[test]
+    fn osc_terminee_par_st() {
+        let mut t = vt();
+        // ST = ESC \ (tmux, shell modernes, hyperlians OSC 8) : sans
+        // cette terminaison, TOUT le flux suivant était avalé
+        // définitivement (revue 16/12/2026).
+        t.feed(b"\x1b]0;titre\x1b\\CD");
+        assert_eq!(t.grid.cell(0, 0).unwrap().c, 'C');
+        assert_eq!(t.grid.cell(1, 0).unwrap().c, 'D');
+        // OSC 8 (hyperlien) : ESC]8;;URL ESC\ texte (retour au début).
+        t.feed(b"\x1b[1;1H\x1b]8;;http://x\x1b\\lien");
+        let row: String = (0..4).map(|x| t.grid.cell(x, 0).unwrap().c).collect();
+        assert_eq!(row, "lien");
+    }
+
+    #[test]
+    fn bornes_csi_sans_panique() {
+        // Les quatre paniques prouvées par la revue 16/12/2026 (harnais
+        // sur la vraie grille) : IL/DL/DCH/ICH en bord de grille, et
+        // sel_text après reduction de fenêtre.
+        let mut t = vt(); // 10×4
+        t.feed(b"\x1b[4;1H\x1b[2L"); // IL sur la dernière ligne
+        t.feed(b"\x1b[4;1H\x1b[2M"); // DL sur la dernière ligne
+        t.feed(b"\x1b[4;1H\x1b[2P"); // DCH sur la dernière ligne
+        t.feed(b"\x1b[4;1H\x1b[2@"); // ICH sur la dernière ligne
+                                     // Sélection puis reduction : sel_text ne doit plus panic.
+        t.feed(b"ab");
+        let doc = t.grid.doc_of(0);
+        t.grid.sel_set((doc, 0), (doc, 1));
+        t.grid.resize(2, 2);
+        let _ = t.grid.sel_text();
+        assert!(
+            t.grid.selection().is_none(),
+            "sélection effacée au redimensionnement"
+        );
     }
 
     #[test]
@@ -923,7 +1079,11 @@ mod tests {
         }
         // doc 0..2 = historique (ligne0..2), doc 3+ = fenêtre (ligne3+).
         t.grid.sel_set((3, 0), (3, 3));
-        assert_eq!(t.grid.sel_text().unwrap(), "lign\n", "sélection intra-ligne");
+        assert_eq!(
+            t.grid.sel_text().unwrap(),
+            "lign\n",
+            "sélection intra-ligne"
+        );
         assert!(t.grid.sel_has(3, 0) && t.grid.sel_has(3, 3));
         assert!(!t.grid.sel_has(3, 4), "hors sélection");
         // Traversée historique ↔ fenêtre.
@@ -983,4 +1143,3 @@ mod tests {
         assert!(t.grid.cursor_visible);
     }
 }
-

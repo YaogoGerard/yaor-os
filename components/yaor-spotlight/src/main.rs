@@ -41,7 +41,9 @@ use wayland_client::{
     protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_surface},
     Connection, QueueHandle,
 };
-use wayland_protocols::wp::viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter};
+use wayland_protocols::wp::viewporter::client::{
+    wp_viewport::WpViewport, wp_viewporter::WpViewporter,
+};
 use yaor_assets::AppEntry;
 use yaor_overlay::{surface_for, Overlay};
 use yaor_ui::{CpuPainter, Rect, Theme, Translated};
@@ -55,7 +57,10 @@ const BTN_LEFT: u32 = 0x110;
 static GLASS: yaor_ui::GlassState = yaor_ui::GlassState::new(yaor_assets::wallpaper_argb);
 
 fn uptime() -> f64 {
-    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
     // SAFETY : clock_gettime écrit dans `ts`, valide.
     unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
     ts.tv_sec as f64 + ts.tv_nsec as f64 / 1e9
@@ -90,7 +95,9 @@ struct App {
 
 impl App {
     fn draw(&mut self) {
-        let Some(ov) = self.overlay.as_mut() else { return };
+        let Some(ov) = self.overlay.as_mut() else {
+            return;
+        };
         let surf = ov.surf();
         if surf.w <= 0 || surf.h <= 0 {
             return;
@@ -99,7 +106,8 @@ impl App {
         let kit = GLASS.kit();
         let (spotlight, theme) = (&self.spotlight, &self.theme);
         ov.draw_card(|canvas, w, h| {
-            let mut cpu = CpuPainter::new_premul(canvas, w, h).with_glass(kit.as_deref(), (surf.x, surf.y));
+            let mut cpu =
+                CpuPainter::new_premul(canvas, w, h).with_glass(kit.as_deref(), (surf.x, surf.y));
             let mut p = Translated::new(&mut cpu, -surf.x, -surf.y);
             spotlight.paint(&mut p, theme, sw, sh);
         });
@@ -112,16 +120,37 @@ impl App {
     fn run(&mut self, conn: &Connection, o: Outcome) {
         match o {
             Outcome::Close => self.exit = true,
-            Outcome::Launch(app) => launch(&app),
+            Outcome::Launch(app) => {
+                launch(&app);
+                // Fermé APRÈS le lancement : la carte a le clavier
+                // EXCLUSIF (open_card) — sans fermeture, l'application
+                // qui vient d'être lancée serait captive (revue
+                // 16/12/2026 HIGH-1, régression palier 2).
+                let _ = conn.flush();
+                self.exit = true;
+            }
             Outcome::OpenFolder(dir) => {
                 // Ouvrir dans l'explorateur YAOR (rôle `files`) ; chaîne
                 // vide = rôle désactivé, rien ne se simule.
                 if self.files_role.is_empty() {
-                    eprintln!("{PROG}: [{:.3}] rôle files désactivé — dossier non ouvert", uptime());
+                    eprintln!(
+                        "{PROG}: [{:.3}] rôle files désactivé — dossier non ouvert",
+                        uptime()
+                    );
                 } else {
                     match Command::new(&self.files_role).arg(&dir).spawn() {
-                        Ok(_) => eprintln!("{PROG}: [{:.3}] ouverture : {} {}", uptime(), self.files_role, dir.display()),
-                        Err(e) => eprintln!("{PROG}: [{:.3}] ouverture impossible ({} {}) : {e}", uptime(), self.files_role, dir.display()),
+                        Ok(_) => eprintln!(
+                            "{PROG}: [{:.3}] ouverture : {} {}",
+                            uptime(),
+                            self.files_role,
+                            dir.display()
+                        ),
+                        Err(e) => eprintln!(
+                            "{PROG}: [{:.3}] ouverture impossible ({} {}) : {e}",
+                            uptime(),
+                            self.files_role,
+                            dir.display()
+                        ),
                     }
                 }
                 let _ = conn.flush();
@@ -131,11 +160,24 @@ impl App {
                 // « Ouvrir un terminal ici » (planche) : le rôle `terminal`
                 // démarré DANS le dossier.
                 if self.terminal_role.is_empty() {
-                    eprintln!("{PROG}: [{:.3}] rôle terminal désactivé — rien à ouvrir", uptime());
+                    eprintln!(
+                        "{PROG}: [{:.3}] rôle terminal désactivé — rien à ouvrir",
+                        uptime()
+                    );
                 } else {
                     match Command::new(&self.terminal_role).current_dir(&dir).spawn() {
-                        Ok(_) => eprintln!("{PROG}: [{:.3}] terminal ici : {} dans {}", uptime(), self.terminal_role, dir.display()),
-                        Err(e) => eprintln!("{PROG}: [{:.3}] terminal impossible ({} {}) : {e}", uptime(), self.terminal_role, dir.display()),
+                        Ok(_) => eprintln!(
+                            "{PROG}: [{:.3}] terminal ici : {} dans {}",
+                            uptime(),
+                            self.terminal_role,
+                            dir.display()
+                        ),
+                        Err(e) => eprintln!(
+                            "{PROG}: [{:.3}] terminal impossible ({} {}) : {e}",
+                            uptime(),
+                            self.terminal_role,
+                            dir.display()
+                        ),
                     }
                 }
                 let _ = conn.flush();
@@ -146,9 +188,16 @@ impl App {
 
     /// Recalcule les résultats fichiers après un changement de requête
     /// (palier 2) : bornes dans `ui::search_files`, requête vide = rien.
+    /// Latence bornée (20 000 visites max) mais SYNCHRONE à la frappe :
+    /// sur un très gros $HOME, quelques dizaines de ms de gel possibles
+    /// (revue 16/12/2026 MEDIUM-7 — consigné ; un index async est le
+    /// palier suivant le cas échéant).
     fn refresh_files(&mut self) {
         self.spotlight.files = ui::search_files(&self.home, &self.spotlight.query);
-        self.spotlight.selected = self.spotlight.selected.min(self.spotlight.results().len().saturating_sub(1));
+        self.spotlight.selected = self
+            .spotlight
+            .selected
+            .min(self.spotlight.results().len().saturating_sub(1));
     }
 }
 
@@ -157,24 +206,63 @@ impl App {
 fn launch(app: &AppEntry) {
     let mut parts = app.exec.split_whitespace();
     let Some(prog) = parts.next() else {
-        eprintln!("{PROG}: [{:.3}] lancement impossible : Exec vide ({})", uptime(), app.id);
+        eprintln!(
+            "{PROG}: [{:.3}] lancement impossible : Exec vide ({})",
+            uptime(),
+            app.id
+        );
         return;
     };
     let args: Vec<&str> = parts.collect();
     match Command::new(prog).args(&args).spawn() {
-        Ok(_) => eprintln!("{PROG}: [{:.3}] lancement : {prog} {}", uptime(), args.join(" ")),
-        Err(e) => eprintln!("{PROG}: [{:.3}] lancement impossible ({prog}) : {e}", uptime()),
+        Ok(_) => eprintln!(
+            "{PROG}: [{:.3}] lancement : {prog} {}",
+            uptime(),
+            args.join(" ")
+        ),
+        Err(e) => eprintln!(
+            "{PROG}: [{:.3}] lancement impossible ({prog}) : {e}",
+            uptime()
+        ),
     }
 }
 
 // --------------------------------------------------------------------- sctk
 
 impl CompositorHandler for App {
-    fn scale_factor_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: i32) {}
-    fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: wl_output::Transform) {}
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: i32,
+    ) {
+    }
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
     fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
-    fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
-    fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
 }
 
 impl OutputHandler for App {
@@ -197,8 +285,17 @@ impl LayerShellHandler for App {
         self.exit = true;
     }
 
-    fn configure(&mut self, _: &Connection, qh: &QueueHandle<Self>, layer: &LayerSurface, configure: LayerSurfaceConfigure, _: u32) {
-        let Some(ov) = self.overlay.as_mut() else { return };
+    fn configure(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        layer: &LayerSurface,
+        configure: LayerSurfaceConfigure,
+        _: u32,
+    ) {
+        let Some(ov) = self.overlay.as_mut() else {
+            return;
+        };
         if ov.is_catcher(layer.wl_surface()) {
             let size = (configure.new_size.0 as i32, configure.new_size.1 as i32);
             if size.0 <= 0 || size.1 <= 0 {
@@ -210,8 +307,20 @@ impl LayerShellHandler for App {
                 // Spotlight centrée + marge d'ombre yaor-overlay).
                 let (card, _, _, _) = self.spotlight.layout(size.0, size.1);
                 let surf = surface_for(card, size);
-                ov.open_card(qh, &self.compositor, &self.layer_shell, &self.shm, surf, PROG);
-                let local = Rect { x: card.x - surf.x, y: card.y - surf.y, w: card.w, h: card.h };
+                ov.open_card(
+                    qh,
+                    &self.compositor,
+                    &self.layer_shell,
+                    &self.shm,
+                    surf,
+                    PROG,
+                );
+                let local = Rect {
+                    x: card.x - surf.x,
+                    y: card.y - surf.y,
+                    w: card.w,
+                    h: card.h,
+                };
                 ov.set_input_rects(&self.compositor, &[local]);
                 eprintln!(
                     "{PROG}: [{:.3}] configuré {}x{} (carte {}x{}, {} applications, verre : {})",
@@ -221,7 +330,11 @@ impl LayerShellHandler for App {
                     surf.w,
                     surf.h,
                     self.spotlight.apps.len(),
-                    if GLASS.kit().is_some() { "actif" } else { "plat" }
+                    if GLASS.kit().is_some() {
+                        "actif"
+                    } else {
+                        "plat"
+                    }
                 );
             }
         } else if ov.is_card(layer.wl_surface()) {
@@ -231,9 +344,17 @@ impl LayerShellHandler for App {
 }
 
 impl PointerHandler for App {
-    fn pointer_frame(&mut self, conn: &Connection, _: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[PointerEvent]) {
+    fn pointer_frame(
+        &mut self,
+        conn: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_pointer::WlPointer,
+        events: &[PointerEvent],
+    ) {
         for ev in events {
-            let Some(ov) = self.overlay.as_ref() else { return };
+            let Some(ov) = self.overlay.as_ref() else {
+                return;
+            };
             if ov.is_catcher(&ev.surface) {
                 // Clic dehors : fermer (le Spotlight ne bloque pas éternellement).
                 if let PointerEventKind::Press { button, .. } = ev.kind {
@@ -273,10 +394,35 @@ impl PointerHandler for App {
 }
 
 impl KeyboardHandler for App {
-    fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32, _: &[u32], _: &[Keysym]) {}
-    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32) {}
+    fn enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: &wl_surface::WlSurface,
+        _: u32,
+        _: &[u32],
+        _: &[Keysym],
+    ) {
+    }
+    fn leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: &wl_surface::WlSurface,
+        _: u32,
+    ) {
+    }
 
-    fn press_key(&mut self, conn: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, event: KeyEvent) {
+    fn press_key(
+        &mut self,
+        conn: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        event: KeyEvent,
+    ) {
         match event.keysym {
             Keysym::Escape => {
                 self.exit = true;
@@ -289,7 +435,10 @@ impl KeyboardHandler for App {
             }
             // « Ouvrir un terminal ici » (planche « ⌘T ») : Mod+T sur un
             // dossier sélectionné ; sur le reste, rien (pas de simulation).
-            Keysym::T if self.mods.logo => {
+            // MINUSCULE d'abord : sans Shift, la touche T délivre le
+            // keysym `t` (leçon t-diag-key2 du compositor, revue
+            // 16/12/2026 HIGH-2 — `T` seul ne se déclenchait jamais).
+            Keysym::t | Keysym::T if self.mods.logo => {
                 if let Some(dir) = self.spotlight.terminal_here() {
                     self.run(conn, Outcome::Terminal(dir));
                 }
@@ -326,9 +475,25 @@ impl KeyboardHandler for App {
         self.draw();
     }
 
-    fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: KeyEvent) {}
+    fn release_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        _: KeyEvent,
+    ) {
+    }
 
-    fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, mods: Modifiers, _: u32) {
+    fn update_modifiers(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        mods: Modifiers,
+        _: u32,
+    ) {
         self.mods = mods;
     }
 }
@@ -342,7 +507,13 @@ impl SeatHandler for App {
             self.seat_object = Some(seat);
         }
     }
-    fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat, cap: Capability) {
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
         if cap == Capability::Pointer && self.pointer.is_none() {
             self.pointer = self.seat_state.get_pointer(qh, &seat).ok();
         }
@@ -350,7 +521,13 @@ impl SeatHandler for App {
             self.keyboard = self.seat_state.get_keyboard(qh, &seat, None).ok();
         }
     }
-    fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat, cap: Capability) {
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
         if cap == Capability::Pointer {
             if let Some(p) = self.pointer.take() {
                 p.release();
@@ -415,13 +592,26 @@ fn main() -> std::process::ExitCode {
     let shm = Shm::bind(&globals, &qh).expect("wl_shm");
     let layer_shell = LayerShell::bind(&globals, &qh).expect("zwlr_layer_shell_v1");
     let (cfg, _) = yaor_config::DesktopConfig::load();
-    GLASS.configure(&cfg.theme, &cfg.wallpaper.path, cfg.wallpaper.fit == yaor_config::ImageFit::Cover);
+    GLASS.configure(
+        &cfg.theme,
+        &cfg.wallpaper.path,
+        cfg.wallpaper.fit == yaor_config::ImageFit::Cover,
+    );
 
     let apps = yaor_assets::applications();
-    eprintln!("{PROG}: [{:.3}] {} applications au catalogue", uptime(), apps.len());
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+    eprintln!(
+        "{PROG}: [{:.3}] {} applications au catalogue",
+        uptime(),
+        apps.len()
+    );
+    let home = std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_default();
     if home.as_os_str().is_empty() {
-        eprintln!("{PROG}: [{:.3}] HOME absent — recherche de fichiers désactivée", uptime());
+        eprintln!(
+            "{PROG}: [{:.3}] HOME absent — recherche de fichiers désactivée",
+            uptime()
+        );
     }
 
     let mut app = App {
@@ -447,8 +637,24 @@ fn main() -> std::process::ExitCode {
     // Bouchon plein écran (tampon 1×1 étiré, ADR-029) ; voile nul (le
     // Spotlight n'assombrit pas l'écran — carte seule, planche 05).
     let viewporter = globals.bind::<WpViewporter, App, ()>(&qh, 1..=1, ()).ok();
-    app.overlay = Some(Overlay::new(&qh, &app.compositor, &app.layer_shell, &app.shm, viewporter.as_ref(), "yaor-spotlight-catcher", 0));
-    eprintln!("{PROG}: [{:.3}] viewporter : {}", uptime(), if viewporter.is_some() { "oui" } else { "non (repli)" });
+    app.overlay = Some(Overlay::new(
+        &qh,
+        &app.compositor,
+        &app.layer_shell,
+        &app.shm,
+        viewporter.as_ref(),
+        "yaor-spotlight-catcher",
+        0,
+    ));
+    eprintln!(
+        "{PROG}: [{:.3}] viewporter : {}",
+        uptime(),
+        if viewporter.is_some() {
+            "oui"
+        } else {
+            "non (repli)"
+        }
+    );
 
     let _ = conn.flush();
     while !app.exit {
