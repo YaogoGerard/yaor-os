@@ -71,6 +71,8 @@ const DBLCLICK_MS: u128 = 300;
 
 /// Bouton gauche (code brut — même convention que yaor-settings).
 const BTN_LEFT: u32 = 0x110;
+/// Bouton droit — menu contextuel (planche 06).
+const BTN_RIGHT: u32 = 0x111;
 
 struct App {
     registry_state: RegistryState,
@@ -139,18 +141,28 @@ impl App {
 
     fn on_press(&mut self, x: i32, y: i32) {
         let w = self.width as i32;
+        let h = self.height as i32;
         let hit = self.model.hit(w, x, y);
-        // Menu « Trier » ouvert : une ligne applique, ailleurs clôt — le
-        // clic est consommé (le menu ne bloque jamais la page sans issue).
-        if self.model.menu_open {
-            match hit {
-                ui::Hit::Menu(action) => {
-                    self.model.apply_sort(action);
-                    eprintln!("{PROG}: [{:.3}] tri : {:?}", uptime(), action);
-                }
-                _ => {}
+        // Menu ouvert : un item applique, ailleurs clôt — le clic est
+        // consommé (le menu ne bloque jamais la page sans issue).
+        if self.model.menu.is_some() {
+            if let ui::Hit::MenuItem(item) = hit {
+                self.apply_menu_item(item);
             }
-            self.model.menu_open = false;
+            self.model.menu = None;
+            self.draw();
+            return;
+        }
+        // Dialogue modal : seuls ses boutons répondent (voile : le reste
+        // de la fenêtre est inerte tant qu'il est ouvert).
+        if self.model.dialog.is_some() {
+            if let ui::Hit::DialogBtn(action) = hit {
+                match action {
+                    ui::DialogAction::Cancel | ui::DialogAction::Close => self.model.dlg_cancel(),
+                    ui::DialogAction::Go => self.model.dlg_go(),
+                }
+                self.after_dialog();
+            }
             self.draw();
             return;
         }
@@ -204,15 +216,57 @@ impl App {
                 // La saisie va au filtre dès qu'une lettre est tapée —
                 // pas de gestion de focus explicite (comportement Finder).
             }
-            ui::Hit::SortBtn => self.model.menu_open = true,
+            ui::Hit::NewBtn => {
+                let l = ui::layout(w, h);
+                self.model.open_menu(ui::MenuKind::New, l.new_btn.x, l.new_btn.y + l.new_btn.h + 4);
+            }
+            ui::Hit::SortBtn => {
+                let l = ui::layout(w, h);
+                self.model.open_menu(ui::MenuKind::Sort, l.sort_btn.x + l.sort_btn.w - 180, l.sort_btn.y + l.sort_btn.h + 4);
+            }
             ui::Hit::Open => {
                 self.model.open_selected();
                 self.sync_title();
                 self.navigate_log();
             }
-            ui::Hit::Menu(_) | ui::Hit::None => {}
+            ui::Hit::MenuItem(_) | ui::Hit::DialogBtn(_) | ui::Hit::None => {}
         }
         self.draw();
+    }
+
+    /// Clic droit : menu contextuel sur la rangée visée (planche 06).
+    fn on_right_press(&mut self, x: i32, y: i32) {
+        self.model.context_menu_at(x, y);
+        self.draw();
+    }
+
+    fn apply_menu_item(&mut self, item: ui::MenuItem) {
+        match item {
+            ui::MenuItem::Sort(action) => {
+                self.model.apply_sort(action);
+                eprintln!("{PROG}: [{:.3}] tri : {:?}", uptime(), action);
+            }
+            ui::MenuItem::Ctx(action) => match action {
+                ui::CtxAction::Open => {
+                    self.model.open_selected();
+                    self.sync_title();
+                    self.navigate_log();
+                }
+                ui::CtxAction::Rename => self.model.open_rename(),
+                ui::CtxAction::Properties => self.model.open_properties(),
+                ui::CtxAction::Delete => self.model.open_delete(),
+            },
+            ui::MenuItem::New(kind) => self.model.open_new(kind),
+        }
+    }
+
+    /// Après un dialogue : le message d'opération est journalisé (jeton
+    /// QA) et le titre resynchronisé.
+    fn after_dialog(&mut self) {
+        if let Some(n) = self.model.notice.clone() {
+            eprintln!("{PROG}: [{:.3}] opération : {n}", uptime());
+        }
+        self.sync_title();
     }
 }
 
@@ -258,6 +312,9 @@ impl PointerHandler for App {
             match event.kind {
                 PointerEventKind::Press { button, .. } if button == BTN_LEFT => {
                     self.on_press(x, y);
+                }
+                PointerEventKind::Press { button, .. } if button == BTN_RIGHT => {
+                    self.on_right_press(x, y);
                 }
                 PointerEventKind::Motion { .. } => {
                     // Pas de survol au palier 1 (sélection seulement).
@@ -315,7 +372,38 @@ impl KeyboardHandler for App {
     fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32) {}
 
     fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, event: KeyEvent) {
-        let vis = self.model.visible_rows(self.width as i32, self.height as i32);
+        // Dialogue modal : saisie de texte + validation — rien d'autre ne
+        // répond tant qu'il est ouvert.
+        if self.model.dialog.is_some() {
+            match event.keysym {
+                Keysym::Escape => self.model.dlg_cancel(),
+                Keysym::Return | Keysym::KP_Enter => self.model.dlg_validate(),
+                Keysym::BackSpace => self.model.dlg_backspace(),
+                Keysym::Left => self.model.dlg_left(),
+                Keysym::Right => self.model.dlg_right(),
+                _ => {
+                    if let Some(text) = &event.utf8 {
+                        for c in text.chars().filter(|c| !c.is_control()) {
+                            self.model.dlg_insert(c);
+                        }
+                    }
+                }
+            }
+            self.after_dialog();
+            self.draw();
+            return;
+        }
+        // Menu ouvert : Échap clôt (pas de navigation clavier au palier 2).
+        if self.model.menu.is_some() {
+            if event.keysym == Keysym::Escape {
+                self.model.menu = None;
+            }
+            self.draw();
+            return;
+        }
+        let w = self.width as i32;
+        let h = self.height as i32;
+        let vis = self.model.visible_rows(w, h);
         match event.keysym {
             Keysym::Up => self.model.move_sel(-1, vis),
             Keysym::Down => self.model.move_sel(1, vis),
@@ -325,10 +413,13 @@ impl KeyboardHandler for App {
                 self.navigate_log();
             }
             Keysym::BackSpace => self.model.backspace(),
+            // Supprimer : confirmation destructive (dialogue), jamais
+            // immédiat.
+            Keysym::Delete => self.model.open_delete(),
+            // Maj+F10 : menu contextuel sur la sélection.
+            Keysym::F10 if self.model.shift => self.model.context_menu_selected(w, h),
             Keysym::Escape => {
-                if self.model.menu_open {
-                    self.model.menu_open = false;
-                } else if !self.model.filter.is_empty() {
+                if !self.model.filter.is_empty() {
                     self.model.clear_filter();
                 } else {
                     self.model.select(None);
@@ -355,8 +446,9 @@ impl KeyboardHandler for App {
 
     fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: KeyEvent) {}
 
-    fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: Modifiers, _: u32) {
-        // Aucun raccourci modifié au palier 1 (touches seules).
+    fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, m: Modifiers, _: u32) {
+        // Maj : menu contextuel clavier (Maj+F10).
+        self.model.shift = m.shift;
     }
 }
 

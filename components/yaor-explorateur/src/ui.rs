@@ -73,6 +73,65 @@ pub struct SideItem {
     pub icon: Icon,
 }
 
+/// Action d'un item de menu contextuel (clic droit sur une rangée).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CtxAction {
+    Open,
+    Rename,
+    Properties,
+    Delete,
+}
+
+/// Nouveau créé par le bouton « Nouveau » (menu).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NewKind {
+    Folder,
+    Document,
+}
+
+/// Item de menu (tri, contextuel, nouveau) — cible de clic unifiée.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuItem {
+    Sort(SortAction),
+    Ctx(CtxAction),
+    New(NewKind),
+}
+
+/// Bouton d'un dialogue : Annuler, l'action propre (Valider/Supprimer/
+/// Créer) ou Fermer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DialogAction {
+    Cancel,
+    Go,
+    Close,
+}
+
+/// Menu ouvert : tri, contextuel (rangée) ou « Nouveau », positionné au
+/// clic (borné à la fenêtre au peinture).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MenuState {
+    pub kind: MenuKind,
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuKind {
+    Sort,
+    Ctx(usize),
+    New,
+}
+
+/// Dialogue modal (voile 60 % noir — planche 09) : renommage, création,
+/// confirmation de suppression (destructive) ou propriétés.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Dialog {
+    Rename { target: usize, buffer: String, cursor: usize },
+    New { kind: NewKind, buffer: String, cursor: usize },
+    Delete { target: usize },
+    Properties { target: usize },
+}
+
 /// Cible de clic (renvoyée par [`Model::hit`], consommée par le câblage).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hit {
@@ -84,7 +143,9 @@ pub enum Hit {
     Up,
     Search,
     SortBtn,
-    Menu(SortAction),
+    NewBtn,
+    MenuItem(MenuItem),
+    DialogBtn(DialogAction),
     Open,
     None,
 }
@@ -112,7 +173,15 @@ pub struct Model {
     /// Historique de navigation (pos = chemin courant).
     pub history: Vec<PathBuf>,
     pub hist_pos: usize,
-    pub menu_open: bool,
+    /// Menu ouvert (tri, contextuel, nouveau) — `None` : aucun.
+    pub menu: Option<MenuState>,
+    /// Dialogue modal ouvert (renommage, création, suppression, propriétés).
+    pub dialog: Option<Dialog>,
+    /// Message d'état temporaire (résultat d'une opération) — affiché à
+    /// la place du compte jusqu'à la navigation suivante.
+    pub notice: Option<String>,
+    /// Majuscules maintenues (Maj+F10 : menu contextuel clavier).
+    pub shift: bool,
     /// Défilement par rangées (palier 1 : pas de défilement libre).
     pub scroll_row: usize,
     hits: Vec<(Rect, Hit)>,
@@ -131,7 +200,10 @@ impl Model {
             error: None,
             history: vec![start],
             hist_pos: 0,
-            menu_open: false,
+            menu: None,
+            dialog: None,
+            notice: None,
+            shift: false,
             scroll_row: 0,
             hits: Vec::new(),
         };
@@ -180,6 +252,7 @@ impl Model {
     }
 
     /// Navigue vers `path` (pousse l'historique, coupe le sens « avant »).
+    /// La navigation efface le message d'état temporaire.
     pub fn navigate(&mut self, path: PathBuf) {
         if path == self.path {
             return;
@@ -188,7 +261,9 @@ impl Model {
         self.history.push(path.clone());
         self.hist_pos = self.history.len() - 1;
         self.path = path;
-        self.menu_open = false;
+        self.menu = None;
+        self.dialog = None;
+        self.notice = None;
         self.load();
     }
 
@@ -203,7 +278,9 @@ impl Model {
         if self.can_back() {
             self.hist_pos -= 1;
             self.path = self.history[self.hist_pos].clone();
-            self.menu_open = false;
+            self.menu = None;
+            self.dialog = None;
+            self.notice = None;
             self.load();
         }
     }
@@ -212,7 +289,9 @@ impl Model {
         if self.can_fwd() {
             self.hist_pos += 1;
             self.path = self.history[self.hist_pos].clone();
-            self.menu_open = false;
+            self.menu = None;
+            self.dialog = None;
+            self.notice = None;
             self.load();
         }
     }
@@ -278,7 +357,7 @@ impl Model {
     /// Finder — taper lance la recherche).
     pub fn type_char(&mut self, c: char) {
         self.filter.push(c);
-        self.menu_open = false;
+        self.menu = None;
         self.apply_sort_filter();
         self.scroll_row = 0;
     }
@@ -353,8 +432,13 @@ impl Model {
             .unwrap_or_else(|| "Ce PC".to_string())
     }
 
-    /// Barre d'état : « 12 éléments · 1 sélection ».
+    /// Barre d'état : « 12 éléments · 1 sélection » — un message
+    /// d'opération temporaire (`notice`) le remplace jusqu'à la
+    /// navigation suivante.
     pub fn status_text(&self) -> String {
+        if let Some(n) = &self.notice {
+            return n.clone();
+        }
         let n = self.entries.len();
         let mut s = fmt_count(n as u64, "élément", "éléments");
         if let Some(i) = self.selected {
@@ -363,6 +447,231 @@ impl Model {
             }
         }
         s
+    }
+
+    // --- Menus (palier 2) ---------------------------------------------------------
+
+    /// Ouvre un menu en (x, y) — la peinture le borne à la fenêtre. Un
+    /// dialogue ouvert est écarté (jamais les deux).
+    pub fn open_menu(&mut self, kind: MenuKind, x: i32, y: i32) {
+        self.dialog = None;
+        self.menu = Some(MenuState { kind, x, y });
+    }
+
+    /// Menu contextuel au point CLIQUÉ (clic droit, planche 06) : la
+    /// rangée sous le curseur est sélectionnée, puis le menu s'ouvre ;
+    /// hors rangée, aucun menu.
+    pub fn context_menu_at(&mut self, x: i32, y: i32) {
+        match self.hit(0, x, y) {
+            Hit::Row(i) => {
+                self.select(Some(i));
+                self.menu = Some(MenuState { kind: MenuKind::Ctx(i), x, y });
+            }
+            _ => self.menu = None,
+        }
+    }
+
+    /// Menu contextuel au CLAVIER (Maj+F10) : sur la rangée sélectionnée.
+    pub fn context_menu_selected(&mut self, w: i32, h: i32) {
+        let Some(i) = self.selected else { return };
+        let l = layout(w, h);
+        let y = l.list.y
+            + widgets::TABLE_HEADER_H
+            + (i.saturating_sub(self.scroll_row) as i32) * ROW_H
+            + ROW_H / 2;
+        self.open_menu(MenuKind::Ctx(i), l.list.x + 40, y);
+    }
+
+    // --- Dialogues (palier 2) ------------------------------------------------------
+
+    pub fn open_rename(&mut self) {
+        if let Some(i) = self.selected {
+            if let Some(e) = self.entries.get(i) {
+                self.menu = None;
+                self.dialog = Some(Dialog::Rename { target: i, buffer: e.name.clone(), cursor: e.name.len() });
+            }
+        }
+    }
+
+    pub fn open_delete(&mut self) {
+        if let Some(i) = self.selected {
+            self.menu = None;
+            self.dialog = Some(Dialog::Delete { target: i });
+        }
+    }
+
+    pub fn open_properties(&mut self) {
+        if let Some(i) = self.selected {
+            self.menu = None;
+            self.dialog = Some(Dialog::Properties { target: i });
+        }
+    }
+
+    pub fn open_new(&mut self, kind: NewKind) {
+        self.menu = None;
+        self.dialog = Some(Dialog::New { kind, buffer: String::new(), cursor: 0 });
+    }
+
+    /// Saisie dans le champ du dialogue : insertion au curseur.
+    pub fn dlg_insert(&mut self, c: char) {
+        if let Some(d) = self.dialog.as_mut() {
+            let (buffer, cursor) = match d {
+                Dialog::Rename { buffer, cursor, .. } | Dialog::New { buffer, cursor, .. } => (buffer, cursor),
+                _ => return,
+            };
+            buffer.insert(*cursor, c);
+            *cursor += c.len_utf8();
+        }
+    }
+
+    /// Retour arrière : efface le caractère avant le curseur.
+    pub fn dlg_backspace(&mut self) {
+        if let Some(d) = self.dialog.as_mut() {
+            let (buffer, cursor) = match d {
+                Dialog::Rename { buffer, cursor, .. } | Dialog::New { buffer, cursor, .. } => (buffer, cursor),
+                _ => return,
+            };
+            if *cursor > 0 {
+                let mut prev = *cursor - 1;
+                while prev > 0 && !buffer.is_char_boundary(prev) {
+                    prev -= 1;
+                }
+                buffer.remove(prev);
+                *cursor = prev;
+            }
+        }
+    }
+
+    pub fn dlg_left(&mut self) {
+        if let Some(d) = self.dialog.as_mut() {
+            let (buffer, cursor) = match d {
+                Dialog::Rename { buffer, cursor, .. } | Dialog::New { buffer, cursor, .. } => (buffer, cursor),
+                _ => return,
+            };
+            if *cursor > 0 {
+                let mut prev = *cursor - 1;
+                while prev > 0 && !buffer.is_char_boundary(prev) {
+                    prev -= 1;
+                }
+                *cursor = prev;
+            }
+        }
+    }
+
+    pub fn dlg_right(&mut self) {
+        if let Some(d) = self.dialog.as_mut() {
+            let (buffer, cursor) = match d {
+                Dialog::Rename { buffer, cursor, .. } | Dialog::New { buffer, cursor, .. } => (buffer, cursor),
+                _ => return,
+            };
+            if *cursor < buffer.len() {
+                let mut next = (*cursor + 1).min(buffer.len());
+                while next < buffer.len() && !buffer.is_char_boundary(next) {
+                    next += 1;
+                }
+                *cursor = next;
+            }
+        }
+    }
+
+    /// Annuler / Fermer : clôt sans agir.
+    pub fn dlg_cancel(&mut self) {
+        self.dialog = None;
+    }
+
+    /// Le bouton action du dialogue (Renommer / Créer / Supprimer).
+    pub fn dlg_go(&mut self) {
+        match self.dialog.take() {
+            Some(Dialog::Rename { target, buffer, .. }) => self.do_rename(target, &buffer),
+            Some(Dialog::New { kind, buffer, .. }) => self.do_new(kind, &buffer),
+            Some(Dialog::Delete { target }) => self.do_delete(target),
+            _ => {}
+        }
+    }
+
+    /// Entrée : agit pour Renommer/Créer ; ANNULE pour Supprimer
+    /// (destructif — l'entrée ne supprime jamais, seul le bouton
+    /// « Supprimer » le fait) et clôt Propriétés.
+    pub fn dlg_validate(&mut self) {
+        match &self.dialog {
+            Some(Dialog::Delete { .. }) | Some(Dialog::Properties { .. }) => self.dialog = None,
+            _ => self.dlg_go(),
+        }
+    }
+
+    // --- Opérations de fichiers (palier 2) ------------------------------------------
+
+    /// Nom de fichier accepté : non vide, pas « . »/« .. », sans
+    /// séparateur ni NUL.
+    fn valid_name(name: &str) -> bool {
+        !name.is_empty() && name != "." && name != ".." && !name.contains('/') && !name.contains('\0')
+    }
+
+    fn do_rename(&mut self, target: usize, new_name: &str) {
+        let name = new_name.trim();
+        if !Self::valid_name(name) {
+            self.notice = Some("Nom invalide".to_string());
+            return;
+        }
+        let Some(e) = self.entries.get(target) else { return };
+        if name == e.name.as_str() {
+            return; // renommage sans changement : rien à faire
+        }
+        let old = self.path.join(&e.name);
+        let new = self.path.join(name);
+        match std::fs::rename(&old, &new) {
+            Ok(()) => {
+                self.notice = Some(format!("Renommé en « {name} »"));
+                self.load();
+            }
+            Err(err) => self.notice = Some(format!("Échec du renommage : {err}")),
+        }
+    }
+
+    fn do_delete(&mut self, target: usize) {
+        let Some(e) = self.entries.get(target) else { return };
+        let p = self.path.join(&e.name);
+        let name = e.name.clone();
+        let r = if e.is_dir {
+            std::fs::remove_dir_all(&p)
+        } else {
+            std::fs::remove_file(&p)
+        };
+        match r {
+            Ok(()) => {
+                self.notice = Some(format!("Supprimé « {name} »"));
+                self.load();
+            }
+            Err(err) => self.notice = Some(format!("Échec de la suppression : {err}")),
+        }
+    }
+
+    fn do_new(&mut self, kind: NewKind, name: &str) {
+        let name = name.trim();
+        if !Self::valid_name(name) {
+            self.notice = Some("Nom invalide".to_string());
+            return;
+        }
+        let p = self.path.join(name);
+        if p.exists() {
+            self.notice = Some("Un élément porte déjà ce nom".to_string());
+            return;
+        }
+        let r = match kind {
+            NewKind::Folder => std::fs::create_dir(&p),
+            NewKind::Document => std::fs::File::create(&p).map(|_| ()),
+        };
+        match r {
+            Ok(()) => {
+                self.notice = Some(format!("Créé « {name} »"));
+                self.load();
+                // La création est sélectionnée (retour visuel immédiat).
+                if let Some(i) = self.entries.iter().position(|e| e.name == name) {
+                    self.selected = Some(i);
+                }
+            }
+            Err(err) => self.notice = Some(format!("Échec de la création : {err}")),
+        }
     }
 
     /// Aperçu de la sélection (None : aucune sélection).
@@ -434,8 +743,12 @@ impl Model {
         self.paint_list(p, &l, &mut hits);
         self.paint_preview(p, &l, &mut hits);
         self.paint_status(p, &l);
-        if self.menu_open {
-            self.paint_sort_menu(p, &l, &mut hits);
+        // Menus puis dialogue (superposés, au-dessus de tout).
+        if self.menu.is_some() {
+            self.paint_menu(p, w, h, &mut hits);
+        }
+        if self.dialog.is_some() {
+            self.paint_dialog(p, w, h, &mut hits);
         }
 
         // Zones de clic : remplacées après peinture complète (le stock
@@ -444,11 +757,13 @@ impl Model {
     }
 
     fn paint_command_bar(&self, p: &mut dyn Painter, l: &Layout, hits: &mut Vec<(Rect, Hit)>) {
-        // Palier 1 : « Trier » à droite (icône flèches croisées + libellé).
-        // Nouveau / couper / copier / coller / renommer / supprimer et
-        // Affichage : paliers suivants (règle : fonction masquée tant
-        // qu'elle n'existe pas).
         let th = &self.theme;
+        // « Nouveau » (palier 2 : menu Nouveau dossier / Nouveau document).
+        // Couper / copier / coller (presse-papiers) et Affichage (vues) :
+        // palier 3 — masqués tant qu'ils n'existent pas.
+        widgets::button(p, th, widgets::ButtonKind::Secondary, widgets::ButtonState::Rest, "+ Nouveau", l.new_btn.x, l.new_btn.y);
+        hits.push((l.new_btn, Hit::NewBtn));
+        // « Trier » à droite (icône flèches croisées + libellé).
         p.icon(Icon::ArrowUpDown, l.sort_btn.x, l.sort_btn.y + (l.sort_btn.h - 13) / 2, 13, th.text_gray);
         p.text("Trier", l.sort_btn.x + 17, l.sort_btn.y + (l.sort_btn.h - 14) / 2, 12, Weight::Regular, th.text_fg);
         hits.push((l.sort_btn, Hit::SortBtn));
@@ -663,33 +978,194 @@ impl Model {
         p.text(&t, l.status.x + 12, l.status.y + 8, 11, Weight::Regular, th.text_gray);
     }
 
-    fn paint_sort_menu(&self, p: &mut dyn Painter, l: &Layout, hits: &mut Vec<(Rect, Hit)>) {
+    /// Menu unifié : tri (bouton Trier), contextuel (clic droit sur une
+    /// rangée — planche 06), nouveau (bouton Nouveau). Position bornée à
+    /// la fenêtre ; les lignes mémorisent leurs zones de clic.
+    fn paint_menu(&self, p: &mut dyn Painter, w: i32, h: i32, hits: &mut Vec<(Rect, Hit)>) {
         let th = &self.theme;
-        let mw = 180;
-        let mx = l.sort_btn.x + l.sort_btn.w - mw;
-        let my = l.sort_btn.y + l.sort_btn.h + 4;
-        let entries = [
-            widgets::MenuEntry::Row(widgets::MenuRow { label: "Nom", shortcut: "", checked: self.sort == SortKey::Name }),
-            widgets::MenuEntry::Row(widgets::MenuRow { label: "Modifié le", shortcut: "", checked: self.sort == SortKey::Date }),
-            widgets::MenuEntry::Row(widgets::MenuRow { label: "Taille", shortcut: "", checked: self.sort == SortKey::Size }),
-            widgets::MenuEntry::Sep,
-            widgets::MenuEntry::Row(widgets::MenuRow { label: "Croissant", shortcut: "", checked: self.asc }),
-            widgets::MenuEntry::Row(widgets::MenuRow { label: "Décroissant", shortcut: "", checked: !self.asc }),
-        ];
-        let actions = [SortAction::ByName, SortAction::ByDate, SortAction::BySize, SortAction::Asc, SortAction::Desc];
-        widgets::menu(p, th, mx, my, mw, &entries, None);
+        let ms = self.menu.as_ref().expect("menu ouvert");
+        let (entries, actions, mw): (Vec<widgets::MenuEntry>, Vec<MenuItem>, i32) = match ms.kind {
+            MenuKind::Sort => (
+                vec![
+                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Nom", shortcut: "", checked: self.sort == SortKey::Name }),
+                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Modifié le", shortcut: "", checked: self.sort == SortKey::Date }),
+                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Taille", shortcut: "", checked: self.sort == SortKey::Size }),
+                    widgets::MenuEntry::Sep,
+                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Croissant", shortcut: "", checked: self.asc }),
+                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Décroissant", shortcut: "", checked: !self.asc }),
+                ],
+                vec![
+                    MenuItem::Sort(SortAction::ByName),
+                    MenuItem::Sort(SortAction::ByDate),
+                    MenuItem::Sort(SortAction::BySize),
+                    MenuItem::Sort(SortAction::Asc),
+                    MenuItem::Sort(SortAction::Desc),
+                ],
+                180,
+            ),
+            MenuKind::Ctx(row) => {
+                // Planche 06 : Ouvrir / Renommer / Propriétés / Supprimer.
+                // « Modifier » (pas de rôle éditeur) et « Partager » (pas
+                // de backend) : masqués tant qu'ils n'existent pas.
+                let is_dir = self.entries.get(row).map(|e| e.is_dir).unwrap_or(false);
+                let mut entries = Vec::new();
+                let mut actions = Vec::new();
+                if is_dir {
+                    entries.push(widgets::MenuEntry::Row(widgets::MenuRow { label: "Ouvrir", shortcut: "", checked: false }));
+                    actions.push(MenuItem::Ctx(CtxAction::Open));
+                }
+                entries.push(widgets::MenuEntry::Row(widgets::MenuRow { label: "Renommer…", shortcut: "", checked: false }));
+                actions.push(MenuItem::Ctx(CtxAction::Rename));
+                entries.push(widgets::MenuEntry::Row(widgets::MenuRow { label: "Propriétés…", shortcut: "", checked: false }));
+                actions.push(MenuItem::Ctx(CtxAction::Properties));
+                entries.push(widgets::MenuEntry::Row(widgets::MenuRow { label: "Supprimer…", shortcut: "", checked: false }));
+                actions.push(MenuItem::Ctx(CtxAction::Delete));
+                (entries, actions, 170)
+            }
+            MenuKind::New => (
+                vec![
+                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Nouveau dossier", shortcut: "", checked: false }),
+                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Nouveau document", shortcut: "", checked: false }),
+                ],
+                vec![MenuItem::New(NewKind::Folder), MenuItem::New(NewKind::Document)],
+                190,
+            ),
+        };
+        let seps = entries.iter().filter(|e| matches!(e, widgets::MenuEntry::Sep)).count();
+        let rows = entries.len() - seps;
+        let mh = 2 * widgets::MENU_PAD + rows as i32 * widgets::MENU_ITEM_H + seps as i32 * 9;
+        let x = ms.x.clamp(8, (w - mw - 8).max(8));
+        let y = ms.y.clamp(8, (h - mh - 8).max(8));
+        widgets::menu(p, th, x, y, mw, &entries, None);
         // Zones de clic des lignes (miroir de la mise en page du menu).
-        let mut y = my + widgets::MENU_PAD;
-        let mut ai = 0usize;
-        for e in &entries {
+        let mut iy = y + widgets::MENU_PAD;
+        for (e, a) in entries.iter().zip(actions.iter()) {
             match e {
-                widgets::MenuEntry::Sep => y += 9,
+                widgets::MenuEntry::Sep => iy += 9,
                 widgets::MenuEntry::Row(_) => {
-                    hits.push((Rect { x: mx + widgets::MENU_PAD, y, w: mw - 2 * widgets::MENU_PAD, h: widgets::MENU_ITEM_H }, Hit::Menu(actions[ai])));
-                    ai += 1;
-                    y += widgets::MENU_ITEM_H;
+                    hits.push((
+                        Rect { x: x + widgets::MENU_PAD, y: iy, w: mw - 2 * widgets::MENU_PAD, h: widgets::MENU_ITEM_H },
+                        Hit::MenuItem(*a),
+                    ));
+                    iy += widgets::MENU_ITEM_H;
                 }
             }
+        }
+    }
+
+    /// Dialogue modal (planche 09) : voile 60 % noir, carte (primitive du
+    /// socle), champ + curseur (renommage/création), corps (suppression/
+    /// propriétés), boutons — annuler à gauche, action à droite, 8 px
+    /// d'écart, marge `DIALOG_PAD`.
+    fn paint_dialog(&self, p: &mut dyn Painter, w: i32, h: i32, hits: &mut Vec<(Rect, Hit)>) {
+        let th = &self.theme;
+        let dlg = self.dialog.as_ref().expect("dialogue ouvert");
+        // Voile (planche 09 : « 60 % noir »).
+        p.fill_rect(Rect { x: 0, y: 0, w, h }, widgets::tint(0x00_00_00, 0x99));
+
+        let (dw, dh, title, buttons): (i32, i32, &str, Vec<(&str, widgets::ButtonKind, DialogAction)>) = match dlg {
+            Dialog::Rename { .. } => (
+                380,
+                170,
+                "Renommer",
+                vec![
+                    ("Annuler", widgets::ButtonKind::Secondary, DialogAction::Cancel),
+                    ("Renommer", widgets::ButtonKind::Primary, DialogAction::Go),
+                ],
+            ),
+            Dialog::New { kind, .. } => (
+                380,
+                170,
+                if matches!(kind, NewKind::Folder) { "Nouveau dossier" } else { "Nouveau document" },
+                vec![
+                    ("Annuler", widgets::ButtonKind::Secondary, DialogAction::Cancel),
+                    ("Créer", widgets::ButtonKind::Primary, DialogAction::Go),
+                ],
+            ),
+            Dialog::Delete { .. } => (
+                380,
+                180,
+                "Supprimer ?",
+                vec![
+                    ("Annuler", widgets::ButtonKind::Secondary, DialogAction::Cancel),
+                    ("Supprimer", widgets::ButtonKind::Danger, DialogAction::Go),
+                ],
+            ),
+            Dialog::Properties { .. } => (
+                420,
+                280,
+                "Propriétés",
+                vec![("Fermer", widgets::ButtonKind::Primary, DialogAction::Close)],
+            ),
+        };
+        let x = ((w - dw) / 2).max(8);
+        let y = ((h - dh) / 2).max(8);
+        let content = widgets::dialog(p, th, x, y, dw, dh, title);
+
+        match dlg {
+            Dialog::Rename { buffer, cursor, .. } | Dialog::New { buffer, cursor, .. } => {
+                // Champ focalisé + curseur (1 px ambre à la position).
+                widgets::field(p, th, content.x, content.y, content.w, buffer, buffer.is_empty(), true, None);
+                let cx = content.x + 11 + p.text_width(&buffer[..(*cursor).min(buffer.len())], 12, Weight::Regular);
+                p.fill_rect(Rect { x: cx, y: content.y + 8, w: 1, h: widgets::FIELD_H - 16 }, th.accent);
+            }
+            Dialog::Delete { target } => {
+                // « Cette action est définitive. « X » sera perdu. » (planche 09).
+                let name = self.entries.get(*target).map(|e| e.name.as_str()).unwrap_or("?");
+                let body = format!("Cette action est définitive. « {name} » sera perdu.");
+                let lines = yaor_ui::wrap_text(p, &body, content.w, 12, Weight::Regular, 3);
+                let mut by = content.y;
+                for line in &lines {
+                    p.text(line, content.x, by, 12, Weight::Regular, th.text_gray);
+                    by += 18;
+                }
+            }
+            Dialog::Properties { target } => {
+                if let Some(e) = self.entries.get(*target) {
+                    let path = if self.path == Path::new("/") {
+                        format!("/{}", e.name)
+                    } else {
+                        format!("{}/{}", self.path.display(), e.name)
+                    };
+                    let elements = e.is_dir
+                        .then(|| std::fs::read_dir(self.path.join(&e.name)).map(|rd| rd.count()).unwrap_or(0));
+                    let mut y0 = content.y;
+                    for (label, value) in [
+                        ("Nom", e.name.clone()),
+                        ("Type", type_of(e).to_string()),
+                        ("Taille", fmt_size(e.size, e.is_dir)),
+                        ("Modifié", fmt_datetime(e.mtime)),
+                        ("Éléments", elements.map(|n| n.to_string()).unwrap_or_else(|| "—".into())),
+                    ] {
+                        p.text(label, content.x, y0, 12, Weight::Regular, th.text_gray);
+                        let v = yaor_ui::fit_text(p, &value, (content.w - 120).max(1), 12, Weight::Regular);
+                        p.text(&v, content.x + 110, y0, 12, Weight::Regular, th.text_fg);
+                        y0 += 22;
+                    }
+                    y0 += 6;
+                    p.text("Chemin", content.x, y0, 12, Weight::Regular, th.text_gray);
+                    y0 += 18;
+                    let shown = yaor_ui::fit_text(p, &path, content.w.max(1), 10, Weight::Regular);
+                    p.text(&shown, content.x, y0, 10, Weight::Regular, th.text_muted);
+                }
+            }
+        }
+
+        // Boutons : annuler à gauche, action à droite (itération à
+        // l'envers depuis le bord droit), 8 px d'écart.
+        let mut bx = x + dw - widgets::DIALOG_PAD;
+        for (label, kind, action) in buttons.iter().rev() {
+            let bw = widgets::button_width(label);
+            bx -= bw;
+            let r = Rect {
+                x: bx,
+                y: y + dh - widgets::DIALOG_PAD - widgets::BUTTON_H,
+                w: bw,
+                h: widgets::BUTTON_H,
+            };
+            widgets::button(p, th, *kind, widgets::ButtonState::Rest, label, r.x, r.y);
+            hits.push((r, Hit::DialogBtn(*action)));
+            bx -= 8;
         }
     }
 
@@ -703,6 +1179,8 @@ pub struct Layout {
     pub fwd: Rect,
     pub up: Rect,
     pub search: Rect,
+    /// Bouton « Nouveau » (barre de commandes, à gauche — planche 06).
+    pub new_btn: Rect,
     pub sort_btn: Rect,
     pub nav: Rect,
     pub list: Rect,
@@ -729,8 +1207,11 @@ pub fn layout(w: i32, h: i32) -> Layout {
         w: SEARCH_W,
         h: SEARCH_H,
     };
+    // « Nouveau » à gauche (planche 06 : 96 × 30 à (12,7)) ; la primitive
+    // du socle porte sa hauteur (34) centrée dans la barre de 44.
+    let new_btn = Rect { x: 12, y: (CMD_H - widgets::BUTTON_H) / 2, w: 96, h: widgets::BUTTON_H };
     let sort_btn = Rect { x: w - 12 - 80, y: (CMD_H - 30) / 2, w: 80, h: 30 };
-    Layout { crumb, back, fwd, up, search, sort_btn, nav, list, preview, status }
+    Layout { crumb, back, fwd, up, search, new_btn, sort_btn, nav, list, preview, status }
 }
 
 /// Colonnes de la liste : NOM (flexible), MODIFIÉ LE, TAILLE.
@@ -1033,5 +1514,156 @@ mod tests {
         assert_eq!(m.title(), "Ce PC", "racine : « Ce PC »");
         m.path = PathBuf::from("/tmp");
         assert_eq!(m.title(), "tmp");
+    }
+
+    // --- Palier 2 : opérations de fichiers, dialogues, menus --------------------------
+
+    /// Dossier d'essai — un suffixe par test (les tests courent en
+    /// parallèle dans un même processus : pas de dossier partagé).
+    fn dossier_test(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("yaor-explor-p2-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("a.txt"), b"contenu\n").unwrap();
+        std::fs::create_dir_all(root.join("sous")).unwrap();
+        root
+    }
+
+    #[test]
+    fn operations_renommer_supprimer_creer() {
+        let root = dossier_test("ops");
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        // Tri : dossiers d'abord — [sous, a.txt].
+        assert_eq!(m.entries[0].name, "sous");
+        assert_eq!(m.entries[1].name, "a.txt");
+
+        // Renommer a.txt (index 1) en b.txt.
+        m.do_rename(1, "b.txt");
+        assert!(root.join("b.txt").exists(), "renommé sur le disque");
+        assert!(!root.join("a.txt").exists());
+        assert_eq!(m.notice.as_deref(), Some("Renommé en « b.txt »"));
+
+        // Supprimer le dossier (index 0).
+        m.do_delete(0);
+        assert!(!root.join("sous").exists(), "supprimé sur le disque");
+        assert!(m.notice.as_deref().unwrap().starts_with("Supprimé"));
+
+        // Créer un dossier — sélectionné après création.
+        m.do_new(NewKind::Folder, "docs");
+        assert!(root.join("docs").is_dir());
+        assert_eq!(m.selected, Some(m.entries.iter().position(|e| e.name == "docs").unwrap()));
+
+        // Nom invalide : refusé, disque intact.
+        m.do_rename(0, "");
+        assert_eq!(m.notice.as_deref(), Some("Nom invalide"));
+        m.do_new(NewKind::Document, "a/b");
+        assert_eq!(m.notice.as_deref(), Some("Nom invalide"));
+        // Collision : refusé.
+        m.do_new(NewKind::Folder, "docs");
+        assert_eq!(m.notice.as_deref(), Some("Un élément porte déjà ce nom"));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn dialogue_texte_curseur() {
+        let root = dossier_test("texte");
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        m.select(Some(1)); // a.txt
+        m.open_rename();
+        match &m.dialog {
+            Some(Dialog::Rename { buffer, cursor, .. }) => {
+                assert_eq!(buffer, "a.txt");
+                assert_eq!(*cursor, 5);
+            }
+            _ => panic!("dialogue de renommage ouvert"),
+        }
+        // Insertion au curseur, retour arrière, déplacement.
+        m.dlg_insert('-');
+        m.dlg_backspace();
+        m.dlg_left();
+        m.dlg_insert('X');
+        match &m.dialog {
+            Some(Dialog::Rename { buffer, cursor, .. }) => {
+                // « a.txt », curseur 5 : insert '-' (curseur 6),
+                // backspace (« a.txt », 5), gauche (4), insert 'X' →
+                // « a.txXt » (X avant le dernier « t »), curseur 5.
+                assert_eq!(buffer, "a.txXt");
+                assert_eq!(*cursor, 5);
+            }
+            _ => panic!("dialogue toujours ouvert"),
+        }
+        // Entrée sur Renommer : valide (a.txXt), dialogue clos.
+        m.dlg_validate();
+        assert!(m.dialog.is_none());
+        assert!(root.join("a.txXt").exists());
+
+        // Annuler : rien ne change.
+        m.select(Some(0));
+        m.open_rename();
+        m.dlg_cancel();
+        assert!(m.dialog.is_none());
+        assert!(root.join("sous").exists());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn entree_ne_supprime_jamais() {
+        let root = dossier_test("entree");
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        m.select(Some(0)); // sous (dossier)
+        m.open_delete();
+        // Entrée sur une confirmation destructive : ANNULE (le bouton
+        // « Supprimer » seul agit).
+        m.dlg_validate();
+        assert!(m.dialog.is_none());
+        assert!(root.join("sous").exists(), "Entrée n'a rien supprimé");
+        // Le bouton (dlg_go) supprime vraiment.
+        m.select(Some(0));
+        m.open_delete();
+        m.dlg_go();
+        assert!(!root.join("sous").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn menu_contextuel_sur_la_rangee() {
+        let root = dossier_test("menu");
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        // Un peinture complète mémorise les zones — on peint hors canvas.
+        let (w, h) = (PREF_W, PREF_H);
+        let mut buf = vec![0u8; (w * h * 4) as usize];
+        m.draw(&mut buf, w, h);
+        let l = layout(w, h);
+        // Clic droit sur la première rangée (dossier « sous »).
+        let y = l.list.y + widgets::TABLE_HEADER_H + ROW_H / 2;
+        m.context_menu_at(l.list.x + 40, y);
+        match m.menu {
+            Some(MenuState { kind: MenuKind::Ctx(row), .. }) => {
+                assert_eq!(row, 0);
+                assert_eq!(m.selected, Some(0), "la rangée visée est sélectionnée");
+            }
+            other => panic!("menu contextuel attendu : {other:?}"),
+        }
+        // Hors rangée : pas de menu.
+        m.menu = None;
+        m.context_menu_at(l.nav.x + 40, l.nav.y + 40);
+        assert!(m.menu.is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn message_temporaire_remplace_le_compte() {
+        let root = dossier_test("notice");
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        let compte = m.status_text();
+        assert!(compte.contains("élément"), "compte normal : {compte}");
+        m.notice = Some("Renommé en « b.txt »".into());
+        assert_eq!(m.status_text(), "Renommé en « b.txt »");
+        // La navigation efface le message.
+        m.navigate(root.join("sous"));
+        assert!(m.notice.is_none());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
