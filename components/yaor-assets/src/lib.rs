@@ -36,7 +36,11 @@ pub fn wallpaper_argb(path: &str, cover_fit: bool, w: u32, h: u32) -> Option<Vec
         return None;
     }
     let img = load_image(std::path::Path::new(path))?;
-    let fitted = if cover_fit { cover(&img, w, h) } else { contain(&img, w, h) };
+    let fitted = if cover_fit {
+        cover(&img, w, h)
+    } else {
+        contain(&img, w, h)
+    };
     let mut px = fitted.to_argb8888();
     for p in px.chunks_exact_mut(4) {
         p[3] = 0xFF;
@@ -80,9 +84,14 @@ pub fn load_image(path: &std::path::Path) -> Option<ImageRgba> {
 /// Ré-échantillonne (lanczos3) vers la taille demandée — déformation
 /// simple (les consommateurs calculent eux-mêmes la fenêtre « cover »).
 pub fn resize(img: &ImageRgba, w: u32, h: u32) -> ImageRgba {
-    let src = image::RgbaImage::from_raw(img.w, img.h, img.data.clone())
-        .expect("ImageRgba → RgbaImage");
-    let dst = image::imageops::resize(&src, w.max(1), h.max(1), image::imageops::FilterType::Lanczos3);
+    let src =
+        image::RgbaImage::from_raw(img.w, img.h, img.data.clone()).expect("ImageRgba → RgbaImage");
+    let dst = image::imageops::resize(
+        &src,
+        w.max(1),
+        h.max(1),
+        image::imageops::FilterType::Lanczos3,
+    );
     ImageRgba {
         w: dst.width(),
         h: dst.height(),
@@ -126,7 +135,10 @@ pub fn contain(img: &ImageRgba, tw: u32, th: u32) -> ImageRgba {
         ((img.w * th) / img.h.max(1), th)
     };
     let scaled = resize(img, sw.max(1), sh.max(1));
-    let (ox, oy) = ((tw.saturating_sub(scaled.w)) / 2, (th.saturating_sub(scaled.h)) / 2);
+    let (ox, oy) = (
+        (tw.saturating_sub(scaled.w)) / 2,
+        (th.saturating_sub(scaled.h)) / 2,
+    );
     let mut out = ImageRgba {
         w: tw,
         h: th,
@@ -238,7 +250,11 @@ mod tests {
 
     #[test]
     fn pixel_hors_bornes_transparent() {
-        let img = ImageRgba { w: 1, h: 1, data: vec![9, 9, 9, 255] };
+        let img = ImageRgba {
+            w: 1,
+            h: 1,
+            data: vec![9, 9, 9, 255],
+        };
         assert_eq!(img.pixel(0, 0), [9, 9, 9, 255]);
         assert_eq!(img.pixel(5, 5), [0, 0, 0, 0]);
     }

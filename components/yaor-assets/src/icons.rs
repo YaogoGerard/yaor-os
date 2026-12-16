@@ -125,9 +125,7 @@ impl DesktopEntry {
 }
 
 fn normalize(s: &str) -> String {
-    s.trim()
-        .trim_end_matches(".desktop")
-        .to_ascii_lowercase()
+    s.trim().trim_end_matches(".desktop").to_ascii_lowercase()
 }
 
 /// Meilleure entrée `.desktop` pour `app_id` (score le plus haut, arrêt
