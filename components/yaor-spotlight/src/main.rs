@@ -2,7 +2,9 @@
 // `cupertino/05`). Remplace le rôle `launcher` (fuzzel) : carte verre au
 // centre (yaor-overlay : bouchon 1×1 + carte, ADR-029), recherche
 // d'applications au clavier, lancement sur Entrée, Échap / clic dehors
-// pour fermer.
+// pour fermer. Palier 2 : résultats fichiers (nom + chemin, recherche
+// bornée sous $HOME), Entrée ouvre un dossier dans l'explorateur (rôle
+// `files`), Mod+T « Ouvrir un terminal ici » (rôle `terminal`).
 //
 // Le compositor lance ce binaire sur `keys.launcher` (Mod+Space) via
 // `spawn_tool` — comme il faisait pour fuzzel. Modèle et rendu purs dans
@@ -69,6 +71,17 @@ struct App {
     overlay: Option<Overlay>,
     spotlight: Spotlight,
     theme: Theme,
+    /// Racine de la recherche de fichiers (palier 2) : le dossier
+    /// personnel ; bornes dans `ui::search_files`.
+    home: std::path::PathBuf,
+    /// Rôles `[clients]` des actions (défauts compilés) : `files` ouvre
+    /// un dossier, `terminal` l'ouvre « ici » (Mod+T, planche).
+    files_role: String,
+    terminal_role: String,
+    /// Modificateurs suivis (update_modifiers) : Mod+T = « Ouvrir un
+    /// terminal ici » (la planche dit « ⌘T » ; Mod = Super, comme le
+    /// bureau YAOR).
+    mods: Modifiers,
     seat_object: Option<wl_seat::WlSeat>,
     pointer: Option<wl_pointer::WlPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
@@ -92,22 +105,50 @@ impl App {
         });
     }
 
-    /// Lance l'application d'index `i` (dans les résultats filtrés) puis
-    /// ferme. `Exec` arrive sans field codes (yaor-assets) : programme +
-    /// arguments, lancés avec l'environnement hérité (WAYLAND_DISPLAY,
-    /// XDG_RUNTIME_DIR posés par le compositor au lancement de Spotlight).
+    /// Exécute l'issue du modèle puis ferme. `Exec` arrive sans field
+    /// codes (yaor-assets) : programme + arguments, lancés avec
+    /// l'environnement hérité (WAYLAND_DISPLAY, XDG_RUNTIME_DIR posés par
+    /// le compositor au lancement de Spotlight).
     fn run(&mut self, conn: &Connection, o: Outcome) {
         match o {
             Outcome::Close => self.exit = true,
-            Outcome::Launch(i) => {
-                let apps = self.spotlight.filtered();
-                if let Some(app) = apps.get(i) {
-                    launch(app);
+            Outcome::Launch(app) => launch(&app),
+            Outcome::OpenFolder(dir) => {
+                // Ouvrir dans l'explorateur YAOR (rôle `files`) ; chaîne
+                // vide = rôle désactivé, rien ne se simule.
+                if self.files_role.is_empty() {
+                    eprintln!("{PROG}: [{:.3}] rôle files désactivé — dossier non ouvert", uptime());
+                } else {
+                    match Command::new(&self.files_role).arg(&dir).spawn() {
+                        Ok(_) => eprintln!("{PROG}: [{:.3}] ouverture : {} {}", uptime(), self.files_role, dir.display()),
+                        Err(e) => eprintln!("{PROG}: [{:.3}] ouverture impossible ({} {}) : {e}", uptime(), self.files_role, dir.display()),
+                    }
+                }
+                let _ = conn.flush();
+                self.exit = true;
+            }
+            Outcome::Terminal(dir) => {
+                // « Ouvrir un terminal ici » (planche) : le rôle `terminal`
+                // démarré DANS le dossier.
+                if self.terminal_role.is_empty() {
+                    eprintln!("{PROG}: [{:.3}] rôle terminal désactivé — rien à ouvrir", uptime());
+                } else {
+                    match Command::new(&self.terminal_role).current_dir(&dir).spawn() {
+                        Ok(_) => eprintln!("{PROG}: [{:.3}] terminal ici : {} dans {}", uptime(), self.terminal_role, dir.display()),
+                        Err(e) => eprintln!("{PROG}: [{:.3}] terminal impossible ({} {}) : {e}", uptime(), self.terminal_role, dir.display()),
+                    }
                 }
                 let _ = conn.flush();
                 self.exit = true;
             }
         }
+    }
+
+    /// Recalcule les résultats fichiers après un changement de requête
+    /// (palier 2) : bornes dans `ui::search_files`, requête vide = rien.
+    fn refresh_files(&mut self) {
+        self.spotlight.files = ui::search_files(&self.home, &self.spotlight.query);
+        self.spotlight.selected = self.spotlight.selected.min(self.spotlight.results().len().saturating_sub(1));
     }
 }
 
@@ -220,7 +261,9 @@ impl PointerHandler for App {
                 PointerEventKind::Press { button, .. } if button == BTN_LEFT => {
                     if let Ok(i) = self.spotlight.hit(sw, sh, x, y) {
                         self.spotlight.selected = i;
-                        self.run(conn, Outcome::Launch(i));
+                        // Clic = la sélection : app lancée, dossier ouvert.
+                        let o = self.spotlight.commit();
+                        self.run(conn, o);
                     }
                 }
                 _ => {}
@@ -244,6 +287,14 @@ impl KeyboardHandler for App {
                 self.run(conn, o);
                 return;
             }
+            // « Ouvrir un terminal ici » (planche « ⌘T ») : Mod+T sur un
+            // dossier sélectionné ; sur le reste, rien (pas de simulation).
+            Keysym::T if self.mods.logo => {
+                if let Some(dir) = self.spotlight.terminal_here() {
+                    self.run(conn, Outcome::Terminal(dir));
+                }
+                return;
+            }
             Keysym::Down | Keysym::Tab => {
                 self.spotlight.next();
             }
@@ -252,9 +303,11 @@ impl KeyboardHandler for App {
             }
             Keysym::BackSpace => {
                 self.spotlight.backspace();
+                self.refresh_files();
             }
             _ => {
-                // Caractères imputés : la requête (recherche live).
+                // Caractères imputés : la requête (recherche live apps +
+                // fichiers, palier 2).
                 let mut typed = false;
                 if let Some(text) = &event.utf8 {
                     for c in text.chars() {
@@ -267,6 +320,7 @@ impl KeyboardHandler for App {
                 if !typed {
                     return;
                 }
+                self.refresh_files();
             }
         }
         self.draw();
@@ -274,7 +328,9 @@ impl KeyboardHandler for App {
 
     fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: KeyEvent) {}
 
-    fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: Modifiers, _: u32) {}
+    fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, mods: Modifiers, _: u32) {
+        self.mods = mods;
+    }
 }
 
 impl SeatHandler for App {
@@ -363,6 +419,10 @@ fn main() -> std::process::ExitCode {
 
     let apps = yaor_assets::applications();
     eprintln!("{PROG}: [{:.3}] {} applications au catalogue", uptime(), apps.len());
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+    if home.as_os_str().is_empty() {
+        eprintln!("{PROG}: [{:.3}] HOME absent — recherche de fichiers désactivée", uptime());
+    }
 
     let mut app = App {
         registry_state: RegistryState::new(&globals),
@@ -374,6 +434,10 @@ fn main() -> std::process::ExitCode {
         overlay: None,
         spotlight: Spotlight::new(apps),
         theme: Theme::from_config(&cfg.theme),
+        home,
+        files_role: cfg.clients.for_profile(cfg.profile.name).files.clone(),
+        terminal_role: cfg.clients.for_profile(cfg.profile.name).terminal.clone(),
+        mods: Modifiers::default(),
         seat_object: None,
         pointer: None,
         keyboard: None,

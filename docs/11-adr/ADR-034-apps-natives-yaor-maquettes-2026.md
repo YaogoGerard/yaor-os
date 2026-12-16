@@ -117,3 +117,27 @@ que fuzzel).
 Hors périmètre (paliers suivants, comme convenu) : recherche de fichiers et
 actions (« ouvrir un terminal ici ») dans Spotlight. Le rôle `terminal` (rio)
 reste à basculer. La revalidation QEMU du lot (ISO) reste requise.
+
+## Note du 16/12/2026 — Spotlight palier 2 (fichiers + actions)
+
+Le même jour, le palier 2 du Spotlight est livré :
+
+- **Résultats fichiers** (planche : rangées nom + chemin) sous les
+  applications, recherche bornée sous `$HOME` (profondeur 6, 20 000 visites,
+  12 résultats, dossiers cachés sautés — la saisie reste fluide, pas d'index
+  persistant à ce palier). Requête vide : applications seules.
+- **Ouvrir** (Entrée ou clic) : une application est lancée ; un dossier est
+  ouvert dans l'explorateur YAOR (rôle `files`) ; un fichier ouvre son dossier
+  parent — l'équivalent YAOR de « ⌘↩ Afficher dans le Finder » de la planche.
+- **« Ouvrir un terminal ici »** (planche) : Mod+T sur un dossier sélectionné
+  lance le rôle `terminal` dans ce dossier. L'indice n'apparaît QUE sur un
+  dossier (règle YAOR : pas de fonction simulée) ; « ⌘T » devient Mod+T
+  (Super, comme le reste du bureau).
+- **Invite** de la planche « Essayez « maquettes » ou ⌘K » retenue sans la
+  mention « ⌘K » : le raccourci YAOR du lanceur est Mod+Espace (déjà connu du
+  bureau) — pas de raccourci simulé à l'écran.
+- Rôles `[clients]` vides (files/terminal désactivés) : action journalisée,
+  jamais simulée.
+
+Le rôle `terminal` (rio) reste tenu par un client tiers en attendant la version
+native. La revalidation QEMU du lot (ISO) reste requise.
