@@ -211,6 +211,11 @@ struct Dock {
 
     /// Tuile sous le pointeur (mise en évidence, redessin sur changement).
     hovered: Option<usize>,
+    /// Départ de la magnification de survol (spec § 3) ; None = au repos.
+    mag_t0: Option<std::time::Instant>,
+    /// Handle de dispatch (clone) : `draw` enchaîne ses frame callbacks
+    /// sans changer la signature de ses appelants.
+    qh: QueueHandle<Self>,
 
     /// Dock affiché ? (étape 3 : présent dans le seul profil macOS-like —
     /// masqué il est réduit à une surface 1x1 transparente).
@@ -232,11 +237,19 @@ struct DockItem {
     minimized: bool,
 }
 
+/// Magnification du survol (spec d'enrichissement § 3) : 1.0 → 1.2 en
+/// 150 ms, ease-out — la tuile grandit vers le haut, ancrée en bas.
+const MAG_MS: u64 = 150;
+const MAG_BOOST: f32 = 0.2;
+
 /// Rendu du dock (identité v0.7) : barre de verre, logo YAOR comme lanceur,
 /// une tuile d'application (icône + dégradé), pastille d'état dessous,
 /// survol = la tuile se soulève. Les applications épinglées restent
 /// affichées fermées ; un séparateur ouvre la zone des apps non épinglées,
 /// comme le dock de macOS. Pur : aucune dépendance Wayland.
+///
+/// `mag` : progression ease-out 0..1 de la magnification de la tuile
+/// survolée (1.0 = grossie à 1.2 ; 0.0 = au repos).
 #[allow(clippy::too_many_arguments)]
 fn paint_dock(
     canvas: &mut [u8],
@@ -247,6 +260,7 @@ fn paint_dock(
     items: &[DockItem],
     pinned: usize,
     hovered: Option<usize>,
+    mag: f32,
     emblem: Option<(&[u8], i32)>,
     kit: Option<&yaor_ui::GlassKit>,
     origin: (i32, i32),
@@ -266,23 +280,31 @@ fn paint_dock(
     }
 
     let tile = geom.icon as i32;
-    let ty = geom.tile_y();
+    let ty0 = geom.tile_y();
     for i in 0..Geometry::tiles(items.len()) {
-        let tx = geom.tile_x(i);
-        let lift = if hovered == Some(i) { -4 } else { 0 };
+        let tx0 = geom.tile_x(i);
+        // Magnification du survol (spec § 3) : la tuile grandit de 1.0 à
+        // 1.2 (`mag` = progression ease-out), ancrée en bas — recentrée et
+        // étirée vers le haut. L'emblème réel (bitmap figée au chargement)
+        // se déplace sans être ré-échantillonné : repli visuel assumé.
+        let k = if hovered == Some(i) { mag } else { 0.0 };
+        let grow = (tile as f32 * MAG_BOOST * k).round() as i32;
+        let size = tile + grow;
+        let tx = tx0 - grow / 2;
+        let ty = ty0 - grow;
         if i == 0 {
             // Lanceur : le VRAI logo (plus de disque ni de lettre « Y »).
             match emblem {
                 Some((px, side)) => {
-                    yaor_ui::blit(canvas, w, h, tx + (tile - side) / 2, ty + (tile - side) / 2 + lift, px, side, side);
+                    yaor_ui::blit(canvas, w, h, tx + (size - side) / 2, ty + (size - side) / 2, px, side, side);
                 }
                 None => yaor_ui::draw_tile(
                     canvas,
                     w,
                     h,
                     tx,
-                    ty + lift,
-                    tile,
+                    ty,
+                    size,
                     yaor_ui::app_style("fuzzel"),
                     0xFFFFFFFF,
                 ),
@@ -295,11 +317,12 @@ fn paint_dock(
 
         // Séparateur vertical entre les applications épinglées et les
         // applications ouvertes non épinglées (dock macOS). Rien après les
-        // épinglées s'il n'y a aucune application supplémentaire.
+        // épinglées s'il n'y a aucune application supplémentaire. Ancré à
+        // la position au repos (la magnification ne le déforme pas).
         if i == 1 + pinned && items.len() > pinned {
-            let sx = tx - geom.gap as i32 / 2;
+            let sx = tx0 - geom.gap as i32 / 2;
             let sh = tile / 2;
-            let sy = ty + (tile - sh) / 2;
+            let sy = ty0 + (tile - sh) / 2;
             for yy in sy..sy + sh {
                 yaor_ui::put(canvas, w, h, sx, yy, theme.separator);
             }
@@ -308,14 +331,15 @@ fn paint_dock(
         // Tuile d'application dessinée ; une application minimisée est fondue.
         // Icône RÉELLE (freedesktop) au premier plan, tuile-glyphe en repli.
         let real = {
-            let pad = 6;
-            blit_app_icon(canvas, w, h, &item.app_id, tx + pad, ty + lift + pad, tile - pad * 2)
+            let pad = (6.0 * size as f32 / tile as f32).round() as i32;
+            blit_app_icon(canvas, w, h, &item.app_id, tx + pad, ty + pad, size - pad * 2)
         };
         if real {
             // Minimisée et sans focus : voile sombre sur l'icône (même
             // lecture que la tuile-glyphe fondue).
             if item.running && item.minimized && !item.activated {
-                fill_rrect_premul(canvas, w, h, tx, ty + lift, tile, tile, 8, 0x66000000);
+                let vr = (8.0 * size as f32 / tile as f32).round() as i32;
+                fill_rrect_premul(canvas, w, h, tx, ty, size, size, vr, 0x66000000);
             }
         } else {
             let mut style = yaor_ui::app_style(&item.app_id);
@@ -325,13 +349,15 @@ fn paint_dock(
                 style.bottom = yaor_ui::icons::mix(style.bottom, theme.panel_bg, 0.55);
                 glyph = yaor_ui::icons::mix(0xFFFFFFFF, theme.panel_bg, 0.4);
             }
-            yaor_ui::draw_tile(canvas, w, h, tx, ty + lift, tile, style, glyph);
+            yaor_ui::draw_tile(canvas, w, h, tx, ty, size, style, glyph);
         }
 
         // Pastille d'état : pilule accent = app focus, point gris = ouverte,
         // rien si fermée (une épinglée fermée reste pleine, comme macOS).
+        // Ancrée sous la position AU REPOS : la pastille ne monte pas avec
+        // la tuile (comme macOS, le point reste sur la barre).
         if item.running && !item.minimized {
-            let cx = tx + tile / 2;
+            let cx = tx0 + tile / 2;
             if item.activated {
                 fill_rrect(canvas, w, h, cx - 6, h - 7, 12, 4, 2, theme.accent);
             } else {
@@ -422,15 +448,26 @@ impl Dock {
         }
     }
 
+    /// Progression de la magnification de survol (1.0 au repos).
+    fn mag_progress(&self) -> f32 {
+        match self.mag_t0 {
+            Some(t0) => yaor_ui::widgets::ease_out(t0.elapsed().as_millis() as f32 / MAG_MS as f32),
+            None => 1.0,
+        }
+    }
+
     /// Rendu de la barre : fond arrondi prémultiplié (surface transparente
     /// hors de la barre), tuiles emblème + fenêtres, point de focus.
-    /// Journal : jeton « dock : rendu ».
+    /// Journal : jeton « dock : rendu » (au terme de la magnification).
     fn draw(&mut self) {
         let w = self.width as i32;
         let h = self.height as i32;
         if w <= 0 || h <= 0 {
             return;
         }
+        // Progression de la magnification figée pour ce rendu (avant que le
+        // buffer n'emprunte `self.pool` mutably).
+        let mag = self.mag_progress();
         self.ensure_pool(w, h);
         let stride = w * 4;
         let (buffer, mut canvas) = self
@@ -483,6 +520,7 @@ impl Dock {
                 &items,
                 PINNED.len(),
                 self.hovered,
+                mag,
                 self.emblem.as_deref().map(|px| (px, self.emblem_px as i32)),
                 kit.as_deref(),
                 // La barre est centrée en bas : origine écran du pixel (0,0).
@@ -496,19 +534,27 @@ impl Dock {
             .attach_to(self.layer.wl_surface())
             .expect("attach dock");
         self.layer.commit();
-        let focus = tiles(&self.entries)
-            .iter()
-            .position(|t| t.activated)
-            .map(|i| (i + 1).to_string())
-            .unwrap_or_else(|| "-".into());
-        eprintln!(
-            "{PROG}: [{:.3}] dock : rendu {} tuile(s) {}x{} focus={}",
-            uptime(),
-            Geometry::tiles(tiles(&self.entries).len()),
-            w,
-            h,
-            focus
-        );
+        if mag < 1.0 {
+            // Pas suivant de la magnification (spec §3) : le frame callback
+            // du compositor relancera `frame` → `draw` (chaîne sans timer).
+            self.layer
+                .wl_surface()
+                .frame(&self.qh, self.layer.wl_surface().clone());
+        } else {
+            let focus = tiles(&self.entries)
+                .iter()
+                .position(|t| t.activated)
+                .map(|i| (i + 1).to_string())
+                .unwrap_or_else(|| "-".into());
+            eprintln!(
+                "{PROG}: [{:.3}] dock : rendu {} tuile(s) {}x{} focus={}",
+                uptime(),
+                Geometry::tiles(tiles(&self.entries).len()),
+                w,
+                h,
+                focus
+            );
+        }
     }
 
     /// Recalcule la largeur de la barre après un changement de la liste des
@@ -695,9 +741,14 @@ impl CompositorHandler for Dock {
         &mut self,
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
-        _surface: &wl_surface::WlSurface,
+        surface: &wl_surface::WlSurface,
         _time: u32,
     ) {
+        // Magnification du survol : un redessin par frame callback (chaîne
+        // demandée par `draw`) — la chaîne s'arrête à progression 1.
+        if surface == self.layer.wl_surface() && self.mag_progress() < 1.0 {
+            self.draw();
+        }
     }
 
     fn surface_enter(
@@ -854,11 +905,15 @@ impl PointerHandler for Dock {
                     let hovered = self.geom.hit(self.tile_count(), x);
                     if hovered != self.hovered {
                         self.hovered = hovered;
+                        // La magnification repart de zéro pour la tuile
+                        // survolée (spec §3 : 150 ms ease-out).
+                        self.mag_t0 = hovered.map(|_| std::time::Instant::now());
                         self.draw();
                     }
                 }
                 Leave { .. } => {
                     if self.hovered.take().is_some() {
+                        self.mag_t0 = None;
                         self.draw();
                     }
                 }
@@ -1192,6 +1247,8 @@ fn main() -> std::process::ExitCode {
         foreign_manager: None,
         seat_object: None,
         hovered: None,
+        mag_t0: None,
+        qh: qh.clone(),
         visible,
         pool,
         pool_capacity: initial_need,
@@ -1282,6 +1339,7 @@ mod tests {
             &items,
             PINNED.len(),
             Some(2),
+            1.0, // magnification pleine : l'aperçu montre le survol
             logo.as_deref().map(|p| (p, emblem_px)),
             Some(&kit),
             ((sw - w) / 2, sh - h - geom.margin_bottom as i32),
@@ -1311,6 +1369,40 @@ mod tests {
         assert!(dock_visible(Some(Profile::Macos)));
         assert!(!dock_visible(Some(Profile::Classic)));
         assert!(!dock_visible(Some(Profile::Tiling)));
+    }
+
+    #[test]
+    fn survol_magnifie_la_tuile_vers_le_haut() {
+        // Spec §3 : la tuile survolée grandit de 1.0 à 1.2 (46 → 55 px),
+        // ancrée en bas — la bande au-dessus de la tuile au repos se remplit.
+        let geom = Geometry::from_config(&yaor_config::DockConfig::default());
+        let theme = Theme::CANONIQUE;
+        let items = vec![DockItem {
+            app_id: "rio".into(),
+            running: true,
+            activated: false,
+            minimized: false,
+        }];
+        let (w, h) = (geom.width(1) as i32, geom.height as i32);
+        let mut rest = vec![0u8; (w * h * 4) as usize];
+        let mut hot = vec![0u8; (w * h * 4) as usize];
+        paint_dock(&mut rest, w, h, &geom, &theme, &items, 0, None, 0.0, None, None, (0, 0));
+        paint_dock(&mut hot, w, h, &geom, &theme, &items, 0, Some(1), 1.0, None, None, (0, 0));
+        // Tuile 1 : x0 = 10 + (46 + 12) = 68, centre 91 ; ty au repos = 14,
+        // grossie : oy = 14 - 9 = 5 → le pixel (91, 8) est dans la tuile.
+        let lum = |b: &Vec<u8>, x: i32, y: i32| {
+            let i = ((y * w + x) * 4) as usize;
+            (b[i] + b[i + 1] + b[i + 2]) as i64
+        };
+        assert!(
+            lum(&hot, 91, 8) > lum(&rest, 91, 8) + 30,
+            "la tuile magnifiée atteint y=8 : {} vs {}",
+            lum(&hot, 91, 8),
+            lum(&rest, 91, 8)
+        );
+        // La tuile grossit aussi vers le bas de sa propre boîte (ty=14 au
+        // repos : y=20 est tuile dans les deux cas — pas de régression).
+        assert!(lum(&hot, 91, 20) > 30 && lum(&rest, 91, 20) > 30);
     }
 
     fn geometrie() -> Geometry {

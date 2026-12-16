@@ -24,6 +24,20 @@ pub fn tint(color: u32, a: u8) -> u32 {
     (color & 0x00FF_FFFF) | ((a as u32) << 24)
 }
 
+/// Progression d'animation 0..1 : ease-out cubique — démarre vite,
+/// s'arrête en douceur (spec d'enrichissement § 8 `easeOut` ; même formule
+/// que l'animation d'ouverture des fenêtres du compositor et que le
+/// glissement du volet menu). Bornée, sans panique.
+pub fn ease_out(t: f32) -> f32 {
+    if t <= 0.0 {
+        0.0
+    } else if t >= 1.0 {
+        1.0
+    } else {
+        1.0 - (1.0 - t).powi(3)
+    }
+}
+
 /// Filet blanc alpha — « Trait » des maquettes (`#FFFFFF12` intérieur,
 /// `#FFFFFF14` champs de saisie).
 pub fn hairline(a: u8) -> u32 {

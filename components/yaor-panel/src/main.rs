@@ -251,18 +251,8 @@ fn th() -> Theme {
 /// rechargée au SIGHUP (0 = animations coupées).
 static MENU_ANIM_MS: std::sync::RwLock<u32> = std::sync::RwLock::new(150);
 
-/// Progression d'une animation 0..1 : ease-out cubique — même formule que
-/// l'animation d'ouverture des fenêtres du compositor (spec d'enrichissement
-/// § 8 `easeOut` : démarrer vite, s'arrêter en douceur).
-fn ease_out(t: f32) -> f32 {
-    if t <= 0.0 {
-        0.0
-    } else if t >= 1.0 {
-        1.0
-    } else {
-        1.0 - (1.0 - t).powi(3)
-    }
-}
+/// Progression d'une animation : ease-out cubique partagé (`yaor-ui`).
+use yaor_ui::widgets::ease_out;
 
 /// Progression de l'ouverture du volet depuis son instant de départ : 1.0
 /// sans horloge ou si les animations sont coupées (`anim_ms == 0`).
