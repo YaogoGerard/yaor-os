@@ -32,6 +32,13 @@ const TAB_ITEM_H: i32 = 28;
 pub const ROW_H: i32 = 30;
 /// Vue compacte — planche : « lignes 24, densité maximale ».
 pub const ROW_COMPACT: i32 = 24;
+/// Vue arborescence — planche tiling/06 : « rangée 28 · retrait 14 ».
+pub const ROW_TREE: i32 = 28;
+/// Retrait par niveau de l'arbre — planche : « retrait 14 ».
+pub const TREE_INDENT: i32 = 14;
+/// Bornes du parcours de l'arbre (filtre : parcours de sous-arbres
+/// entiers) : la peinture reste fluide sur de gros dossiers.
+const TREE_MAX_VISITED: usize = 5_000;
 /// Vue icônes — planche : « tuiles 96, icône 24, libellé sur deux lignes »,
 /// écart 18 (pas 114 × 130).
 pub const ICON_TILE_W: i32 = 96;
@@ -60,6 +67,14 @@ pub enum ViewMode {
     Icons,
     /// Compacte : lignes 24, densité maximale (icône + nom + date).
     Compact,
+    /// Arborescence — planche `tiling/06` : « Arbre 240 · détail 320 ·
+    /// rangée 28 · retrait 14 », « le guide vertical d'un niveau mesure
+    /// 1 px et court sur toute la hauteur des enfants », « la
+    /// correspondance est surlignée en ambre 600 ». Navigation : →
+    /// déplie / descend, ← replie / remonte. Les opérations d'édition
+    /// (contextuel, renommer, supprimer, presse-papiers) sont MASQUÉES
+    /// dans cette vue au palier 1 (règle YAOR).
+    Tree,
 }
 
 // --- Modèle ------------------------------------------------------------------------
@@ -72,6 +87,18 @@ pub struct Entry {
     pub size: u64,
     /// Epoch secondes (0 = inconnu).
     pub mtime: u64,
+}
+
+/// Une rangée de l'arborescence (vue `tiling/06`) : l'entrée, son chemin
+/// réel et sa profondeur. `matched` = le nom correspond au filtre (la
+/// planche surligne la correspondance en ambre ; les ancêtres d'une
+/// correspondance restent visibles pour situer le résultat).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeRow {
+    pub depth: usize,
+    pub entry: Entry,
+    pub path: PathBuf,
+    pub matched: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -233,6 +260,7 @@ struct TabSnapshot {
     asc: bool,
     filter: String,
     view: ViewMode,
+    tree_expanded: Vec<PathBuf>,
     scroll_top: usize,
     error: Option<String>,
 }
@@ -263,8 +291,12 @@ pub struct Model {
     pub notice: Option<String>,
     /// Majuscules maintenues (Maj+F10 : menu contextuel clavier).
     pub shift: bool,
-    /// Mode de vue (liste / icônes / compacte) — bouton Affichage.
+    /// Mode de vue (liste / icônes / compacte / arborescence) — bouton
+    /// Affichage.
     pub view: ViewMode,
+    /// Dossiers dépliés de la vue arborescence (chemins absolus, sous
+    /// `path`) — planche tiling/06 ; vidés à la navigation.
+    tree_expanded: Vec<PathBuf>,
     /// Presse-papiers (couper/copier → coller) — mémoire, par fenêtre
     /// (partagé entre les onglets : copier d'un onglet, coller dans
     /// l'autre).
@@ -296,6 +328,7 @@ impl Model {
             notice: None,
             shift: false,
             view: ViewMode::default(),
+            tree_expanded: Vec::new(),
             clipboard: None,
             scroll_top: 0,
             hits: Vec::new(),
@@ -320,6 +353,7 @@ impl Model {
             asc: self.asc,
             filter: self.filter.clone(),
             view: self.view,
+            tree_expanded: self.tree_expanded.clone(),
             scroll_top: self.scroll_top,
             error: self.error.clone(),
         }
@@ -336,6 +370,7 @@ impl Model {
         self.asc = s.asc;
         self.filter = s.filter;
         self.view = s.view;
+        self.tree_expanded = s.tree_expanded;
         self.scroll_top = s.scroll_top;
         self.error = s.error;
     }
@@ -466,6 +501,9 @@ impl Model {
         self.menu = None;
         self.dialog = None;
         self.notice = None;
+        // L'arbre repart de la nouvelle racine (les déplisements
+        // portaient sur l'ancien dossier).
+        self.tree_expanded.clear();
         self.load();
     }
 
@@ -507,32 +545,117 @@ impl Model {
         }
     }
 
-    /// Ouvre la sélection : un dossier navigue ; les fichiers restent
-    /// inertes (palier 1 — l'ouverture externe suit avec le menu
-    /// contextuel).
-    pub fn open_selected(&mut self) {
-        if let Some(i) = self.selected {
-            if let Some(e) = self.entries.get(i) {
-                if e.is_dir {
-                    self.navigate(self.path.join(&e.name));
+    // --- Arborescence (vue tiling/06) ------------------------------------------
+
+    /// Rangées de la vue arborescence (racine = dossier courant).
+    pub fn tree_rows(&self) -> Vec<TreeRow> {
+        let mut visited = 0usize;
+        tree_walk(
+            &self.path,
+            0,
+            &self.filter.to_lowercase(),
+            false,
+            &self.tree_expanded,
+            self.sort,
+            self.asc,
+            &mut visited,
+        )
+    }
+
+    /// Nombre de rangées de la vue courante (entrées à plat, ou rangées
+    /// d'arbre — la sélection, le défilement et le clics comptent des
+    /// rangées).
+    fn row_count(&self) -> usize {
+        if self.view == ViewMode::Tree {
+            self.tree_rows().len()
+        } else {
+            self.entries.len()
+        }
+    }
+
+    /// La ligne sélectionnée : (entrée, chemin réel). Dans l'arbre, la
+    /// rangée vient du parcours ; ailleurs, de la liste à plat.
+    pub fn selected_row(&self) -> Option<(Entry, PathBuf)> {
+        let i = self.selected?;
+        if self.view == ViewMode::Tree {
+            self.tree_rows().into_iter().nth(i).map(|r| (r.entry, r.path))
+        } else {
+            let e = self.entries.get(i)?;
+            Some((e.clone(), self.path.join(&e.name)))
+        }
+    }
+
+    /// → (arbre) : déplie le dossier sélectionné, sinon descend à sa
+    /// première enfant. Hors arbre : no-op.
+    pub fn tree_right(&mut self) {
+        if self.view != ViewMode::Tree {
+            return;
+        }
+        let Some(i) = self.selected else { return };
+        let rows = self.tree_rows();
+        let Some(row) = rows.get(i) else { return };
+        if !row.entry.is_dir {
+            return;
+        }
+        if self.tree_expanded.contains(&row.path) {
+            // Déplié : descendre à la première enfant.
+            if rows.get(i + 1).is_some_and(|c| c.depth > row.depth) {
+                self.selected = Some(i + 1);
+            }
+        } else {
+            self.tree_expanded.push(row.path.clone());
+        }
+    }
+
+    /// ← (arbre) : replie le dossier sélectionné, sinon remonte à son
+    /// ancêtre direct. Hors arbre : no-op.
+    pub fn tree_left(&mut self) {
+        if self.view != ViewMode::Tree {
+            return;
+        }
+        let Some(i) = self.selected else { return };
+        let rows = self.tree_rows();
+        let Some(row) = rows.get(i) else { return };
+        if row.entry.is_dir && self.tree_expanded.contains(&row.path) {
+            self.tree_expanded.retain(|p| p != &row.path);
+            return;
+        }
+        // Remonter : la rangée précédente de profondeur moindre.
+        for j in (0..i).rev() {
+            if let Some(prev) = rows.get(j) {
+                if prev.depth < row.depth {
+                    self.selected = Some(j);
+                    return;
                 }
             }
         }
     }
 
+    /// Ouvre la sélection : un dossier navigue ; les fichiers restent
+    /// inertes (palier 1 — l'ouverture externe suit avec le menu
+    /// contextuel).
+    pub fn open_selected(&mut self) {
+        if let Some((e, path)) = self.selected_row() {
+            if e.is_dir {
+                self.navigate(path);
+            }
+        }
+    }
+
     pub fn select(&mut self, i: Option<usize>) {
-        self.selected = i.filter(|&i| i < self.entries.len());
+        self.selected = i.filter(|&i| i < self.row_count());
     }
 
     /// Déplace la sélection au clavier (±1 entrée) ; garde l'entrée dans
     /// la fenêtre visible `[scroll_top, scroll_top + visible)`. Uniforme
     /// aux trois vues (le défilement compte des entrées).
     pub fn move_sel(&mut self, delta: i32, visible: usize) {
-        if self.entries.is_empty() {
+        let count = self.row_count();
+        if count == 0 {
             self.selected = None;
             return;
         }
-        let n = self.entries.len() as i32;
+        let n = count as i32;
         // Sans sélection : vers le bas → avant la première, vers le haut
         // → après la dernière.
         let cur = match self.selected {
@@ -615,10 +738,11 @@ impl Model {
     }
 
     pub fn max_scroll(&self, visible: usize) -> i32 {
-        if visible == 0 || self.entries.len() <= visible {
+        let count = self.row_count();
+        if visible == 0 || count <= visible {
             0
         } else {
-            (self.entries.len() - visible) as i32
+            (count - visible) as i32
         }
     }
 
@@ -634,6 +758,7 @@ impl Model {
         match self.view {
             ViewMode::List => ((list.h - widgets::TABLE_HEADER_H) / ROW_H).max(0) as usize,
             ViewMode::Compact => (list.h / ROW_COMPACT).max(0) as usize,
+            ViewMode::Tree => (list.h / ROW_TREE).max(0) as usize,
             ViewMode::Icons => {
                 let cols = self.icon_cols_l(list.w);
                 let rows = ((list.h - 2 * ICON_PAD + ICON_GAP) / (ICON_TILE_H + ICON_GAP)).max(0) as usize;
@@ -704,6 +829,13 @@ impl Model {
     /// rangée sous le curseur est sélectionnée, puis le menu s'ouvre ;
     /// hors rangée, aucun menu.
     pub fn context_menu_at(&mut self, x: i32, y: i32) {
+        // Arbre : les opérations portent sur les `entries` à plat — dans
+        // cette vue les rangées sont d'autres chemins : pas de menu
+        // (règle YAOR : masqué, jamais simulé).
+        if self.view == ViewMode::Tree {
+            self.menu = None;
+            return;
+        }
         match self.hit(0, x, y) {
             Hit::Row(i) => {
                 self.select(Some(i));
@@ -716,6 +848,10 @@ impl Model {
     /// Menu contextuel au CLAVIER (Maj+F10) : au centre de l'élément
     /// sélectionné, quelle que soit la vue.
     pub fn context_menu_selected(&mut self, w: i32, h: i32) {
+        // Arbre : pas de menu contextuel (voir context_menu_at).
+        if self.view == ViewMode::Tree {
+            return;
+        }
         let Some(i) = self.selected else { return };
         let l = layout(w, h);
         let slot = i.saturating_sub(self.scroll_top);
@@ -727,6 +863,11 @@ impl Model {
             ViewMode::Compact => (
                 l.list.x + 40,
                 l.list.y + slot as i32 * ROW_COMPACT + ROW_COMPACT / 2,
+            ),
+            // Inatteignable (garde plus haut) — la forme reste exhaustive.
+            ViewMode::Tree => (
+                l.list.x + 40,
+                l.list.y + slot as i32 * ROW_TREE + ROW_TREE / 2,
             ),
             ViewMode::Icons => {
                 let cols = self.icon_cols_l(l.list.w);
@@ -742,6 +883,10 @@ impl Model {
     // --- Dialogues (palier 2) ------------------------------------------------------
 
     pub fn open_rename(&mut self) {
+        // Arbre : opérations masquées (voir context_menu_at).
+        if self.view == ViewMode::Tree {
+            return;
+        }
         if let Some(i) = self.selected {
             if let Some(e) = self.entries.get(i) {
                 self.menu = None;
@@ -751,6 +896,9 @@ impl Model {
     }
 
     pub fn open_delete(&mut self) {
+        if self.view == ViewMode::Tree {
+            return;
+        }
         if let Some(i) = self.selected {
             self.menu = None;
             self.dialog = Some(Dialog::Delete { target: i });
@@ -758,6 +906,9 @@ impl Model {
     }
 
     pub fn open_properties(&mut self) {
+        if self.view == ViewMode::Tree {
+            return;
+        }
         if let Some(i) = self.selected {
             self.menu = None;
             self.dialog = Some(Dialog::Properties { target: i });
@@ -938,8 +1089,12 @@ impl Model {
         self.clipboard.as_ref().map(|c| !c.paths.is_empty()).unwrap_or(false)
     }
 
-    /// Copier la sélection (la source reste en place).
+    /// Copier la sélection (la source reste en place). Arbre : masqué
+    /// (les rangées ne sont pas les `entries` — voir context_menu_at).
     pub fn clip_copy(&mut self) {
+        if self.view == ViewMode::Tree {
+            return;
+        }
         if let Some(i) = self.selected {
             if let Some(e) = self.entries.get(i) {
                 let path = self.path.join(&e.name);
@@ -952,6 +1107,9 @@ impl Model {
 
     /// Couper la sélection (la source est déplacée au collage).
     pub fn clip_cut(&mut self) {
+        if self.view == ViewMode::Tree {
+            return;
+        }
         if let Some(i) = self.selected {
             if let Some(e) = self.entries.get(i) {
                 let path = self.path.join(&e.name);
@@ -998,26 +1156,21 @@ impl Model {
         self.load();
     }
 
-    /// Aperçu de la sélection (None : aucune sélection).
+    /// Aperçu de la sélection (None : aucune sélection) — la rangée
+    /// vient de l'arbre en vue arborescence, de la liste à plat ailleurs.
     pub fn preview(&self) -> Option<Preview> {
-        let i = self.selected?;
-        let e = self.entries.get(i)?;
-        let path = if self.path == Path::new("/") {
-            format!("/{}", e.name)
-        } else {
-            format!("{}/{}", self.path.display(), e.name)
-        };
+        let (e, path) = self.selected_row()?;
         Some(Preview {
             name: e.name.clone(),
-            kind: type_of(e),
+            kind: type_of(&e),
             elements: e.is_dir.then(|| {
-                std::fs::read_dir(self.path.join(&e.name))
+                std::fs::read_dir(&path)
                     .map(|rd| rd.count() as u64)
                     .unwrap_or(0)
             }),
             mtime: fmt_datetime(e.mtime),
             size: fmt_size(e.size, e.is_dir),
-            path,
+            path: path.display().to_string(),
         })
     }
 
@@ -1129,7 +1282,10 @@ impl Model {
         hits.push((l.new_btn, Hit::NewBtn));
         // Couper / Copier / Coller : boutons icônes, grisés selon la
         // sélection (couper/copier) et le presse-papiers (coller).
-        let has_sel = self.selected.is_some();
+        // Arborescence : couper/copier grisés (opérations hors vue —
+        // aucun clic) ; coller reste (cible = dossier courant).
+        let tree = self.view == ViewMode::Tree;
+        let has_sel = self.selected.is_some() && !tree;
         let has_clip = self.has_clipboard();
         for (rect, icon, enabled, hit) in [
             (l.cut_btn, Icon::Cut, has_sel, Hit::CutBtn),
@@ -1251,6 +1407,7 @@ impl Model {
             ViewMode::List => self.paint_view_list(p, l, hits),
             ViewMode::Icons => self.paint_view_icons(p, l, hits),
             ViewMode::Compact => self.paint_view_compact(p, l, hits),
+            ViewMode::Tree => self.paint_view_tree(p, l, hits),
         }
     }
 
@@ -1267,7 +1424,14 @@ impl Model {
             p.text(&t, l.list.x + 12, top, 11, Weight::Regular, th.text_muted);
             return true;
         }
-        if self.entries.is_empty() {
+        // Arbre : c'est l'arbre filtré qui juge (les `entries` à plat
+        // sont filtrées à plat — pas la rangée de l'arbre).
+        let empty = if self.view == ViewMode::Tree {
+            self.tree_rows().is_empty()
+        } else {
+            self.entries.is_empty()
+        };
+        if empty {
             let msg = if self.filter.is_empty() { "Dossier vide" } else { "Aucun résultat" };
             p.text(msg, l.list.x + 12, top, 11, Weight::Regular, th.text_muted);
             return true;
@@ -1279,11 +1443,12 @@ impl Model {
     /// la liste sous l'en-tête éventuel.
     fn paint_scroll_thumb(&self, p: &mut dyn Painter, track: Rect, visible: usize) {
         let max = self.max_scroll(visible);
-        if max <= 0 || self.entries.is_empty() {
+        let count = self.row_count();
+        if max <= 0 || count == 0 {
             return;
         }
         let th = &self.theme;
-        let thumb_h = ((visible as f64 / self.entries.len() as f64) * track.h as f64).max(24.0) as i32;
+        let thumb_h = ((visible as f64 / count as f64) * track.h as f64).max(24.0) as i32;
         let thumb_y = track.y + (self.scroll_top as f64 / max as f64 * (track.h - thumb_h) as f64) as i32;
         p.fill_rect(Rect { x: track.x + track.w - 5, y: thumb_y, w: 3, h: thumb_h }, widgets::tint(th.text_muted, 0x40));
     }
@@ -1393,6 +1558,60 @@ impl Model {
             p.text(&name, l.list.x + 28, y + (ROW_COMPACT - 14) / 2, 12, Weight::Regular, th.text_fg);
             p.text(&date, l.list.x + l.list.w - 10 - dw, y + (ROW_COMPACT - 12) / 2, 10, Weight::Regular, th.text_muted);
             hits.push((Rect { x: l.list.x, y, w: l.list.w, h: ROW_COMPACT }, Hit::Row(i)));
+        }
+        self.paint_scroll_thumb(p, l.list, vis);
+    }
+
+    /// Vue arborescence — planche `tiling/06` : « rangée 28 · retrait
+    /// 14 », « le guide vertical d'un niveau mesure 1 px et court sur
+    /// toute la hauteur des enfants », « la correspondance est
+    /// surlignée en ambre ». Chevron déplié/replié sur les dossiers.
+    fn paint_view_tree(&self, p: &mut dyn Painter, l: &Layout, hits: &mut Vec<(Rect, Hit)>) {
+        let th = &self.theme;
+        if self.paint_empty_state(p, l) {
+            return;
+        }
+        let rows = self.tree_rows();
+        let vis = self.visible_count_l(l.list);
+        for (i, r) in rows.iter().enumerate().skip(self.scroll_top).take(vis) {
+            let y = l.list.y + (i - self.scroll_top) as i32 * ROW_TREE;
+            if self.selected == Some(i) {
+                p.fill_rect(Rect { x: l.list.x, y, w: l.list.w, h: ROW_TREE }, widgets::tint(th.accent, 0x1A));
+                p.fill_rect(Rect { x: l.list.x, y: y + 3, w: 2, h: ROW_TREE - 6 }, th.accent);
+            }
+            let indent = l.list.x + 8 + r.depth as i32 * TREE_INDENT;
+            // Guides verticaux des niveaux parents (1 px, segment de la
+            // rangée — continus entre rangées voisines).
+            for d in 0..r.depth {
+                p.fill_rect(
+                    Rect { x: l.list.x + 8 + d as i32 * TREE_INDENT + 5, y, w: 1, h: ROW_TREE },
+                    widgets::hairline(0x14),
+                );
+            }
+            // Chevron (dossier déplié/replié) puis icône dossier/fichier.
+            let expanded = r.entry.is_dir && self.tree_expanded.contains(&r.path);
+            let chev = if r.entry.is_dir {
+                Some(if expanded { Icon::ChevronDown } else { Icon::ChevronRight })
+            } else {
+                None
+            };
+            if let Some(ic) = chev {
+                p.icon(ic, indent, y + (ROW_TREE - 10) / 2, 10, th.text_muted);
+            }
+            p.icon(
+                if r.entry.is_dir { Icon::Folder } else { Icon::Document },
+                indent + 14,
+                y + (ROW_TREE - 14) / 2,
+                14,
+                if r.entry.is_dir { th.accent } else { th.text_gray },
+            );
+            // Correspondance du filtre : ambre (planche « surlignée en
+            // ambre 600 » — le nom passe en accent).
+            let name_col = if r.matched { th.accent } else { th.text_fg };
+            let tw = (l.list.w - (indent - l.list.x) - 40).max(1);
+            let name = yaor_ui::fit_text(p, &r.entry.name, tw, 12, if r.matched { Weight::Bold } else { Weight::Regular });
+            p.text(&name, indent + 34, y + (ROW_TREE - 14) / 2, 12, if r.matched { Weight::Bold } else { Weight::Regular }, name_col);
+            hits.push((Rect { x: l.list.x, y, w: l.list.w, h: ROW_TREE }, Hit::Row(i)));
         }
         self.paint_scroll_thumb(p, l.list, vis);
     }
@@ -1512,11 +1731,13 @@ impl Model {
                     widgets::MenuEntry::Row(widgets::MenuRow { label: "Liste détaillée", shortcut: "", checked: self.view == ViewMode::List }),
                     widgets::MenuEntry::Row(widgets::MenuRow { label: "Icônes", shortcut: "", checked: self.view == ViewMode::Icons }),
                     widgets::MenuEntry::Row(widgets::MenuRow { label: "Compacte", shortcut: "", checked: self.view == ViewMode::Compact }),
+                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Arborescence", shortcut: "", checked: self.view == ViewMode::Tree }),
                 ],
                 vec![
                     MenuItem::View(ViewMode::List),
                     MenuItem::View(ViewMode::Icons),
                     MenuItem::View(ViewMode::Compact),
+                    MenuItem::View(ViewMode::Tree),
                 ],
                 180,
             ),
@@ -1831,6 +2052,83 @@ pub fn sort_entries(entries: &mut [Entry], key: SortKey, asc: bool) {
     });
 }
 
+/// Entrées d'un dossier (lus depuis le disque) — la vue arborescence
+/// lit le disque directement (les `entries` à plat sont le filtre du
+/// dossier COURANT, pas l'arbre). Les erreurs (permis, disparu) sont
+/// silencieuses : une branche illisible s'arrête, l'arbre ne panique
+/// jamais. `file_type` (sans symlink suivi) : pas de boucle possible.
+fn read_dir_entries(dir: &Path) -> Vec<Entry> {
+    let mut out = Vec::new();
+    let Ok(rd) = std::fs::read_dir(dir) else { return out };
+    for res in rd.flatten() {
+        let name = res.file_name().to_string_lossy().into_owned();
+        let meta = res.metadata().ok();
+        // Dossiers seuls (les liens symboliques comptent comme fichiers —
+        // jamais suivis : pas de boucle).
+        let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
+        let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+        let mtime = meta
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        out.push(Entry { name, is_dir, size, mtime });
+    }
+    out
+}
+
+/// Parcours récursif de l'arborescence (vue `tiling/06`) :
+/// - **sans filtre** : tout est gardé ; les dossiers se déploient
+///   seulement s'ils sont dans `expanded` ;
+/// - **avec filtre** : un nœud est gardé s'il correspond (ou s'il mène à
+///   une correspondance — les ancêtres restent pour situer le résultat,
+///   planche) ; les correspondances et les ancêtres s'ouvrent ; les
+///   descendants d'une correspondance sont tous gardés (`within`).
+/// `matched` sinalise la correspondance (surlignage ambre, planche).
+/// Borne `TREE_MAX_VISITED` : la peinture reste fluide.
+fn tree_walk(
+    dir: &Path,
+    depth: usize,
+    needle: &str,
+    within: bool,
+    expanded: &[PathBuf],
+    sort: SortKey,
+    asc: bool,
+    visited: &mut usize,
+) -> Vec<TreeRow> {
+    let mut kids = read_dir_entries(dir);
+    sort_entries(&mut kids, sort, asc);
+    let filtering = !needle.is_empty();
+    let mut out = Vec::new();
+    for e in kids {
+        *visited += 1;
+        if *visited >= TREE_MAX_VISITED {
+            break;
+        }
+        let path = dir.join(&e.name);
+        let matched = within || (filtering && e.name.to_lowercase().contains(needle));
+        // Dossiers dépliés : sans filtre, seulement `expanded` ; avec
+        // filtre, tous (les ANCÊTRES d'une correspondance doivent rester
+        // visibles — planche) : l'élagage se fait par la borne de
+        // visites et la conservation ci-dessous.
+        let open = e.is_dir && (if filtering { true } else { expanded.contains(&path) });
+        let children = if open {
+            tree_walk(&path, depth + 1, needle, matched, expanded, sort, asc, visited)
+        } else {
+            Vec::new()
+        };
+        // Sans filtre : tout est gardé. Avec filtre : la correspondance
+        // ou une descendance correspondante (la branche sans
+        // correspondance est masquée).
+        if filtering && !matched && children.is_empty() {
+            continue;
+        }
+        out.push(TreeRow { depth, entry: e, path, matched });
+        out.extend(children);
+    }
+    out
+}
+
 /// Segments du fil d'Ariane : « Ce PC » (`/`) puis chaque composant —
 /// la racine (`/`) est déjà « Ce PC », jamais un segment supplémentaire.
 pub fn crumb_segments(path: &Path) -> Vec<(String, PathBuf)> {
@@ -2108,6 +2406,7 @@ mod tests {
             (ViewMode::List, "explorateur-liste"),
             (ViewMode::Icons, "explorateur-icones"),
             (ViewMode::Compact, "explorateur-compacte"),
+            (ViewMode::Tree, "explorateur-arbre"),
         ] {
             m.set_view(view);
             let mut buf = vec![0u8; (w * h * 4) as usize];
@@ -2173,6 +2472,140 @@ mod tests {
         m.scroll_top = 3;
         m.set_view(ViewMode::Icons); // même vue : inchangé
         assert_eq!(m.scroll_top, 3);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // --- Arborescence (vue tiling/06) -------------------------------------------
+
+    /// Arbre de test : racine/{a.txt, docs/notes.md, src/app/main.rs}.
+    fn dossier_arbre(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("yaor-explor-arbre-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("docs")).unwrap();
+        std::fs::create_dir_all(root.join("src/app")).unwrap();
+        std::fs::write(root.join("a.txt"), b"x\n").unwrap();
+        std::fs::write(root.join("docs/notes.md"), b"# notes\n").unwrap();
+        std::fs::write(root.join("src/app/main.rs"), b"fn main(){}\n").unwrap();
+        root
+    }
+
+    #[test]
+    fn arborescence_plie_deplie() {
+        let root = dossier_arbre("plie");
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        m.set_view(ViewMode::Tree);
+        // Racine : dossiers d'abord, puis fichiers — 3 rangées, depth 0.
+        let rows = m.tree_rows();
+        assert_eq!(rows.len(), 3);
+        assert!(rows.iter().all(|r| r.depth == 0));
+        assert_eq!(rows[0].entry.name, "docs");
+        // → sur « docs » : déplie (notes.md apparaît en depth 1).
+        m.select(Some(0));
+        m.tree_right();
+        let rows = m.tree_rows();
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows[1].entry.name, "notes.md");
+        assert_eq!(rows[1].depth, 1);
+        // ← : replie.
+        m.tree_left();
+        assert_eq!(m.tree_rows().len(), 3);
+        // →→ sur « src » : déplie puis descend à la première enfant.
+        m.select(Some(1)); // src
+        m.tree_right();
+        let rows = m.tree_rows();
+        assert_eq!(rows[2].entry.name, "app");
+        assert_eq!(m.selected, Some(1), "premier → : déplie seul");
+        m.tree_right();
+        assert_eq!(m.selected, Some(2), "second → : descend");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn arborescence_filtre_garde_ancetres() {
+        let root = dossier_arbre("filtre");
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        m.set_view(ViewMode::Tree);
+        m.type_char('m');
+        // « main.rs » correspond ; ses ancêtres (src, app) restent pour
+        // situer le résultat (planche tiling/06) ; « docs »? « notes.md »
+        // contient « m » → aussi. Les non-correspondances de la branche
+        // « docs » (a.txt) sont masquées.
+        let rows = m.tree_rows();
+        let main = rows.iter().find(|r| r.entry.name == "main.rs").expect("main.rs");
+        assert!(main.matched, "la correspondance est signalée");
+        assert!(rows.iter().any(|r| r.entry.name == "src" && !r.matched), "ancêtre visible");
+        assert!(rows.iter().any(|r| r.entry.name == "app" && !r.matched), "ancêtre visible");
+        assert!(!rows.iter().any(|r| r.entry.name == "a.txt"), "branche sans correspondance masquée");
+        // ← remonte à l'ancêtre direct.
+        let i = rows.iter().position(|r| r.entry.name == "main.rs").unwrap();
+        m.select(Some(i));
+        m.tree_left();
+        assert_eq!(m.selected, Some(i - 1), "remonte au parent");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn arborescence_operations_masquees() {
+        let root = dossier_arbre("ops-arbre");
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        m.set_view(ViewMode::Tree);
+        m.select(Some(0));
+        // Renommer / supprimer / propriétés / couper / copier : aucun
+        // effet dans l'arbre (règle YAOR : masqué, jamais simulé).
+        m.open_rename();
+        assert!(m.dialog.is_none());
+        m.open_delete();
+        assert!(m.dialog.is_none());
+        m.open_properties();
+        assert!(m.dialog.is_none());
+        m.clip_copy();
+        m.clip_cut();
+        assert!(m.clipboard.is_none());
+        // Menu contextuel (clic et clavier) : aucun menu.
+        let (w, h) = (PREF_W, PREF_H);
+        let mut buf = vec![0u8; (w * h * 4) as usize];
+        m.draw(&mut buf, w, h);
+        let l = layout(w, h);
+        m.context_menu_at(l.list.x + 20, l.list.y + 10);
+        assert!(m.menu.is_none());
+        m.context_menu_selected(w, h);
+        assert!(m.menu.is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn arborescence_ouvrir_navigue_et_apercu() {
+        let root = dossier_arbre("ouvre");
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        m.set_view(ViewMode::Tree);
+        // Ouvrir « docs » (rangée 0) : navigue, l'arbre repart à zéro.
+        m.select(Some(0));
+        m.tree_right(); // déplie (notes.md visible)
+        m.open_selected();
+        assert_eq!(m.path, root.join("docs"));
+        assert!(m.tree_expanded.is_empty(), "la navigation repart de la nouvelle racine");
+        // Aperçu sur une rangée profonde : le chemin EST le chemin réel.
+        m.navigate(root.clone());
+        m.set_view(ViewMode::Tree);
+        m.select(Some(0)); // docs
+        m.tree_right();
+        m.select(Some(1)); // notes.md
+        let pv = m.preview().expect("aperçu");
+        assert_eq!(pv.name, "notes.md");
+        assert!(pv.path.ends_with("docs/notes.md"), "chemin réel : {}", pv.path);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn arborescence_geometrie_rangue_28() {
+        let root = dossier_arbre("geo");
+        let (w, h) = (PREF_W, PREF_H);
+        let l = layout(w, h);
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        m.set_view(ViewMode::Tree);
+        assert_eq!(m.visible_count(w, h), (l.list.h / ROW_TREE) as usize, "rangée 28 (planche)");
+        assert_eq!(ROW_TREE, 28);
+        assert_eq!(TREE_INDENT, 14, "retrait par niveau (planche)");
         let _ = std::fs::remove_dir_all(&root);
     }
 

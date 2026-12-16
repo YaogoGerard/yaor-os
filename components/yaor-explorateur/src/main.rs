@@ -16,7 +16,8 @@
 // renommer/supprimer, Partager) suivent dans les paliers suivants —
 // règle YAOR : une fonction indisponible est MASQUÉE, jamais simulée.
 //
-// Clavier : ↑/↓ sélection, Entrée ouvre, Retour efface un caractère du
+// Clavier : ↑/↓ sélection, Entrée ouvre, ←/→ déplie/replie l'arbre
+// (vue arborescence — planche tiling/06), Retour efface un caractère du
 // filtre (sinon dossier parent), Échap ferme le menu / vide le filtre /
 // désélectionne, les caractères imputés filtrent (comportement Finder).
 // Molette : défilement par rangées.
@@ -461,6 +462,10 @@ impl KeyboardHandler for App {
         match event.keysym {
             Keysym::Up => self.model.move_sel(-1, vis),
             Keysym::Down => self.model.move_sel(1, vis),
+            // Arborescence (vue tiling/06) : déplie/descend, replie/remonte
+            // — no-op dans les autres vues.
+            Keysym::Right => self.model.tree_right(),
+            Keysym::Left => self.model.tree_left(),
             Keysym::Return | Keysym::KP_Enter => {
                 self.model.open_selected();
                 self.sync_title();

@@ -169,3 +169,31 @@ la carte garde une hauteur fixe (8 commandes visibles) — la planche dit
 « hug », le redimensionnement à chaud n'existe pas encore dans yaor-overlay.
 L'invite de la planche « Essayez « espace », « div » ou « onglet ». » ne cite
 que l'exécutable (« div » et « onglet » désignent des commandes masquées).
+
+## Note du 16/12/2026 — vue arborescence de l'explorateur (planche `tiling/06`)
+
+La planche tiling/06 (« Arborescence & détail ») est couverte par
+`yaor-explorateur` — quatrième mode de vue, « le même principe sur tous les
+modes de vue » (planche classique/06) :
+
+- **Géométrie planche** : « rangée 28 · retrait 14 », guides verticaux 1 px
+  par niveau, chevron déplié/replié sur les dossiers, correspondance du
+  filtre en ambre (nom en accent, graisse Bold).
+- **Navigation** : → déplie le dossier puis descend à sa première enfant,
+  ← replie puis remonte à l'ancêtre direct ; Entrée ouvre (un dossier
+  navigue, l'arbre repart de la nouvelle racine) ; la sélection, le
+  défilement et le clic suivent les rangées de l'arbre.
+- **Filtre** : les correspondances sont gardées AVEC leurs ancêtres (le fil
+  situe le résultat) ; toute descendance d'une correspondance est visible ;
+  les branches sans correspondance sont masquées. Parcours borné
+  (5 000 entrées) — pas d'index persistant.
+- **Opérations masquées dans cette vue** (règle YAOR) : renommer,
+  supprimer, propriétés, couper/copier (les rangées de l'arbre ne sont pas
+  les entrées à plat sur lesquelles portent ces opérations) ; le menu
+  contextuel et les boutons correspondants sont grisés/absents. Coller
+  reste (cible = dossier courant). L'aperçu suit la sélection (chemin réel).
+
+Le « détail 320 » de la planche (panneau latéral droit dédié) et les
+onglets VERTICAUX restent hors périmètre : l'explorateur porte déjà fil
+d'Ariane, aperçu et onglets horizontaux (planche classique/06) — l'agencement
+en panneaux tuilés est placement du compositor, pas de l'application.
