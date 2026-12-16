@@ -247,6 +247,53 @@ fn th() -> Theme {
     *THEME.read().expect("thème verrouillé")
 }
 
+/// Durée (ms) de l'animation d'ouverture du volet — `[theme] anim_ms`,
+/// rechargée au SIGHUP (0 = animations coupées).
+static MENU_ANIM_MS: std::sync::RwLock<u32> = std::sync::RwLock::new(150);
+
+/// Progression d'une animation 0..1 : ease-out cubique — même formule que
+/// l'animation d'ouverture des fenêtres du compositor (spec d'enrichissement
+/// § 8 `easeOut` : démarrer vite, s'arrêter en douceur).
+fn ease_out(t: f32) -> f32 {
+    if t <= 0.0 {
+        0.0
+    } else if t >= 1.0 {
+        1.0
+    } else {
+        1.0 - (1.0 - t).powi(3)
+    }
+}
+
+/// Progression de l'ouverture du volet depuis son instant de départ : 1.0
+/// sans horloge ou si les animations sont coupées (`anim_ms == 0`).
+fn menu_progress(t0: Option<std::time::Instant>, anim_ms: u32) -> f32 {
+    match t0 {
+        Some(t) if anim_ms > 0 => ease_out(t.elapsed().as_millis() as f32 / anim_ms as f32),
+        _ => 1.0,
+    }
+}
+
+/// Glissement vertical : décale le canvas de `s` lignes vers le bas et
+/// remplit le haut de zéro (effet « révélation », spec § 4
+/// `vertical-slide`). Buffer Argb8888, `stride` octets par ligne.
+fn slide_bytes(canvas: &mut [u8], stride: usize, s: usize) {
+    let h = canvas.len() / stride;
+    let s = s.min(h);
+    for y in (s..h).rev() {
+        canvas.copy_within((y - s) * stride..y * stride, y * stride);
+    }
+    canvas[..s * stride].fill(0);
+}
+
+/// Fondu : module le canal alpha de chaque pixel (4e octet Argb8888), RVB
+/// intacts — le fondu est réel dans le mélange du compositor.
+fn fade_bytes(canvas: &mut [u8], k: f32) {
+    let k = k.clamp(0.0, 1.0);
+    for p in canvas.chunks_exact_mut(4) {
+        p[3] = (p[3] as f32 * k).round().min(255.0) as u8;
+    }
+}
+
 // --- v0.7 « Verre » ----------------------------------------------------------
 // `style = "glass"` : les fonds du panel (barre, taskbar, volet menu, dialog)
 // sont peints par `yaor_ui::glass` — fond d'écran flouté + teinte + liseré —
@@ -342,6 +389,7 @@ fn init_assets() -> yaor_config::DesktopConfig {
 fn init_theme(cfg: &yaor_config::DesktopConfig, src: Option<&std::path::Path>) {
     let theme = Theme::from_config(&cfg.theme);
     *THEME.write().expect("thème verrouillé") = theme;
+    *MENU_ANIM_MS.write().expect("anim verrouillée") = cfg.theme.anim_ms.min(600);
     GLASS.configure(
         &cfg.theme,
         &cfg.wallpaper.path,
@@ -602,6 +650,9 @@ struct Panel {
     /// à la fermeture (la destruction des objets wayland démappe la
     /// couche côté compositor, cf. shell.rs layer_destroyed).
     menu: Option<LayerSurface>,
+    /// Départ de l'animation d'ouverture du volet (None = pas d'animation
+    /// en cours ; remise à zéro à la fermeture).
+    menu_anim: Option<std::time::Instant>,
     /// Catalogue des applications installées (v0.8 lot A) — scanné au
     /// démarrage depuis les `.desktop` ; recherche et liste complète.
     apps: Vec<yaor_assets::AppEntry>,
@@ -1370,7 +1421,7 @@ impl Panel {
     /// « YAOR / OS », champ de recherche, grille ÉPINGLÉES 4x2 avec
     /// monogrammes et libellés minuscules, séparateur, rangée
     /// Utilisateur + bouton power. Journal : jeton « menu : rendu ».
-    fn draw_menu(&mut self, layer: &LayerSurface) {
+    fn draw_menu(&mut self, layer: &LayerSurface, qh: &QueueHandle<Self>) {
         let w = MENU_W;
         let h = MENU_H;
         self.ensure_pool(w as i32, h as i32);
@@ -1388,12 +1439,30 @@ impl Panel {
             &self.apps,
             self.power_open,
         );
+        // Animation d'ouverture (spec § 4 : vertical-slide + fondu, ease-out
+        // cubique, durée `[theme] anim_ms`) : glissement de 10 px et alpha
+        // modulé sur le buffer, chacun frame via la chaîne de frame
+        // callbacks (aucun timer nécessaire).
+        let k = menu_progress(self.menu_anim, *MENU_ANIM_MS.read().expect("anim verrouillée"));
+        if k < 1.0 {
+            let s = ((1.0 - k) * 10.0).round() as usize;
+            if s > 0 {
+                slide_bytes(canvas, stride as usize, s);
+            }
+            fade_bytes(canvas, k);
+        }
         layer
             .wl_surface()
             .damage_buffer(0, 0, w as i32, h as i32);
         buffer.attach_to(layer.wl_surface()).expect("attach menu");
         layer.commit();
-        eprintln!("{PROG}: [{:.3}] menu : rendu {}x{}", uptime(), w, h);
+        if k < 1.0 {
+            // Prochain pas d'animation : le frame callback du compositor
+            // relancera `frame` → `redraw_menu`.
+            layer.wl_surface().frame(qh, layer.wl_surface().clone());
+        } else {
+            eprintln!("{PROG}: [{:.3}] menu : rendu {}x{}", uptime(), w, h);
+        }
     }
 
     /// Rendu de la taskbar basse (1d.tb — maquette profil classique) :
@@ -1637,12 +1706,14 @@ impl Panel {
         // réouverture (comme Windows 11 : volet neuf à chaque ouverture).
         self.search.clear();
         self.power_open = false;
+        self.menu_anim = None;
     }
 
-    /// Redessine le volet menu ouvert (recherche, sous-menu power).
-    fn redraw_menu(&mut self) {
+    /// Redessine le volet menu ouvert (recherche, sous-menu power, pas de
+    /// l'animation d'ouverture).
+    fn redraw_menu(&mut self, qh: &QueueHandle<Self>) {
         if let Some(menu) = self.menu.clone() {
-            self.draw_menu(&menu);
+            self.draw_menu(&menu, qh);
         }
     }
 
@@ -1917,6 +1988,9 @@ impl Panel {
         layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
         layer.commit();
         eprintln!("{PROG}: [{:.3}] menu ouvert", uptime());
+        // L'animation d'ouverture court depuis l'ouverture (premier rendu
+        // au configure) ; `anim_ms = 0` la coupe sans rien dessiner d'autre.
+        self.menu_anim = Some(std::time::Instant::now());
         self.menu = Some(layer);
     }
 
@@ -1976,10 +2050,21 @@ impl CompositorHandler for Panel {
     fn frame(
         &mut self,
         _conn: &Connection,
-        _qh: &QueueHandle<Self>,
-        _surface: &wl_surface::WlSurface,
+        qh: &QueueHandle<Self>,
+        surface: &wl_surface::WlSurface,
         _time: u32,
     ) {
+        // Animation d'ouverture du volet : un redessin par frame callback
+        // (chaîne demandée par `draw_menu`) — la chaîne s'arrête d'elle-
+        // même quand la progression atteint 1.
+        let animating = self
+            .menu
+            .as_ref()
+            .is_some_and(|m| m.wl_surface() == surface)
+            && menu_progress(self.menu_anim, *MENU_ANIM_MS.read().expect("anim verrouillée")) < 1.0;
+        if animating {
+            self.redraw_menu(qh);
+        }
     }
 
     fn surface_enter(
@@ -2079,7 +2164,7 @@ impl LayerShellHandler for Panel {
             let (mw, mh) = (configure.new_size.0, configure.new_size.1);
             eprintln!("{PROG}: [{:.3}] menu configuré {}x{}", uptime(), mw, mh);
             if let Some(menu) = self.menu.clone() {
-                self.draw_menu(&menu);
+                self.draw_menu(&menu, qh);
             }
         }
     }
@@ -2166,7 +2251,7 @@ impl KeyboardHandler for Panel {
     fn press_key(
         &mut self,
         _conn: &Connection,
-        _qh: &QueueHandle<Self>,
+        qh: &QueueHandle<Self>,
         _: &wl_keyboard::WlKeyboard,
         _: u32,
         event: KeyEvent,
@@ -2181,17 +2266,17 @@ impl KeyboardHandler for Panel {
             Keysym::Escape => {
                 if self.power_open {
                     self.power_open = false;
-                    self.redraw_menu();
+                    self.redraw_menu(qh);
                 } else if !self.search.is_empty() {
                     self.search.clear();
-                    self.redraw_menu();
+                    self.redraw_menu(qh);
                 } else {
                     self.close_menu();
                 }
             }
             Keysym::BackSpace if !self.power_open => {
                 if self.search.pop().is_some() {
-                    self.redraw_menu();
+                    self.redraw_menu(qh);
                 }
             }
             Keysym::Return | Keysym::KP_Enter if !self.power_open => {
@@ -2212,7 +2297,7 @@ impl KeyboardHandler for Panel {
                         .collect();
                     if !printable.is_empty() {
                         self.search.push_str(&printable);
-                        self.redraw_menu();
+                        self.redraw_menu(qh);
                     }
                 }
             }
@@ -2413,7 +2498,7 @@ impl PointerHandler for Panel {
                                     }
                                 } else {
                                     self.power_open = false;
-                                    self.redraw_menu();
+                                    self.redraw_menu(qh);
                                 }
                                 return;
                             }
@@ -2516,7 +2601,7 @@ impl PointerHandler for Panel {
                                     uptime(),
                                     if self.power_open { "ouvert" } else { "replié" }
                                 );
-                                self.redraw_menu();
+                                self.redraw_menu(qh);
                             }
                         }
                     }
@@ -2911,6 +2996,7 @@ fn main() -> std::process::ExitCode {
         bar_visible: bar_shown,
         profile: cfg.profile.name,
         menu: None,
+        menu_anim: None,
         apps: yaor_assets::applications(),
         search: String::new(),
         power_open: false,
@@ -3219,6 +3305,57 @@ mod tests {
         assert_eq!(bar_h(Some(Profile::Macos)), 26);
         assert_eq!(bar_h(Some(Profile::Tiling)), 30);
         assert_eq!(bar_h(Some(Profile::Classic)), 24, "barre masquée : hauteur historique");
+    }
+
+    #[test]
+    fn ease_out_cubique_borne_et_demarre_vite() {
+        assert_eq!(ease_out(-1.0), 0.0);
+        assert_eq!(ease_out(0.0), 0.0);
+        assert_eq!(ease_out(1.0), 1.0);
+        assert_eq!(ease_out(2.0), 1.0, "borné");
+        assert!(ease_out(0.5) > 0.5, "ease-out : démarre vite");
+        let mut prev = 0.0;
+        for i in 0..=10 {
+            let v = ease_out(i as f32 / 10.0);
+            assert!(v >= prev, "monotone");
+            prev = v;
+        }
+    }
+
+    #[test]
+    fn progression_du_menu_sans_horloge_ou_coupee() {
+        assert_eq!(menu_progress(None, 150), 1.0, "pas d'animation");
+        assert_eq!(menu_progress(Some(std::time::Instant::now()), 0), 1.0, "anim_ms = 0");
+        // Départ récent : progression < 1 (le glide démarre à 0).
+        let p = menu_progress(Some(std::time::Instant::now()), 600_000);
+        assert!(p < 1.0, "progression initiale : {p}");
+    }
+
+    #[test]
+    fn glissement_decale_et_efface_le_haut() {
+        // 2×2 pixels, stride 8 : ligne 0 rouge opaque, ligne 1 verte.
+        let mut buf = vec![0u8; 16];
+        buf[0..8].copy_from_slice(&[0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0xFF]);
+        buf[8..16].copy_from_slice(&[0x00, 0xFF, 0x00, 0xFF, 0x00, 0xFF, 0x00, 0xFF]);
+        slide_bytes(&mut buf, 8, 1);
+        assert_eq!(&buf[0..4], &[0, 0, 0, 0], "haut effacé");
+        assert_eq!(&buf[4..8], &[0, 0, 0, 0], "haut effacé (2e pixel)");
+        assert_eq!(&buf[8..12], &[0x00, 0x00, 0xFF, 0xFF], "ligne 0 déplacée en bas");
+        assert_eq!(&buf[12..16], &[0x00, 0x00, 0xFF, 0xFF], "ligne 0 (2e pixel)");
+        // Glissement supérieur à la hauteur : tout effacé, pas de panic.
+        slide_bytes(&mut buf, 8, 5);
+        assert!(buf.iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn fondu_ne_touche_que_l_alpha() {
+        // Pixel Argb8888 : octets B=0x10 G=0x20 R=0x30 A=0xFF.
+        let mut buf = vec![0x10, 0x20, 0x30, 0xFF];
+        fade_bytes(&mut buf, 0.5);
+        assert_eq!(buf, vec![0x10, 0x20, 0x30, 0x80], "alpha 255 × 0,5 = 128");
+        fade_bytes(&mut buf, 0.0);
+        assert_eq!(buf[3], 0, "fondu total");
+        assert_eq!(buf[..3], [0x10, 0x20, 0x30], "RVB intacts");
     }
 
     #[test]
