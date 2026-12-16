@@ -266,7 +266,7 @@ session.
 | E-09 | Locale `C.UTF-8` absente de l'image | `foot` refusait de démarrer (`setlocale`) | Phase `locale` du build : `localedef` génère C.UTF-8, archive de 468 Kio livrée, sources i18n toujours exclues | Mainteneur | Fait (build 07/12, vérifié QEMU) |
 | E-10 | Cumul PSS panel+notifications ≈ 6,9–7,1 Mo | Dépassait la cible combinée 6 Mo d'environ 1 Mo | Cible révisée le 07/12/2026 : ≤ 6 Mo PSS par composant résident, mesuré et tenu ; le cumul cesse d'être un critère (SRS REQ-NF-002, SAD, cas de test mis à jour) | Mainteneur | Fait (décision 07/12) |
 | E-11 | ashell 0.12.1 : une instance est sortie silencieusement (~15 s, premier boot ; non reproduite au boot suivant, vivante > 90 s) | Barre absente jusqu'à relance (SIGHUP/reconcile) | Anomalie consignée ; launcher corrigé pour récolter les enfants morts et libérer le slot (`Launcher::reap`, 5 s) ; investigation approfondie avant toute adoption | Mainteneur | Ouvert (v0.8) |
-| E-12 | Fermeture de fenêtre non animée (spec § 2 : fade-scale 150 ms) | La fenêtre disparaît d'un coup | Le client détruit sa surface à la fermeture : animer la sortie exige un instantané hors écran (rendu dans une texture + blit scalé). L'ouverture « fade-scale » est livrée (250 ms, échelle 0.95 → 1.0) ; la mécanique d'échelle est réutilisable | Mainteneur | v0.8 |
+| E-12 | Fermeture de fenêtre non animée (spec § 2 : fade-scale 150 ms) | La fenêtre disparaît d'un coup | **Clos le 16/12/2026** : instantané hors écran de la fenêtre décorée (renderer pixman CPU — Smithay 0.7 n'expose aucune lecture GPU → CPU) puis miroir du fade-scale : fondu 1 → 0 + échelle 1.0 → 0.95, ease-in, `anim_ms` (`compositor/src/closing.rs`). Déclenchement par les fermetures initiées par le compositor (bouton SSD, taskbar) ; une fermeture initiée par le client (l'app quitte) n'a pas de signal fiable avant destruction — sortie immédiate, limite documentée (spec motion § 3). Revalidation visuelle en attente de reconstruction d'ISO (§ 6) | Mainteneur | Clos (16/12/2026) |
 | E-13 | Contradictions internes des maquettes 2026 : le jeton de synthèse et les planches détaillées divergent (dock 74/46/écart 12 vs Cupertino 03 : 85/48, survol 64, écart 10 ; barre Tiling 30 px vs Tiling 02 : 36 px, pastilles d'espace 22 × 22 contre 14 × 16) | Le code livré suit le jeton de synthèse ; l'écart est visible en comparaison pixel à pixel avec les planches | **Clos le 16/12/2026** : arbitrage du porteur (note bis de l'ADR-033) — les planches détaillées font foi ; réalignement du code engagé lot par lot (dock 85/48/10/64, barre Tiling 36, espaces 22 × 22) | Porteur | arbitré 16/12/2026 |
 | E-14 | Menu Démarrer plus étroit que la planche : livré 340 px, 4 colonnes de 50 px + catalogue complet ; planche Classique 03 : 620 px, 6 colonnes de tuiles 72 × 64 et section « Recommandé » | Menu lisible et fonctionnel, mais nettement plus compact que le rendu cible | **Clos le 16/12/2026** par le même arbitrage : cible du code — menu 620 px, 6 colonnes, tuiles 72 × 64, section « Recommandé » alimentée par les fichiers récents (XBEL), ouverture 160 ms, JumpList 300 px ; implémentation en cours | Porteur | arbitré 16/12/2026 |
 
@@ -301,6 +301,13 @@ session.
 
 ## 8. Historique
 
+- v0.15 (16/12/2026) : écart E-12 clos — fermeture animée des fenêtres :
+  instantané hors écran pixman + fade-scale miroir (fondu 1 → 0, échelle
+  1.0 → 0.95, ease-in, `anim_ms`), sur les fermetures initiées par le
+  compositor (bouton SSD, taskbar) ; la fermeture initiée par le client
+  reste immédiate (limite documentée, spec motion § 3). Tests unitaires
+  (géométrie du fantôme, courbes) verts ; revalidation QEMU en attente de
+  reconstruction d'ISO (§ 6).
 - v0.14 (16/12/2026) : arbitrage E-13/E-14 — les planches détaillées font
   foi (note bis de l'ADR-033). Chantier engagé dans l'ordre des planches :
   fenêtres Classique (coins 8, barre 38, contrôles 46 × 38), menu 620 px +

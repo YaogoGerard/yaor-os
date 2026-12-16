@@ -20,7 +20,7 @@ de 150 ms (§ 4 et § 3).
 | Valeur | Effet |
 |---|---|
 | `0` | Aucune animation (accessibilité, QA) |
-| `250` | Défaut : ouverture des fenêtres (fade-scale) |
+| `250` | Défaut : ouverture et fermeture des fenêtres (fade-scale) |
 | `> 300` | Déconseillé : perçu comme lent |
 
 ## 3. Animations définies
@@ -28,16 +28,21 @@ de 150 ms (§ 4 et § 3).
 | Animation | Durée | Courbe | État |
 |---|---|---|---|
 | Ouverture d'une fenêtre | `anim_ms` (250) | sortie douce | Livrée : fondu + échelle 0.95 → 1.0 |
-| Fermeture d'une fenêtre | — | — | Non livrée : exige un instantané hors écran de la surface (le client détruit son contenu à la fermeture) |
+| Fermeture d'une fenêtre | `anim_ms` (250) | entrée douce | Livrée : instantané hors écran (pixman) + fondu 1 → 0 + échelle 1.0 → 0.95 ; fermetures initiées par le compositor uniquement (bouton fermer, taskbar) |
 | Ouverture du volet menu | 150 ms | sortie douce | Livrée : glissement 10 px + fondu |
 | Magnification du dock | 150 ms | sortie douce | Livrée : tuile 1.0 → 1.2, ancrée en bas |
 | Pastille d'app active (dock) | 150 ms | sortie douce | Livrée : hauteur 0 → 4 px, ancrée bas ; relancée à chaque changement de focus |
 | Ouverture d'un outil | — | — | Non animée (carte immédiate) |
 | Bascule de profil | — | — | Immédiate (rechargement) |
 
-Aucune animation de fermeture n'est promise tant qu'elle n'est pas implémentée. La
-mécanique d'échelle de l'ouverture est réutilisable pour la fermeture dès qu'un instantané
-sera disponible.
+La fermeture rejoue le miroir de l'ouverture sur un **instantané hors écran** : la surface
+cliente étant détruite à la fermeture, le compositor peint la fenêtre décorée (barre SSD,
+bordures, ombre, surface) dans une image CPU via le renderer pixman (aucune lecture
+GPU → CPU n'expose Smithay 0.7), la retire de l'espace puis fond le fantôme avec une
+échelle 1.0 → 0.95 (ease-in). Limite documentée : une fermeture **initiée par le client**
+(l'application quitte) ne laisse aucun signal fiable avant la destruction de la surface —
+la fenêtre sort alors immédiatement, sans animation. `anim_ms = 0` : aucun instantané,
+sortie immédiate.
 
 ## 4. Accessibilité
 
