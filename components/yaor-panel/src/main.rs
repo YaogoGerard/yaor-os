@@ -202,14 +202,13 @@ fn pin_style(label: &str) -> (yaor_ui::icons::AppStyle, bool) {
 // icône réelle de l'application, indicateur ambre de focus. Le tray
 // (réseau, son, horloge) reste à droite comme sur Windows 11.
 const TASKBAR_H: u32 = 48;
-const TB_EMBLEM_W: i32 = 40;
 const TB_BTN_W: u32 = 40;
 const TB_BTN_H: u32 = 40;
 /// Pas d'un bouton à l'autre — maquette 2026 : bouton 40 × 40, écart 2.
 const TB_BTN_STEP: u32 = TB_BTN_W + 2;
 /// Position écran du bouton Démarrer / de la première icône d'application,
 /// calculée au rendu (le groupe est centré) et relue au clic.
-static TB_START_X: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+static TB_MENU_X: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 static TB_APPS_X: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 
 /// Dialog « Profils de bureau » (étape macOS-like — design, c'est l'UI
@@ -1042,12 +1041,17 @@ fn paint_tray(canvas: &mut [u8], cw: i32, ch: i32, x_right: i32, cy: i32, ico: i
     let mut x = x_right;
     let y = cy - ico / 2;
 
+    // Chevron des icônes masquées (planche `classique/02`) : aucun pictogramme
+    // masqué pour l'instant — le clic ouvre le centre de contrôle (yaor-center),
+    // comme le reste de la zone.
+    x -= ico;
+    yaor_ui::draw_icon(canvas, cw, ch, Icon::ChevronUp, x, y, ico, th.text_fg);
+    x -= gap;
+
     if let Some(b) = t.battery {
+        // Planche `classique/02` : icônes seules dans la zone de
+        // notification (pas de libellé de pourcentage).
         let col = if b.charging { th.ok } else if b.percent <= 15 { th.danger } else { th.text_fg };
-        let label = format!("{} %", b.percent);
-        let lw = text::text_width(&label, 11, Weight::Regular);
-        x -= lw;
-        text::draw_text(canvas, cw, ch, &label, x, cy - 6, 11, Weight::Regular, th.text_fg);
         x -= ico + 4;
         yaor_ui::draw_icon(canvas, cw, ch, Icon::Battery(b.percent), x, y, ico + 4, col);
         x -= gap;
@@ -1089,44 +1093,39 @@ struct TbItem {
 /// cible 40×40 par fenêtre, icône réelle de l'app), tray + horloge à
 /// droite. L'état d'une fenêtre est un trait ambre sous l'icône (focus)
 /// ou un point gris (ouverte) ; une fenêtre minimisée est atténuée.
-fn paint_taskbar(canvas: &mut [u8], cw: i32, ch: i32, items: &[TbItem]) {
+fn paint_taskbar(canvas: &mut [u8], cw: i32, ch: i32, items: &[TbItem], menu_open: bool) {
     let (_, sh) = screen();
-    paint_bg(canvas, cw, ch, (0, sh - ch), 0);
+    // Planche `classique/02` : fond #0E0E13 à 96 % + filet supérieur 1 px
+    // #FFFFFF0F. La variante verre conserve sa matière (ADR-027).
+    if let Some(k) = glass_kit() {
+        canvas.fill(0);
+        k.paint(
+            canvas,
+            cw,
+            ch,
+            yaor_ui::Rect { x: 0, y: 0, w: cw, h: ch },
+            0,
+            (0, sh - ch),
+            true,
+        );
+    } else {
+        fill_rect(canvas, cw, ch, 0, 0, cw, ch, 0xF5_0E_0E_13);
+        fill_rect(canvas, cw, ch, 0, 0, cw, 1, 0x0F_FF_FF_FF);
+    }
     let y0 = (TASKBAR_H as i32 - TB_BTN_H as i32) / 2;
 
-    // Groupe centré : Démarrer + Recherche + fenêtres (Windows 11).
-    let cluster = (2 + items.len() as i32) * TB_BTN_STEP as i32;
+    // Groupe centré : fenêtres + bouton « toutes les apps » (la planche
+    // fixe la position du groupe indépendamment du nombre d'icônes). Le
+    // bouton emblème et la loupe quittent la barre : le volet menu — qui
+    // porte la recherche — s'ouvre depuis la grille.
+    let cluster = (items.len() as i32 + 1) * TB_BTN_STEP as i32;
     let start_x = (cw - cluster) / 2;
-    TB_START_X.store(start_x, std::sync::atomic::Ordering::Relaxed);
-    TB_APPS_X.store(start_x + 2 * TB_BTN_STEP as i32, std::sync::atomic::Ordering::Relaxed);
-
-    // Bouton Démarrer : le VRAI logo YAOR — ouvre/ferme le volet menu en
-    // profil classique (il n'y a pas de barre haute dans ce profil).
-    draw_emblem(
-        canvas,
-        cw,
-        ch,
-        start_x + (TB_EMBLEM_W - 24) / 2,
-        y0 + (TB_BTN_H as i32 - 24) / 2,
-        24,
-    );
-
-    // Bouton Recherche (Windows 11) : la loupe ouvre le volet menu, dont
-    // le champ de recherche a le focus.
-    let search_x = start_x + TB_BTN_STEP as i32;
-    yaor_ui::draw_icon(
-        canvas,
-        cw,
-        ch,
-        yaor_ui::Icon::Search,
-        search_x + (TB_BTN_W as i32 - 20) / 2,
-        y0 + (TB_BTN_H as i32 - 20) / 2,
-        20,
-        th().text_fg,
-    );
+    TB_APPS_X.store(start_x, std::sync::atomic::Ordering::Relaxed);
+    let menu_x = start_x + items.len() as i32 * TB_BTN_STEP as i32;
+    TB_MENU_X.store(menu_x, std::sync::atomic::Ordering::Relaxed);
 
     for (idx, entry) in items.iter().enumerate() {
-        let x0 = start_x + (idx as i32 + 2) * TB_BTN_STEP as i32;
+        let x0 = start_x + idx as i32 * TB_BTN_STEP as i32;
         // Survol/focus : fond de bouton arrondi ; sinon transparent.
         if entry.activated {
             fill_rrect(
@@ -1170,6 +1169,36 @@ fn paint_taskbar(canvas: &mut [u8], cw: i32, ch: i32, items: &[TbItem]) {
             };
             fill_rrect(canvas, cw, ch, cx - iw / 2, ch - 5, iw, 2, 1, col);
         }
+    }
+
+    // Bouton « toutes les apps » : quatre carrés ; tuile teintée ambre et
+    // indicateur 12 × 2 quand le volet menu est ouvert (planche 02).
+    if menu_open {
+        fill_rrect(
+            canvas,
+            cw,
+            ch,
+            menu_x,
+            y0,
+            TB_BTN_W as i32,
+            TB_BTN_H as i32,
+            8,
+            yaor_ui::widgets::tint(th().accent, 0x40),
+        );
+    }
+    yaor_ui::draw_icon(
+        canvas,
+        cw,
+        ch,
+        yaor_ui::Icon::Grid,
+        menu_x + (TB_BTN_W as i32 - 20) / 2,
+        y0 + (TB_BTN_H as i32 - 20) / 2,
+        20,
+        if menu_open { th().accent } else { th().text_fg },
+    );
+    if menu_open {
+        let cx = menu_x + TB_BTN_W as i32 / 2;
+        fill_rrect(canvas, cw, ch, cx - 6, ch - 5, 12, 2, 1, th().accent);
     }
 
     // Tray + horloge à droite (Windows 11 : heure et date empilées).
@@ -1526,7 +1555,8 @@ impl Panel {
                 minimized: e.minimized,
             })
             .collect();
-        paint_taskbar(canvas, w as i32, h as i32, &items);
+        let menu_open = self.menu.is_some();
+        paint_taskbar(canvas, w as i32, h as i32, &items, menu_open);
         taskbar
             .wl_surface()
             .damage_buffer(0, 0, w as i32, h as i32);
@@ -2456,17 +2486,14 @@ impl PointerHandler for Panel {
             } else if event.surface == *self.taskbar.as_ref().unwrap().wl_surface() {
                 if let Press { button, .. } = event.kind {
                     if button == 0x110 {
-                        // Bouton Démarrer / Recherche (groupe centré) :
-                        // ouvre/ferme le volet menu en profil classique.
-                        let start = TB_START_X.load(std::sync::atomic::Ordering::Relaxed);
-                        let search = start + TB_BTN_STEP as i32;
-                        let on_start = start >= 0
-                            && (x as i32) >= start
-                            && (x as i32) < start + TB_EMBLEM_W;
-                        let on_search = start >= 0
-                            && (x as i32) >= search
-                            && (x as i32) < search + TB_BTN_W as i32;
-                        if on_start || on_search {
+                        // Bouton « toutes les apps » (grille du groupe
+                        // centré) : ouvre/ferme le volet menu en profil
+                        // classique.
+                        let menu_x = TB_MENU_X.load(std::sync::atomic::Ordering::Relaxed);
+                        let on_menu = menu_x >= 0
+                            && (x as i32) >= menu_x
+                            && (x as i32) < menu_x + TB_BTN_W as i32;
+                        if on_menu {
                             if self.menu.is_some() {
                                 self.close_menu();
                             } else {
@@ -3201,7 +3228,7 @@ mod tests {
             TbItem { app_id: "yaor-settings".into(), activated: false, minimized: false },
             TbItem { app_id: "firefox".into(), activated: false, minimized: true },
         ];
-        paint_taskbar(&mut tb, tw, th_, &items);
+        paint_taskbar(&mut tb, tw, th_, &items, false);
         yaor_ui::blit(&mut desk, sw, sh, 0, sh - th_, &tb, tw, th_);
 
         // barres hautes (profils macOS-like et tiling)
@@ -3248,7 +3275,7 @@ mod tests {
                 paint_menu(&mut m, mw, mh, true, recherche, &demo_apps, power);
                 yaor_ui::blit(&mut d, sw, sh, (sw - mw) / 2, sh - TASKBAR_H as i32 - MENU_GAP - mh, &m, mw, mh);
                 let mut tb2 = vec![0u8; (tw * th_ * 4) as usize];
-                paint_taskbar(&mut tb2, tw, th_, &items);
+                paint_taskbar(&mut tb2, tw, th_, &items, true);
                 yaor_ui::blit(&mut d, sw, sh, 0, sh - th_, &tb2, tw, th_);
                 let mut out = format!("P6\n{sw} {sh}\n255\n").into_bytes();
                 for p in d.chunks_exact(4) {
@@ -3271,7 +3298,7 @@ mod tests {
                 paint_menu(&mut menu, mw, mh, true, "", &demo_apps, false);
                 yaor_ui::blit(&mut d, sw, sh, (sw - mw) / 2, sh - TASKBAR_H as i32 - MENU_GAP - mh, &menu, mw, mh);
                 let mut tb = vec![0u8; (tw * th_ * 4) as usize];
-                paint_taskbar(&mut tb, tw, th_, &items);
+                paint_taskbar(&mut tb, tw, th_, &items, true);
                 yaor_ui::blit(&mut d, sw, sh, 0, sh - th_, &tb, tw, th_);
                 let mut bar = vec![0u8; (sw * BAR_H as i32 * 4) as usize];
                 paint_bg(&mut bar, sw, BAR_H as i32, (0, 0), 0);

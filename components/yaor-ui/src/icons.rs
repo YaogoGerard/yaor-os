@@ -39,6 +39,7 @@ pub enum Icon {
     Check,
     ChevronRight,
     ChevronDown,
+    ChevronUp,
     Grid,
     Window,
     Sliders,
@@ -238,6 +239,7 @@ fn prims(icon: Icon) -> Vec<Prim> {
         Icon::Check => vec![line(5.0, 12.6, 10.0, 17.4).w(2.3), line(10.0, 17.4, 19.2, 7.0).w(2.3)],
         Icon::ChevronRight => vec![line(9.0, 5.6, 15.4, 12.0).w(2.2), line(15.4, 12.0, 9.0, 18.4).w(2.2)],
         Icon::ChevronDown => vec![line(5.6, 9.0, 12.0, 15.4).w(2.2), line(12.0, 15.4, 18.4, 9.0).w(2.2)],
+        Icon::ChevronUp => vec![line(5.6, 15.0, 12.0, 8.6).w(2.2), line(12.0, 8.6, 18.4, 15.0).w(2.2)],
         Icon::Grid => vec![
             rect(3.8, 3.8, 7.0, 7.0, 2.0),
             rect(13.2, 3.8, 7.0, 7.0, 2.0),
@@ -491,6 +493,7 @@ mod tests {
         Icon::Music, Icon::Calc, Icon::Wifi, Icon::WifiOff, Icon::Volume, Icon::VolumeMute,
         Icon::Sun, Icon::Battery(60), Icon::Bell, Icon::Moon, Icon::Search, Icon::Power,
         Icon::Lock, Icon::Close, Icon::Plus, Icon::Check, Icon::ChevronRight, Icon::ChevronDown,
+        Icon::ChevronUp,
         Icon::Grid, Icon::Window, Icon::Sliders, Icon::User, Icon::Home, Icon::Image, Icon::Refresh,
     ];
 
