@@ -100,9 +100,9 @@ const BAR_H: u32 = 24;
 /// Barre de menus macOS-like — maquette 2026 (yaor-desktop-tokens.md) :
 /// « Barre de menus | hauteur 26 ».
 const BAR_H_MACOS: u32 = 26;
-/// Barre supérieure Tiling — maquette 2026 (yaor-desktop-tokens.md) :
-/// « Barre supérieure | hauteur 30 ».
-const BAR_H_TILING: u32 = 30;
+/// Barre supérieure Tiling — planche `tiling/02` (arbitrage du
+/// 16/12/2026, note bis de l'ADR-033) : hauteur 36.
+const BAR_H_TILING: u32 = 36;
 
 /// Hauteur de la barre haute selon le profil (zone exclusive posée au
 /// compositor ; le tiling se retire de la bande).
@@ -377,6 +377,11 @@ const BTN_X: u32 = 30;
 const WS_X: u32 = BTN_X + BTN_W + 10;
 const WS_COUNT: usize = 5;
 const WS_PITCH: u32 = 14;
+/// Indicateurs d'espaces du profil Tiling — planche `tiling/02`
+/// (arbitrage du 16/12/2026) : pastilles 22 × 22, gouttière 4, actif
+/// ambre plein.
+const TWS_TILE: i32 = 22;
+const TWS_PITCH: i32 = 26;
 
 /// Emblème 24x24 en Argb8888 (B,G,R,A), chargé une seule fois au
 /// démarrage (1e.logo). Vide tant que [`init_logo`] n'a pas tourné :
@@ -1569,24 +1574,34 @@ impl Panel {
         workspace_current: usize,
         entries: &[TaskbarEntry],
     ) {
-        // Espaces 1-5 à droite de l'emblème.
+        // Espaces 1-5 à droite de l'emblème — planche `tiling/02`
+        // (arbitrage 16/12/2026) : pastilles 22 × 22, actif ambre
+        // plein, centrées verticalement dans la barre.
         let px = WS_X as i32;
-        let pw = (WS_COUNT as i32) * WS_PITCH as i32 + 8;
-        fill_rrect(canvas, cw, ch, px, 3, pw, 18, 4, th().button_bg);
+        let py = (ch - TWS_TILE) / 2;
         for i in 0..WS_COUNT {
             let active = i == workspace_current;
             let digit = format!("{}", i + 1);
-            let dx = px + 4 + (i as i32) * WS_PITCH as i32;
-            if active {
-                fill_rrect(canvas, cw, ch, dx - 3, 4, WS_PITCH as i32, 16, 4, th().accent);
-            }
+            let dx = px + (i as i32) * TWS_PITCH;
+            fill_rrect(
+                canvas,
+                cw,
+                ch,
+                dx,
+                py,
+                TWS_TILE,
+                TWS_TILE,
+                5,
+                if active { th().accent } else { th().button_bg },
+            );
+            let dw = text::text_width(&digit, 10, Weight::Bold);
             text::draw_text(
                 canvas,
                 cw,
                 ch,
                 &digit,
-                dx,
-                8,
+                dx + (TWS_TILE - dw) / 2,
+                py + (TWS_TILE - 10) / 2,
                 10,
                 Weight::Bold,
                 if active { th().panel_bg } else { th().text_gray },
@@ -1772,8 +1787,8 @@ impl Panel {
         taskbar.commit();
     }
 
-    /// Applique la hauteur de barre du profil (maquettes 2026 : 26 px
-    /// macOS-like, 30 px Tiling, 24 px sinon) : taille demandée et zone
+    /// Applique la hauteur de barre du profil (planches 2026 : 26 px
+    /// macOS-like, 36 px Tiling, 24 px sinon) : taille demandée et zone
     /// exclusive suivent le profil à chaud. Le commit déclenche le
     /// configure du compositor, qui renvoie vers le redessin.
     fn apply_bar(&mut self) {
@@ -2753,28 +2768,32 @@ impl PointerHandler for Panel {
                             }
                         }
                     }
-                    // Indicateurs d'espaces (cliquables — tiling et
-                    // barre historique).
-                    if self.workspace_visible
-                        && x >= WS_X as f64
-                        && x < (WS_X + 8 + (WS_COUNT as u32 * WS_PITCH)) as f64
-                        && (3.0..21.0).contains(&y)
-                    {
-                        let idx = ((x as u32 - WS_X - 4) / WS_PITCH) as usize;
-                        eprintln!(
-                            "{PROG}: [{:.3}] espaces : clic indicateur {}",
-                            uptime(),
-                            idx + 1
-                        );
-                        // Activation par le standard : `activate` sur le
-                        // handle, puis `commit` pour que le compositeur
-                        // applique la série atomiquement.
-                        if let Some(manager) = self.workspace_manager.as_ref() {
-                            if let Some(slot) =
-                                self.workspaces.iter().find(|s| s.index == idx && s.activatable)
-                            {
-                                slot.handle.activate();
-                                manager.commit();
+                    // Indicateurs d'espaces (cliquables — planche
+                    // `tiling/02` : pastilles 22 × 22, gouttière 4,
+                    // centrées dans la barre).
+                    if self.workspace_visible {
+                        let py = (self.height as i32 - TWS_TILE) / 2;
+                        let (xi, yi) = (x as i32, y as i32);
+                        if xi >= WS_X as i32
+                            && xi < WS_X as i32 + WS_COUNT as i32 * TWS_PITCH
+                            && (py..py + TWS_TILE).contains(&yi)
+                        {
+                            let idx = ((xi - WS_X as i32) / TWS_PITCH) as usize;
+                            eprintln!(
+                                "{PROG}: [{:.3}] espaces : clic indicateur {}",
+                                uptime(),
+                                idx + 1
+                            );
+                            // Activation par le standard : `activate` sur
+                            // le handle, puis `commit` pour que le
+                            // compositeur applique la série atomiquement.
+                            if let Some(manager) = self.workspace_manager.as_ref() {
+                                if let Some(slot) =
+                                    self.workspaces.iter().find(|s| s.index == idx && s.activatable)
+                                {
+                                    slot.handle.activate();
+                                    manager.commit();
+                                }
                             }
                         }
                     }
@@ -3393,7 +3412,7 @@ fn main() -> std::process::ExitCode {
     // la croissance d'un SlotPool (set_len + remap mmap + requête
     // wl_shm_pool.resize) a provoqué un décrochage du panel au premier
     // rendu du menu (QA v0.6-étape 1) — on la rend impossible.
-    // Pool au maximum des hauteurs par profil (30 en Tiling) : un
+    // Pool au maximum des hauteurs par profil (36 en Tiling) : un
     // changement de profil à chaud ne redimensionne jamais le pool.
     let bar_need = 1280 * BAR_H_TILING as usize * 4;
     let menu_need = MENU_W as usize * MENU_H as usize * 4;
@@ -3780,11 +3799,11 @@ mod tests {
     #[test]
     fn hauteur_de_barre_selon_le_profil() {
         use yaor_config::Profile;
-        // Maquettes 2026 (yaor-desktop-tokens.md) : barre de menus 26 px
-        // (macOS-like), barre supérieure 30 px (Tiling) ; 24 px sinon.
+        // Planche `tiling/02` (arbitrage 16/12/2026) : barre de menus
+        // 26 px (macOS-like), barre supérieure 36 px (Tiling) ; 24 sinon.
         assert_eq!(bar_h(None), 24);
         assert_eq!(bar_h(Some(Profile::Macos)), 26);
-        assert_eq!(bar_h(Some(Profile::Tiling)), 30);
+        assert_eq!(bar_h(Some(Profile::Tiling)), 36);
         assert_eq!(bar_h(Some(Profile::Classic)), 24, "barre masquée : hauteur historique");
     }
 

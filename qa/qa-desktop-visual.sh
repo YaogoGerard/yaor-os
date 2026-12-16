@@ -52,7 +52,7 @@ chk "anim_ms restauré à 250" "$(yaor-ctl theme get anim_ms)" "250"
 cat <<'CAP'
 CAPTURES (moniteur QEMU, `screendump`) : une par profil —
   classic : barre supérieure pleine, taskbar basse, fenêtres flottantes ;
-  tiling  : maître 58 %, gaps 8, barre 30 px, pas de dock ;
+  tiling  : maître 58 %, gaps 8, barre 36 px (espaces 22 × 22), pas de dock ;
   macos   : barre 26 px translucide, dock centré (hauteur 85, tuiles 48,
             écart 10, survol 64),
             volet du menu ouvert (glissement + fondu, 160 ms).
