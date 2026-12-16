@@ -767,6 +767,14 @@ struct Panel {
 /// bas de l'écran sinon.
 fn menu_origin(cw: i32, ch: i32, taskbar_visible: bool) -> (i32, i32) {
     let (sw, sh) = screen();
+    menu_origin_at(sw, sh, cw, ch, taskbar_visible)
+}
+
+/// Origine du volet pour une taille d'écran DONNÉE (le test d'E-02 fixe
+/// la sienne : `screen()` lit l'état global du verre, qu'un test voisin
+/// reconfigure en parallèle — la géométrie doit être vérifiable sans
+/// lui).
+fn menu_origin_at(sw: i32, sh: i32, cw: i32, ch: i32, taskbar_visible: bool) -> (i32, i32) {
     let tb = if taskbar_visible { TASKBAR_H as i32 } else { 0 };
     ((sw - cw) / 2, sh - tb - MENU_GAP - ch)
 }
@@ -3530,13 +3538,16 @@ mod tests {
     /// de la taskbar (zone exclusive + marge) ou du bas de l'écran sinon.
     #[test]
     fn origine_du_volet_egale_a_sa_position_ecran() {
-        let (sw, sh) = screen();
+        // Taille d'écran FIXE (hermétique) : `screen()` lit l'état global
+        // du verre, reconfiguré en parallèle par le test d'aperçu — la
+        // géométrie d'E-02 ne dépend pas de lui.
+        let (sw, sh) = (1920i32, 1080i32);
         // Taskbar visible (profil classique).
-        let (ox, oy) = menu_origin(MENU_W as i32, MENU_H as i32, true);
+        let (ox, oy) = menu_origin_at(sw, sh, MENU_W as i32, MENU_H as i32, true);
         assert_eq!(ox, (sw - MENU_W as i32) / 2, "volet centré (E-02)");
         assert_eq!(oy, sh - TASKBAR_H as i32 - MENU_GAP - MENU_H as i32);
         // Sans taskbar (autres profils) : collé au bas, même marge.
-        let (ox, oy) = menu_origin(MENU_W as i32, MENU_H as i32, false);
+        let (ox, oy) = menu_origin_at(sw, sh, MENU_W as i32, MENU_H as i32, false);
         assert_eq!(ox, (sw - MENU_W as i32) / 2);
         assert_eq!(oy, sh - MENU_GAP - MENU_H as i32);
     }

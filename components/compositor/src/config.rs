@@ -213,6 +213,15 @@ pub fn update(f: impl FnOnce(&mut DesktopConfig)) {
     f(&mut cfg);
 }
 
+/// Verrou des tests qui touchent la configuration GLOBALE (les tests
+/// courent en parallèle dans un même binaire : sans serialized, un test
+/// de profil/thème pisane l'état sous les assertions d'un autre —
+/// `ssd::decorations_suivent_le_profil` lisait `is_macos()`/`is_tiling()`
+/// pendant qu'un voisin élisait un profil). Tout test qui MODIFIE ou
+/// LIT l'état global via `update`/`get` le prend.
+#[cfg(test)]
+pub(crate) static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Trace la configuration (source + options routées) — preuve QA.
 fn journal(cfg: &DesktopConfig, path: Option<&std::path::Path>, motif: &str) {
     match path {
@@ -267,6 +276,8 @@ mod tests {
 
     #[test]
     fn profil_elit_impose_la_disposition_effective() {
+        // État global partagé : sérialisé avec les autres tests (TEST_LOCK).
+        let _lock = TEST_LOCK.lock().unwrap();
         // Sans profil : `[layout] mode` décide (compatibilité v0.4/v0.5).
         update(|c| {
             c.profile.name = None;
@@ -290,6 +301,8 @@ mod tests {
 
     #[test]
     fn palette_borne_rayon_et_ombre_et_replie_les_couleurs() {
+        // État global partagé : sérialisé avec les autres tests (TEST_LOCK).
+        let _lock = TEST_LOCK.lock().unwrap();
         update(|c| {
             c.theme.corner_radius = 99;
             c.theme.shadow = 3.0;

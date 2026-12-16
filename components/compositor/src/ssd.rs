@@ -920,6 +920,11 @@ mod tests {
     /// écrit les deux barres pour comparaison visuelle.
     #[test]
     fn decorations_suivent_le_profil() {
+        // État global partagé (profil) : sérialisé avec les tests config
+        // (TEST_LOCK) + remise en état défensive — sans profil élu, la
+        // grammaire Classique est le défaut.
+        let _lock = crate::config::TEST_LOCK.lock().unwrap();
+        crate::config::update(|c| c.profile.name = None);
         // Session de test sans profil élu : grammaire Classique par défaut.
         // Planche `classique/01` : barre 38 px, contrôles 46 × 38.
         assert_eq!(header_h(), 38);
