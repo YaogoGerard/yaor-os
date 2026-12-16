@@ -175,11 +175,12 @@ launcher = "fuzzel"
 # le rôle — émulateur GPU complet, Wayland natif. Chaîne vide laisse la
 # tuile inerte.
 terminal = "rio"
-# Gestionnaire de fichiers (tuile « Fichiers ») : Luciole (MIT, C++/Wayland)
-# tient le rôle — client graphique natif (aperçu, archives, recherche),
-# lancé directement par le panel, sans terminal intermédiaire. Chaîne vide
+# Gestionnaire de fichiers (tuile « Fichiers ») : l'EXPLORATEUR YAOR natif
+# tient le rôle (ADR-034 — apps natives d'après les maquettes 2026 ;
+# `yaor-explorateur` accepte un dossier en argument). Luciole (MIT,
+# C++/Wayland) reste disponible en surcharge par profil. Chaîne vide
 # laisse la tuile inerte.
-files = "luciole"
+files = "yaor-explorateur"
 
 # Dock du profil macOS-like (v0.6 étape 2, `yaor-dock`) : barre
 # flottante centrée en bas, sans zone exclusive (les fenêtres gardent

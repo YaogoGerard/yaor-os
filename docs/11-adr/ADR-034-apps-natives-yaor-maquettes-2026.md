@@ -81,3 +81,20 @@ d'applications.
 - **Suivi :** inscrit dans l'index (`00-index.md`) et le registre (décision 56) ;
   la roadmap et le rapport de test suivent les paliers ; mesure PSS consignée à
   chaque incrément ; bascule `[clients] files` à la parité de l'explorateur.
+
+## Note du 16/12/2026 — bascule du rôle `files`
+
+L'explorateur couvre la planche `classique/06` (navigation, trois modes de vue,
+tri, recherche, aperçu, menu contextuel + opérations avec confirmation
+destructive, presse-papiers, barre d'onglets 40). Le porteur a acté le
+16/12/2026 (« on laisse tomber les app externes ») : **`[clients] files`
+bascule de `luciole` à `yaor-explorateur`** (la parité de la planche est atteinte).
+`yaor-explorateur` accepte un dossier en argument (le panel lance
+`yaor-explorateur <chemin>` pour « ouvrir un chemin » / les récents).
+
+`luciole` reste disponible en surcharge par profil (`[clients.macos] files = …`).
+Les rôles `launcher` (fuzzel) et `terminal` (rio) restent tenus par des clients
+tiers **en attendant leurs versions natives** (Spotlight — planche `cupertino/05`
+— et terminal) : les supprimer dejarait ces rôles vides. La bascule suivra à
+parité, comme pour `files`. La revalidation QEMU de l'explorateur (reconstruction
+d'ISO) reste requise avant production.

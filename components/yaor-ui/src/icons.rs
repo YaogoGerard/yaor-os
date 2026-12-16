@@ -467,8 +467,9 @@ pub fn app_style(app_id: &str) -> AppStyle {
         // yazi (client tiers TUI, rôle `files`) : même famille visuelle que
         // l'ancien explorateur YAOR, teinte distincte.
         "yazi" => known(Icon::Folder, 0xFFFFB86B, 0xFFD97706),
-        // luciole (client tiers Wayland, rôle `files` par défaut) : même
-        // famille visuelle ; l'app_id natif Wayland est dev.noctalia.luciole.
+        // luciole (client tiers Wayland, surcharge possible du rôle
+        // `files` — le défaut est l'explorateur YAOR natif, ADR-034) :
+        // même famille visuelle ; app_id natif Wayland dev.noctalia.luciole.
         "luciole" | "dev.noctalia.luciole" | "dev.noctalia.luciole-chooser" => {
             known(Icon::Folder, 0xFFFFB86B, 0xFFD97706)
         }

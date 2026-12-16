@@ -279,7 +279,9 @@ impl Default for ClientsConfig {
             widget: "yaor-widget".to_string(),
             launcher: "fuzzel".to_string(),
             terminal: "rio".to_string(),
-            files: "luciole".to_string(),
+            // Explorateur YAOR natif (ADR-034 — apps natives d'après les
+            // maquettes 2026) ; Luciole reste disponible en surcharge.
+            files: "yaor-explorateur".to_string(),
             by_profile: HashMap::new(),
         }
     }
@@ -911,7 +913,7 @@ mod tests {
         assert_eq!(base.bar, "yaor-panel");
         assert_eq!(base.notifications, "yaor-notifyd");
         assert_eq!(base.dock, "yaor-dock");
-        assert_eq!(base.files, "luciole");
+        assert_eq!(base.files, "yaor-explorateur", "explorateur YAOR natif (ADR-034)");
         assert_eq!(cfg.clients.for_profile(Some(Profile::Classic)), base);
 
         // Surcharge d'un seul rôle pour un seul profil : les autres
@@ -976,10 +978,10 @@ mod tests {
 
     #[test]
     fn clients_fichiers_defaut_et_surcharge() {
-        // Défaut : Luciole (client graphique Wayland, rôle files), lancé
-        // directement par le panel. Chaîne vide = tuile Fichiers inerte.
+        // Défaut : l'explorateur YAOR natif (ADR-034), lancé directement
+        // par le panel. Chaîne vide = tuile Fichiers inerte.
         let cfg = DesktopConfig::parse_str("").unwrap();
-        assert_eq!(cfg.clients.for_profile(None).files, "luciole");
+        assert_eq!(cfg.clients.for_profile(None).files, "yaor-explorateur");
         let cfg = DesktopConfig::parse_str(
             "[clients]\nfiles = \"luciole\"\n[clients.macos]\nfiles = \"/usr/bin/luciole\"\n",
         )

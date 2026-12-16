@@ -558,17 +558,27 @@ fn uptime() -> f64 {
 
 fn main() -> std::process::ExitCode {
     eprintln!("{PROG}: [{:.3}] démarre {VERSION}", uptime());
-    if let Some(arg) = std::env::args().nth(1) {
+    // Argument optionnel : un dossier à ouvrir (le panel lance
+    // `yaor-explorateur <chemin>` pour « ouvrir un chemin » / les récents).
+    let mut start: Option<PathBuf> = None;
+    for arg in std::env::args().skip(1) {
         match arg.as_str() {
             "--version" => {
                 eprintln!("{PROG} {VERSION}");
                 return std::process::ExitCode::SUCCESS;
             }
             "--help" => {
-                eprintln!("{PROG}: explorateur de fichiers YAOR (navigation, liste, tri, recherche)");
+                eprintln!("{PROG}: explorateur de fichiers YAOR [dossier]");
                 return std::process::ExitCode::SUCCESS;
             }
-            _ => eprintln!("{PROG}: argument ignoré : {arg}"),
+            other => {
+                let p = PathBuf::from(other);
+                if p.is_dir() {
+                    start = Some(p);
+                } else {
+                    eprintln!("{PROG}: argument ignoré (dossier absent) : {other}");
+                }
+            }
         }
     }
 
@@ -594,10 +604,12 @@ fn main() -> std::process::ExitCode {
     window.commit();
 
     let (cfg, _) = yaor_config::DesktopConfig::load();
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/root"));
-    let model = ui::Model::new(Theme::from_config(&cfg.theme), home);
+    let start = start.unwrap_or_else(|| {
+        std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/root"))
+    });
+    let model = ui::Model::new(Theme::from_config(&cfg.theme), start);
 
     let mut app = App {
         registry_state: RegistryState::new(&globals),
