@@ -317,12 +317,9 @@ impl Model {
             let fg = if off { dim(th.text_gray, 0.7) } else { th.text_fg };
             p.text(s.label(), M, y + 4, 12, Weight::Regular, fg);
             let (x0, x1) = l.track;
-            p.fill_rrect(rc(x0, y + 8, x1 - x0, 6), 3, th.button_bg);
-            let kx = x0 + (self.fraction(*s) * (x1 - x0) as f64).round() as i32;
-            let col = if off { th.text_gray } else { th.accent };
-            p.fill_rrect(rc(x0, y + 8, (kx - x0).max(0), 6), 3, col);
-            p.fill_circle(kx, y + 11, 9, if off { dim(th.text_gray, 0.8) } else { th.text_fg });
-            p.fill_circle(kx, y + 11, 5, col);
+            // Socle (planches 06 · 13) : rail 4 px deux tons, poignée 14,
+            // état désactivé gommé — la primitive `yaor-ui::widgets`.
+            yaor_ui::widgets::slider(p, &th, x0, y + 9, x1 - x0, self.fraction(*s), off);
             let val = self.display(*s);
             let vw = p.text_width(&val, 12, Weight::Regular);
             p.text(&val, w - M - vw, y + 4, 12, Weight::Regular, fg);
@@ -451,13 +448,14 @@ mod tests {
     fn rendu_identique_avant_et_apres_la_couture_painter() {
         // Empreintes capturées AVANT la migration vers `Painter` (rendu
         // direct dans le tampon) : la couture ne doit changer aucun pixel.
-        // Recapturées le 16/12/2026 après l'alignement de la palette sur les
-        // maquettes 2026 (`yaor-desktop-tokens.md`) : changement de rendu
-        // VOLONTAIRE (jetons), la couture Painter reste neutre par-dessus.
+        // Recapturées le 16/12/2026 : (1) alignement de la palette sur les
+        // maquettes 2026 (`yaor-desktop-tokens.md`), (2) adoption du curseur
+        // du socle (`yaor-ui::widgets::slider`) dans la section Matière.
+        // Changements de rendu VOLONTAIRES ; la couture Painter reste neutre.
         for (n, attendu) in [
-            ("glass-braise", 0xae7081987be26c48u64),
-            ("flat", 0x8a0a466cd717ab6c),
-            ("glass-glacier", 0xfc347045c03ce9af),
+            ("glass-braise", 0xa3ad4dd8e7c0f73cu64),
+            ("flat", 0xee7f974be273499f),
+            ("glass-glacier", 0x2b365c03c75783ab),
         ] {
             let m = model(n);
             let mut cv = vec![0u8; (PREF_W * PREF_H * 4) as usize];

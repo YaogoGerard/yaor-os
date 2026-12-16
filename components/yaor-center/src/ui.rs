@@ -297,7 +297,7 @@ impl Model {
         };
         let vol_ok = self.snap.volume.is_some();
         if vol_ok {
-            self.paint_slider(p, th, l.vol_icon, l.vol_track, vol_icon, vol_pct as f64 / 100.0, true, &format!("{vol_pct} %"));
+            self.paint_slider(p, th, l.vol_icon, l.vol_track, vol_icon, vol_pct as f64 / 100.0, &format!("{vol_pct} %"));
         } else {
             // Pas de carte son : icône grisée + message, SANS curseur (le
             // message était dessiné par-dessus la piste).
@@ -305,7 +305,7 @@ impl Model {
         }
         if let (Some(t), Some(b)) = (l.bri_track, self.snap.backlight.as_ref()) {
             let r = Rect { x: l.vol_icon.x, y: t.2 - 12, w: 24, h: 24 };
-            self.paint_slider(p, th, r, t, Icon::Sun, b.percent() as f64 / 100.0, true, &format!("{} %", b.percent()));
+            self.paint_slider(p, th, r, t, Icon::Sun, b.percent() as f64 / 100.0, &format!("{} %", b.percent()));
         }
         if !vol_ok {
             p.text("Pas de carte son", l.vol_track.0, l.vol_track.2 - 8, 12, Weight::Regular, th.text_gray);
@@ -368,16 +368,12 @@ impl Model {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn paint_slider(&self, p: &mut dyn Painter, th: &Theme, icon_box: Rect, t: (i32, i32, i32), icon: Icon, frac: f64, enabled: bool, value: &str) {
-        let fg = if enabled { th.text_fg } else { th.text_gray };
-        p.icon(icon, icon_box.x, icon_box.y, icon_box.w, fg);
+    fn paint_slider(&self, p: &mut dyn Painter, th: &Theme, icon_box: Rect, t: (i32, i32, i32), icon: Icon, frac: f64, value: &str) {
+        p.icon(icon, icon_box.x, icon_box.y, icon_box.w, th.text_fg);
         let (x0, x1, cy) = t;
-        p.fill_rrect(Rect { x: x0, y: cy - 3, w: x1 - x0, h: 6 }, 3, th.button_bg);
-        let kx = x0 + (frac.clamp(0.0, 1.0) * (x1 - x0) as f64).round() as i32;
-        let col = if enabled { th.accent } else { th.text_gray };
-        p.fill_rrect(Rect { x: x0, y: cy - 3, w: (kx - x0).max(0), h: 6 }, 3, col);
-        p.fill_circle(kx, cy, 9, 0xFFFFFFFF);
-        p.fill_circle(kx, cy, 5, col);
+        // Socle (planche 06) : rail 4 px deux tons + poignée 14 — la
+        // primitive `yaor-ui::widgets` plutôt qu'un dessin propre.
+        yaor_ui::widgets::slider(p, th, x0, cy - yaor_ui::widgets::GAUGE_RAIL / 2, x1 - x0, frac, false);
         let w = p.text_width(value, 11, Weight::Regular);
         p.text(value, x1 + 44 - w, cy - 7, 11, Weight::Regular, th.text_gray);
     }
@@ -524,8 +520,9 @@ mod tests {
         assert!(rec.texts().contains(&"Pas de carte son"));
         assert!(rec.texts().contains(&"Absent"));
         // aucun curseur de volume dessiné : pas de piste sous le message
+        // (rail du socle : 4 px, rayon 2, centré sur la piste).
         let (x0, x1, y) = m.layout(SW).vol_track;
-        assert!(!rec.cmds.iter().any(|c| matches!(c, yaor_ui::Cmd::FillRRect(r, 3, _) if r.x == x0 && r.y == y - 3 && r.w == x1 - x0)), "pas de piste de volume");
+        assert!(!rec.cmds.iter().any(|c| matches!(c, yaor_ui::Cmd::FillRRect(r, 2, _) if r.x == x0 && r.y == y - 2 && r.w == x1 - x0)), "pas de piste de volume");
     }
 
     /// `YAOR_PREVIEW_DIR=/tmp/x cargo test -p yaor-center apercu`

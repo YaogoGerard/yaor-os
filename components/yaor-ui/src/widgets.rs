@@ -188,12 +188,20 @@ pub fn gauge(p: &mut dyn Painter, t: &Theme, x: i32, y: i32, w: i32, frac: f64) 
     }
 }
 
-/// Curseur = jauge + poignée 14 px centrée sur la valeur.
-pub fn slider(p: &mut dyn Painter, t: &Theme, x: i32, y: i32, w: i32, frac: f64) {
+/// Curseur = jauge + poignée 14 px centrée sur la valeur. `off` (socle 13 :
+/// désactivé) gomme l'accent — remplissage et poignée neutres, la position
+/// reste visible.
+pub fn slider(p: &mut dyn Painter, t: &Theme, x: i32, y: i32, w: i32, frac: f64, off: bool) {
     let frac = frac.clamp(0.0, 1.0);
-    gauge(p, t, x, y, w, frac);
+    p.fill_rrect(Rect { x, y, w, h: GAUGE_RAIL }, 2, hairline(0x12));
+    let fw = ((w as f64) * frac).round() as i32;
+    let fill = if off { dim(t.text_gray, 0.55) } else { t.accent };
+    if fw > 0 {
+        p.fill_rrect(Rect { x, y, w: fw, h: GAUGE_RAIL }, 2, fill);
+    }
     let cx = x + ((w as f64) * frac).round() as i32;
-    p.fill_circle(cx, y + GAUGE_RAIL / 2, GAUGE_KNOB / 2, t.text_fg);
+    let knob = if off { dim(t.text_gray, 0.8) } else { t.text_fg };
+    p.fill_circle(cx, y + GAUGE_RAIL / 2, GAUGE_KNOB / 2, knob);
 }
 
 // --- Étiquette d'état (socle 06) --------------------------------------------------
@@ -597,9 +605,24 @@ mod tests {
         let mut buf = bg(&t);
         {
             let mut p = painter(&mut buf);
-            slider(&mut p, &t, 20, 60, 200, 0.5);
+            slider(&mut p, &t, 20, 60, 200, 0.5, false);
         }
         let (kr, kg, kb) = rgb(&buf, 120, 60 + GAUGE_RAIL / 2);
         assert!(kr > 0xC0 && kg > 0xC0 && kb > 0xC0, "poignée claire : {kr},{kg},{kb}");
+        // Remplissage ambre à mi-course.
+        let (fr, _, fb) = rgb(&buf, 60, 60 + GAUGE_RAIL / 2);
+        assert!(fr > 0xC0 && fb < 0x60, "remplissage ambre : {fr},{fb}");
+    }
+
+    #[test]
+    fn curseur_desactive_sans_accent() {
+        let t = Theme::CANONIQUE;
+        let mut buf = bg(&t);
+        {
+            let mut p = painter(&mut buf);
+            slider(&mut p, &t, 20, 60, 200, 0.5, true);
+        }
+        let (fr, fg, fb) = rgb(&buf, 60, 60 + GAUGE_RAIL / 2);
+        assert!(fr < 0xC0 || fb > 0x60, "pas d'ambre désactivé : {fr},{fg},{fb}");
     }
 }
