@@ -251,6 +251,25 @@ session.
 - Le bureau n'est pas un environnement complet : ces limites sont celles admises pour la
   base de migration v0.8.
 
+## 4e. Reconstruction ISO du 16/12/2026 (build ; session en attente)
+
+Reconstruction après les incréments du 16/12 (revues runtime, collage
+Ctrl+Maj+V, `.desktop` natifs, renommage `yaor-explorer`) :
+
+- 04 : phases invalidées rejouées (configure-system — copie rootfs
+  refermée, yaor-components) ; garde passée : « composants YAOR
+  installés » (binaires dont `yaor-explorer`, les trois `yaor-*.desktop`,
+  terminfo xterm-256color).
+- 05 : initramfs régénéré (21:46).
+- 06 : ISO régénérées (21:51 / 21:56), signature ignorée
+  (`YAOR_GPG_KEY` non défini — image de développement, REQ-SW-022 /
+  ADR-007 ouverte).
+- SHA-256 : live `d8c1911679cddebfb0eca7462cc567bd6b5451d6f7b40848424724029e348a42`,
+  desktop `c8bec47a7d7cdf3fd7a70da9ef7a13f9e1b8bd9a0b257f9d111bf48e2323b36a`.
+- **Session QEMU non faite** (porteur) : `qa/qa-components.sh` /
+  `qa/qa-desktop-visual.sh` + check-liste `09` à réaliser ; résultats à
+  consigner ici.
+
 ## 5. Écarts connus
 
 | ID | Écart | Effet | Réponse | Responsable | Échéance |
