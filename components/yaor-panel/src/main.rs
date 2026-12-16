@@ -212,6 +212,25 @@ fn pin_style(label: &str) -> (yaor_ui::icons::AppStyle, bool) {
 const TASKBAR_H: u32 = 48;
 const TB_BTN_W: u32 = 40;
 const TB_BTN_H: u32 = 40;
+/// JumpList (planche `classique/03`, arbitrage du 16/12/2026) : volet de
+/// 300 px ouvert au CLIC DROIT sur une icône de la taskbar — « Nouvelle
+/// fenêtre » puis les fenêtres ouvertes de l'application.
+const JUMPLIST_W: i32 = 300;
+const JUMPLIST_ROW_H: i32 = 32;
+const JUMPLIST_HEADER_H: i32 = 36;
+
+/// Ligne de la JumpList : action « Nouvelle fenêtre » ou fenêtre
+/// ouverte (index dans `entries`, pour l'activation).
+#[derive(Clone, Copy, PartialEq)]
+enum JlRow {
+    NewWindow,
+    Window(usize),
+}
+
+/// Hauteur du volet JumpList : entête + lignes + marge basse 8.
+fn jumplist_height(rows: &[(JlRow, String)]) -> i32 {
+    JUMPLIST_HEADER_H + rows.len() as i32 * JUMPLIST_ROW_H + 8
+}
 /// Pas d'un bouton à l'autre — maquette 2026 : bouton 40 × 40, écart 2.
 const TB_BTN_STEP: u32 = TB_BTN_W + 2;
 /// Position écran du bouton Démarrer / de la première icône d'application,
@@ -674,6 +693,19 @@ struct Panel {
     /// Départ de l'animation d'ouverture du volet (None = pas d'animation
     /// en cours ; remise à zéro à la fermeture).
     menu_anim: Option<std::time::Instant>,
+    /// JumpList ouverte (couche Overlay, clic droit taskbar — planche
+    /// `classique/03`) : surface, lignes affichées, application visée et
+    /// abscisse d'ancrage (marge gauche au positionnement).
+    jumplist: Option<LayerSurface>,
+    /// Index de l'entrée de taskbar visée (None quand le volet est fermé).
+    jumplist_idx: Option<usize>,
+    /// Lignes affichées : `(ligne, libellé)` — le libellé est résolu à
+    /// l'ouverture (titre de fenêtre ou « Nouvelle fenêtre »).
+    jumplist_rows: Vec<(JlRow, String)>,
+    jumplist_app: String,
+    /// app_id visé (lancement « Nouvelle fenêtre » via le catalogue).
+    jumplist_app_id: String,
+    jumplist_x: i32,
     /// Catalogue des applications installées (v0.8 lot A) — scanné au
     /// démarrage depuis les `.desktop` ; recherche et liste complète.
     apps: Vec<yaor_assets::AppEntry>,
@@ -1086,6 +1118,43 @@ fn paint_menu(
             yaor_ui::draw_icon(canvas, cw, ch, yaor_ui::Icon::Power, px + 12, y + 7, 16, th().accent);
             text::draw_text(canvas, cw, ch, label, px + 36, y + 9, 12, Weight::Regular, th().text_fg);
         }
+    }
+}
+
+/// Libellé lisible d'un app_id absent du catalogue : dernier segment
+/// capitalisé (ex. `dev.noctalia.luciole` → `Luciole`).
+fn app_label_from_app_id(app_id: &str) -> String {
+    let last = app_id.rsplit('.').next().unwrap_or(app_id);
+    let mut c = last.chars();
+    match c.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + c.as_str(),
+        None => String::new(),
+    }
+}
+
+/// Rendu de la JumpList (planche `classique/03`) : entête (nom de
+/// l'application) puis les lignes — « Nouvelle fenêtre » et les fenêtres
+/// ouvertes. Pur : aucune dépendance Wayland (testé hors session).
+fn paint_jumplist(
+    canvas: &mut [u8],
+    cw: i32,
+    ch: i32,
+    app_label: &str,
+    rows: &[(JlRow, String)],
+    origin: (i32, i32),
+) {
+    paint_bg(canvas, cw, ch, origin, th_radius());
+    // Entête : nom de l'application, séparateur 1 px.
+    text::draw_text(canvas, cw, ch, app_label, 14, 10, 12, Weight::Bold, th().text_fg);
+    fill_rect(canvas, cw, ch, 10, JUMPLIST_HEADER_H - 4, cw - 20, 1, th().separator);
+    for (idx, (row, label)) in rows.iter().enumerate() {
+        let y = JUMPLIST_HEADER_H + idx as i32 * JUMPLIST_ROW_H;
+        let (icon, color) = match row {
+            JlRow::NewWindow => (yaor_ui::Icon::Plus, th().accent),
+            JlRow::Window(_) => (yaor_ui::Icon::Window, th().text_gray),
+        };
+        yaor_ui::draw_icon(canvas, cw, ch, icon, 14, y + 7, 18, color);
+        text::draw_text(canvas, cw, ch, label, 42, y + 9, 12, Weight::Regular, th().text_fg);
     }
 }
 
@@ -1802,19 +1871,30 @@ impl Panel {
     /// puis activation — via le protocole foreign-toplevel (1b.c).
     /// Le groupe est centré : la position de la première icône vient du
     /// dernier rendu (`TB_APPS_X`).
-    fn taskbar_click(&mut self, x: u32) {
+    /// Index de l'entrée de taskbar sous l'abscisse `x` (None hors
+    /// icône) — partagé par le clic gauche (activation) et le clic
+    /// droit (JumpList, planche `classique/03`).
+    fn taskbar_idx_at(&self, x: i32) -> Option<usize> {
         let apps_x = TB_APPS_X.load(std::sync::atomic::Ordering::Relaxed);
-        if apps_x < 0 || (x as i32) < apps_x {
+        if apps_x < 0 || x < apps_x {
+            return None;
+        }
+        let rel = x - apps_x;
+        let idx = rel / TB_BTN_STEP as i32;
+        if rel % TB_BTN_STEP as i32 >= TB_BTN_W as i32 {
+            return None;
+        }
+        if idx < 0 || idx as usize >= self.entries.len() {
+            return None;
+        }
+        Some(idx as usize)
+    }
+
+    fn taskbar_click(&mut self, x: u32) {
+        let Some(idx) = self.taskbar_idx_at(x as i32) else {
             eprintln!("{PROG}: [{:.3}] taskbar : clic hors icône x={x}", uptime());
             return;
-        }
-        let rel = x as i32 - apps_x;
-        let idx = rel / TB_BTN_STEP as i32;
-        let within = rel % (TB_BTN_STEP as i32) < TB_BTN_W as i32;
-        if !within {
-            eprintln!("{PROG}: [{:.3}] taskbar : clic hors bouton x={x}", uptime());
-            return;
-        }
+        };
         let Some(seat) = self.seat_object.clone() else {
             eprintln!("{PROG}: [{:.3}] taskbar : seat absent", uptime());
             return;
@@ -2130,6 +2210,114 @@ impl Panel {
         // au configure) ; `anim_ms = 0` la coupe sans rien dessiner d'autre.
         self.menu_anim = Some(std::time::Instant::now());
         self.menu = Some(layer);
+        // Les deux surfaces sont exclusives au clavier : l'une ferme
+        // l'autre (jamais superposées).
+        self.close_jumplist();
+    }
+
+    /// JumpList (planche `classique/03`) : volet 300 px au-dessus de
+    /// l'icône `idx` de la taskbar — « Nouvelle fenêtre » (si l'app est
+    /// au catalogue) puis les fenêtres ouvertes de cette application.
+    /// Un second clic droit sur la même icône la replie.
+    fn open_jumplist(&mut self, qh: &QueueHandle<Self>, idx: usize, icon_x: i32) {
+        if let Some(open_idx) = self.jumplist_open_idx() {
+            if open_idx == idx {
+                self.close_jumplist();
+                return;
+            }
+            self.close_jumplist();
+        }
+        let Some(entry) = self.entries.get(idx) else {
+            return;
+        };
+        let app_id = entry.app_id.clone();
+        let app_label = self
+            .apps
+            .iter()
+            .find(|a| a.id == app_id)
+            .map(|a| a.name.clone())
+            .unwrap_or_else(|| app_label_from_app_id(&app_id));
+        let mut rows: Vec<(JlRow, String)> = Vec::new();
+        if self.apps.iter().any(|a| a.id == app_id) {
+            rows.push((JlRow::NewWindow, "Nouvelle fenêtre".to_string()));
+        }
+        for (i, e) in self.entries.iter().enumerate() {
+            if e.app_id == app_id {
+                let title = if e.title.is_empty() {
+                    app_label.clone()
+                } else {
+                    e.title.clone()
+                };
+                rows.push((JlRow::Window(i), title));
+            }
+        }
+        if rows.is_empty() {
+            return;
+        }
+        // Position : centré sur l'icône, borné dans l'écran.
+        let (sw, _) = screen();
+        let w = JUMPLIST_W;
+        let x = (icon_x + TB_BTN_W as i32 / 2 - w / 2).clamp(8, sw - w - 8);
+        let h = jumplist_height(&rows);
+        self.jumplist_rows = rows;
+        self.jumplist_app = app_label;
+        self.jumplist_app_id = app_id;
+        self.jumplist_x = x;
+        let surface = self.compositor.create_surface(qh);
+        let layer = self
+            .layer_shell
+            .create_layer_surface(qh, surface, Layer::Overlay, Some("yaor-panel-jumplist"), None);
+        // Ancré BAS + GAUCHE : la marge gauche place le volet au-dessus
+        // de l'icône (la zone exclusive de la taskbar est soustraite par
+        // la layer map, d'où la marge basse TASKBAR_H + MENU_GAP).
+        layer.set_anchor(Anchor::BOTTOM | Anchor::LEFT);
+        layer.set_margin(0, 0, TASKBAR_H as i32 + MENU_GAP, x);
+        layer.set_size(w as u32, h as u32);
+        layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
+        layer.commit();
+        eprintln!(
+            "{PROG}: [{:.3}] jumplist ouverte idx={idx} x={x} h={h}",
+            uptime()
+        );
+        self.jumplist_idx = Some(idx);
+        self.jumplist = Some(layer);
+        self.close_menu();
+    }
+
+    /// Index de l'entrée visée par la JumpList ouverte (None si fermée).
+    fn jumplist_open_idx(&self) -> Option<usize> {
+        self.jumplist.is_some().then_some(self.jumplist_idx?)
+    }
+
+    fn close_jumplist(&mut self) {
+        if self.jumplist.take().is_some() {
+            self.jumplist_idx = None;
+            self.jumplist_rows.clear();
+            self.jumplist_app.clear();
+            self.jumplist_app_id.clear();
+            eprintln!("{PROG}: [{:.3}] jumplist fermée", uptime());
+        }
+    }
+
+    /// Rendu du volet JumpList ouvert (buffer dédié, sans animation :
+    /// le planche ne fixe pas de durée pour ce volet).
+    fn draw_jumplist(&mut self, layer: &LayerSurface) {
+        let rows = self.jumplist_rows.clone();
+        let w = JUMPLIST_W;
+        let h = jumplist_height(&rows);
+        self.ensure_pool(w, h);
+        let stride = w * 4;
+        let (buffer, canvas) = self
+            .pool
+            .create_buffer(w, h, stride, wl_shm::Format::Argb8888)
+            .expect("création du buffer jumplist");
+        let (_, sh) = screen();
+        let origin = (self.jumplist_x, sh - TASKBAR_H as i32 - MENU_GAP - h);
+        paint_jumplist(canvas, w, h, &self.jumplist_app, &rows, origin);
+        layer.wl_surface().damage_buffer(0, 0, w, h);
+        buffer.attach_to(layer.wl_surface()).expect("attach jumplist");
+        layer.commit();
+        eprintln!("{PROG}: [{:.3}] jumplist : rendu {}x{}", uptime(), w, h);
     }
 
     /// Lance une app de démo du menu (env hérité : WAYLAND_DISPLAY,
@@ -2297,6 +2485,11 @@ impl LayerShellHandler for Panel {
             if let Some(dlg) = self.dialog.clone() {
                 self.draw_dialog(&dlg);
             }
+        } else if Some(layer.wl_surface()) == self.jumplist.as_ref().map(|j| j.wl_surface()) {
+            // JumpList : taille demandée honorée → premier rendu.
+            if let Some(jl) = self.jumplist.clone() {
+                self.draw_jumplist(&jl);
+            }
         } else if self.menu.is_some() {
             // Volet menu : taille demandée honorée → premier rendu.
             let (mw, mh) = (configure.new_size.0, configure.new_size.1);
@@ -2394,6 +2587,13 @@ impl KeyboardHandler for Panel {
         _: u32,
         event: KeyEvent,
     ) {
+        // JumpList ouverte (clavier exclusif) : Échap la replie.
+        if self.jumplist.is_some() {
+            if event.keysym == Keysym::Escape {
+                self.close_jumplist();
+            }
+            return;
+        }
         // Menu ouvert (clavier exclusif) : saisie de la recherche,
         // Entrée lance le premier résultat, Échap dépile (sous-menu
         // power → recherche → fermeture).
@@ -2599,9 +2799,70 @@ impl PointerHandler for Panel {
                             eprintln!("{PROG}: [{:.3}] tray : centre de contrôle", uptime());
                             self.launch("yaor-center");
                         } else {
+                            self.close_jumplist();
                             self.taskbar_click(x as u32);
                         }
+                    } else if button == 0x111 {
+                        // Clic droit sur une icône : JumpList 300 px
+                        // (planche `classique/03`) au-dessus de l'icône.
+                        if let Some(idx) = self.taskbar_idx_at(x as i32) {
+                            let apps_x = TB_APPS_X.load(std::sync::atomic::Ordering::Relaxed);
+                            let icon_x = apps_x + idx as i32 * TB_BTN_STEP as i32;
+                            self.open_jumplist(qh, idx, icon_x);
+                        }
                     }
+                }
+            } else if let Some(jl) = self.jumplist.clone() {
+                if event.surface == *jl.wl_surface() {
+                    if let Press { button, .. } = event.kind {
+                        if button == 0x110 {
+                            // Ligne cliquée : « Nouvelle fenêtre » (lancement
+                            // catalogue) ou fenêtre (activation). Hors lignes :
+                            // repli du volet.
+                            let yi = y as i32;
+                            let row = if yi >= JUMPLIST_HEADER_H {
+                                ((yi - JUMPLIST_HEADER_H) / JUMPLIST_ROW_H) as usize
+                            } else {
+                                usize::MAX
+                            };
+                            if let Some(jr) = self.jumplist_rows.get(row).map(|(jr, _)| *jr) {
+                                match jr {
+                                    JlRow::NewWindow => {
+                                        if let Some(app) =
+                                            self.apps.iter().find(|a| a.id == self.jumplist_app_id).cloned()
+                                        {
+                                            eprintln!(
+                                                "{PROG}: [{:.3}] jumplist : nouvelle fenêtre {}",
+                                                uptime(),
+                                                app.name
+                                            );
+                                            self.launch_catalog_app(&app);
+                                        }
+                                    }
+                                    JlRow::Window(i) => {
+                                        if let (Some(seat), Some(entry)) =
+                                            (self.seat_object.clone(), self.entries.get(i))
+                                        {
+                                            if entry.minimized {
+                                                entry.handle.unset_minimized();
+                                            }
+                                            entry.handle.activate(&seat);
+                                            eprintln!(
+                                                "{PROG}: [{:.3}] jumplist : activation idx={i}",
+                                                uptime()
+                                            );
+                                        }
+                                    }
+                                }
+                                self.close_jumplist();
+                                return;
+                            }
+                            self.close_jumplist();
+                        } else if button == 0x111 {
+                            self.close_jumplist();
+                        }
+                    }
+                    return;
                 }
             } else if let Some(menu) = self.menu.clone() {
                 if event.surface == *menu.wl_surface() {
@@ -3152,6 +3413,12 @@ fn main() -> std::process::ExitCode {
         profile: cfg.profile.name,
         menu: None,
         menu_anim: None,
+        jumplist: None,
+        jumplist_idx: None,
+        jumplist_rows: Vec::new(),
+        jumplist_app: String::new(),
+        jumplist_app_id: String::new(),
+        jumplist_x: 0,
         apps: yaor_assets::applications(),
         search: String::new(),
         power_open: false,
@@ -3310,6 +3577,26 @@ mod tests {
         assert!(bas_grille < MENU_RECENT_LABEL_Y, "la grille précède « Recommandé »");
         assert!(MENU_RECENT_LABEL_Y < MENU_H as i32 - MENU_FOOTER_H, "« Recommandé » au-dessus du footer");
         assert!(menu_recent_capacity() >= 1, "au moins une ligne de récent");
+    }
+
+    /// Planche `classique/03` : JumpList de 300 px au clic droit —
+    /// hauteur = entête + lignes + marge, libellé d'app lisible.
+    #[test]
+    fn jumplist_planche_03() {
+        assert_eq!(JUMPLIST_W, 300, "volet 300 px (arbitrage 16/12/2026)");
+        let rows = vec![
+            (JlRow::NewWindow, "Nouvelle fenêtre".to_string()),
+            (JlRow::Window(0), "Luciole — Documents".to_string()),
+        ];
+        assert_eq!(jumplist_height(&rows), JUMPLIST_HEADER_H + 2 * JUMPLIST_ROW_H + 8);
+        assert_eq!(app_label_from_app_id("dev.noctalia.luciole"), "Luciole");
+        assert_eq!(app_label_from_app_id("rio"), "Rio");
+        // Rendu pur : le volet peint autre chose que du vide.
+        let (w, h) = (JUMPLIST_W, jumplist_height(&rows));
+        let mut cv = vec![0u8; (w * h * 4) as usize];
+        paint_jumplist(&mut cv, w, h, "Luciole", &rows, (0, 0));
+        let opaque = cv.chunks_exact(4).filter(|p| p[3] > 0).count();
+        assert!(opaque > (w * h / 2) as usize, "volet peint");
     }
 
     /// Section « Recommandé » : parsement XBEL minimal (chemins `file://`,
