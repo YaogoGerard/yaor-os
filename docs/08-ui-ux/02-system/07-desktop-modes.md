@@ -1,6 +1,6 @@
 # Modes de bureau : YAOR OS
 
-> **Version** 0.4 · **Statut** En relecture · **Dernière mise à jour** 05/12/2026
+> **Version** 0.5 · **Statut** En relecture · **Dernière mise à jour** 16/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -23,10 +23,12 @@ Rendu : `maquettes/ui-ux/screens/classique/07-ecran.png`.
 
 - **Taskbar en bas, façon Windows 11** : groupe **centré** — bouton
   Démarrer (emblème), bouton Recherche puis cibles 40×40 (icône réelle
-  de chaque application, soulignement ambre de la fenêtre active ; un
-  clic sur l'application déjà active la **minimise**, comme Windows 11) —
-  et zone d'état à droite (réseau, son, batterie, heure et date
-  empilées ; le tray ouvre le centre de contrôle) ;
+  de chaque application ; indicateur d'état 12 × 2 sous l'icône — barre
+  courte grise pour une fenêtre ouverte, barre pleine ambre pour la
+  fenêtre active ; un clic sur l'application déjà active la
+  **minimise**, comme Windows 11) — et zone d'état à droite (réseau,
+  son, batterie, heure et date empilées ; le tray ouvre le centre de
+  contrôle) ;
 - **Menu d'applications** centré au-dessus de la taskbar (champ de
   recherche qui ouvre le lanceur, épinglées) ;
 - **Fenêtres flottantes** : placement libre centré, empilement,
@@ -66,22 +68,23 @@ Rendu : `maquettes/ui-ux/screens/cupertino/07-ecran.png`.
   (Fichiers, Terminal, Réglages) puis applications ouvertes non épinglées
   — une tuile par application, comme macOS —, icône réelle (repli
   tuile-glyphe), lanceur YAOR (ouvre le lanceur d'applications),
-  point d'état, survol qui soulève la tuile ; cliquer une application
-  fermée la lance, une application ouverte la restaure/active ;
+  point d'état, survol qui soulève la tuile (1.0 → 1.2 en 150 ms) et
+  pastille d'app active qui grandit depuis la ligne basse (150 ms) ;
+  cliquer une application fermée la lance, une application ouverte la
+  restaure/active ;
 - **Fenêtres flottantes** aux « feux tricolores » macOS (rouge fermer,
   jaune minimiser, vert agrandir, à gauche, grisés sans focus) ;
 - **Dialog « Profils de bureau »** : cartes Classique / macOS-like /
   Tiling avec badge **Actif**, `Annuler` / `Appliquer`.
 
-État : **livré** — barre de menus, dock centré et dialog « Profils de bureau » (étape 2 et 3), rendu v0.7 « Braise ». Preuve historique : `t-yaor-profil` **24/24 + 3** et `t-yaor-launcher` **24/24 + 6/6**, consignés dans `01-product/06-milestones.md` (harnais hors dépôt) ; `06-testing/04-evidence-graphics.md` ne couvre pas le dock ni le changement de profil.
+État : **livré** — barre de menus, dock centré et dialog « Profils de bureau » (étape 2 et 3), rendu v0.8 « maquettes 2026 » (ambre `#E8862E`, ADR-033). Preuve historique : `t-yaor-profil` **24/24 + 3** et `t-yaor-launcher` **24/24 + 6/6**, consignés dans `01-product/06-milestones.md` (harnais hors dépôt) ; `06-testing/04-evidence-graphics.md` ne couvre pas le dock ni le changement de profil.
 
 ## Tiling — REQ-SW-010, TEST-UI-003
 
 Rendu : `maquettes/ui-ux/screens/tiling/07-ecran.png`.
 
 - **Fenêtres organisées automatiquement** : maître + pile (layout
-  `master-stack`, ratio et gaps configurables — 12 px par défaut, comme
-  la maquette) ;
+  `master-stack`, ratio 58 % et gaps 8 — maquette Tiling 2026) ;
 - **Barre supérieure** : espaces de travail (1-5), titre de la
   fenêtre focusée — repli sur le nom de l'application quand le client
   ne publie pas de titre (cas de Rio), comme la barre de Hyprland —,
