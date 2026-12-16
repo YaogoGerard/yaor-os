@@ -1809,9 +1809,9 @@ impl Panel {
                 paint_bg(canvas, w, h, ((sw - w) / 2, (sh - h) / 2), th_radius() + 4);
             } else {
                 fill_rect(canvas, w, h, 0, 0, w, h, th().panel_bg);
-                // Cadre du dialog (liseré ambre).
-                fill_rrect(canvas, w, h, 0, 0, DLG_W as i32, DLG_H as i32, 14, th().accent);
-                fill_rrect(canvas, w, h, 1, 1, DLG_W as i32 - 2, DLG_H as i32 - 2, 13, th().panel_bg);
+                // Cadre du dialog (liseré ambre) — maquette 2026 : rounded 18.
+                fill_rrect(canvas, w, h, 0, 0, DLG_W as i32, DLG_H as i32, 18, th().accent);
+                fill_rrect(canvas, w, h, 1, 1, DLG_W as i32 - 2, DLG_H as i32 - 2, 17, th().panel_bg);
             }
             // Entête : pastilles feux tricolores + titre centré.
             fill_circle(canvas, w, h, 26, 18, 5, th().accent);
