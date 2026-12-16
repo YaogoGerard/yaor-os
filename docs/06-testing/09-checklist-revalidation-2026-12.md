@@ -25,9 +25,10 @@ natifs (terminal, spotlight, explorateur), collage Ctrl+Maj+V, entrées
 | Sonde | Jeton |
 |---|---|
 | yaor-terminal | « configure » + « shell : pid » (pty attaché) |
-| yaor-terminal collage | « collage : N octets » — en session : Ctrl+Maj+C puis Ctrl+Maj+V |
+| yaor-terminal collage (manuel) | « collage : N octets » — en session : Ctrl+Maj+C puis Ctrl+Maj+V |
 | yaor-explorer | « app_id=yaor-files » |
-| yaor-spotlight / yaor-palette | « configuré » ; instance unique « déjà lanc » |
+| yaor-spotlight | « configuré » ; instance unique « déjà lanc » |
+| yaor-palette | « configuré » (l'instance unique n'est sondée que centre + spotlight) |
 | catalogue freedesktop | `yaor-files.desktop`, `yaor-terminal.desktop`, `yaor-settings.desktop` présents ; binaires `yaor-explorer`, `yaor-terminal`, `yaor-settings` installés |
 | profils à chaud | jetons de bascule `yaor-ctl profile set` (couverts par `qa-desktop-visual.sh` § 2) |
 
