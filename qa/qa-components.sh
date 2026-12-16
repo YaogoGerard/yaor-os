@@ -49,7 +49,7 @@ done
 
 # --- clients xdg-shell natifs (ADR-034) : terminal + explorateur
 # démarrent, se configurent ; le terminal attache en plus son shell (pty).
-for tool in "yaor-terminal" "yaor-explorateur /tmp"; do
+for tool in "yaor-terminal" "yaor-explorer /tmp"; do
   name=$(echo "$tool" | cut -d' ' -f1)
   $tool 2>/tmp/qa-$name.err &
   pid=$!
@@ -59,7 +59,7 @@ for tool in "yaor-terminal" "yaor-explorateur /tmp"; do
   if [ "$name" = "yaor-terminal" ]; then
     grep -q "shell : pid" /tmp/qa-$name.err && ok "terminal : shell attaché (pty)" || ko "terminal : pas de shell : $(tail -2 /tmp/qa-$name.err | tr '\n' ' ')"
   fi
-  if [ "$name" = "yaor-explorateur" ]; then
+  if [ "$name" = "yaor-explorer" ]; then
     grep -q "app_id=yaor-files" /tmp/qa-$name.err && ok "explorateur : app_id yaor-files" || ko "explorateur : app_id absent"
   fi
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null

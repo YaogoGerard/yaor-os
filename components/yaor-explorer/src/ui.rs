@@ -1,4 +1,4 @@
-// yaor-explorateur — modèle et rendu (PURS, testables sans session).
+// yaor-explorer — modèle et rendu (PURS, testables sans session).
 //
 // Géométrie de la planche `classique/06` (arbitrage note bis ADR-033 :
 // les planches détaillées font foi) : barre de commandes 44, fil d'Ariane
@@ -3295,7 +3295,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// `YAOR_PREVIEW_DIR=/tmp/x cargo test -p yaor-explorateur apercu` :
+    /// `YAOR_PREVIEW_DIR=/tmp/x cargo test -p yaor-explorer apercu` :
     /// l'explorateur sur un dossier échantillon, dans les TROIS vues
     /// (liste / icônes / compacte), pour la revue visuelle hors QEMU.
     #[test]

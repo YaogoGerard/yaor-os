@@ -55,7 +55,7 @@ d'applications.
    pixel (onglets 40, commandes 44, fil d'Ariane 34, volets 240 / 280, état 28,
    ligne 30), primitives du socle (`yaor-ui::widgets`) plutôt que rendu propre.
 2. **L'ADR-031 est amendé pour les rôles d'applications** : l'app native tient le
-   rôle par défaut (`[clients] files` → `yaor-explorateur` à parité) ; `luciole`,
+   rôle par défaut (`[clients] files` → `yaor-explorer` à parité) ; `luciole`,
    `rio`, `fuzzel` restent des options surchargeables par profil. Un seul client
    tient un rôle à l'exécution (pas de double fournisseur).
 3. **Pile héritée** : sctk + `wl_shm` + `yaor-ui`, fenêtre xdg régulière décorée par
@@ -88,9 +88,9 @@ L'explorateur couvre la planche `classique/06` (navigation, trois modes de vue,
 tri, recherche, aperçu, menu contextuel + opérations avec confirmation
 destructive, presse-papiers, barre d'onglets 40). Le porteur a acté le
 16/12/2026 (« on laisse tomber les app externes ») : **`[clients] files`
-bascule de `luciole` à `yaor-explorateur`** (la parité de la planche est atteinte).
-`yaor-explorateur` accepte un dossier en argument (le panel lance
-`yaor-explorateur <chemin>` pour « ouvrir un chemin » / les récents).
+bascule de `luciole` à `yaor-explorer`** (la parité de la planche est atteinte).
+`yaor-explorer` accepte un dossier en argument (le panel lance
+`yaor-explorer <chemin>` pour « ouvrir un chemin » / les récents).
 
 `luciole` reste disponible en surcharge par profil (`[clients.macos] files = …`).
 Les rôles `launcher` (fuzzel) et `terminal` (rio) restent tenus par des clients
@@ -173,7 +173,7 @@ que l'exécutable (« div » et « onglet » désignent des commandes masquées)
 ## Note du 16/12/2026 — vue arborescence de l'explorateur (planche `tiling/06`)
 
 La planche tiling/06 (« Arborescence & détail ») est couverte par
-`yaor-explorateur` — quatrième mode de vue, « le même principe sur tous les
+`yaor-explorer` — quatrième mode de vue, « le même principe sur tous les
 modes de vue » (planche classique/06) :
 
 - **Géométrie planche** : « rangée 28 · retrait 14 », guides verticaux 1 px
@@ -260,7 +260,7 @@ renvoyaient rien.
 Trois entrées sont donc livrées dans `config/rootfs/usr/share/applications`
 (copiées par la phase configure-system) :
 
-- `yaor-files.desktop` — `Name=Fichiers`, `Exec=yaor-explorateur` ;
+- `yaor-files.desktop` — `Name=Fichiers`, `Exec=yaor-explorer` ;
 - `yaor-terminal.desktop` — `Name=Terminal`, `Exec=yaor-terminal` ;
 - `yaor-settings.desktop` — `Name=Réglages`, `Exec=yaor-settings`,
   `Icon=yaor-settings` (SVG déjà posé par la phase icon-cache).
@@ -305,3 +305,13 @@ Les écarts consignés du palier 2 restent inchangés (OSC 52, sixel /
 graphics, splits, couleur quantifiée, régions de défilement, graisse
 synthétique). Tests : `nettoyage_paste`, Ctrl+Maj+V consommé ; la
 validation en session reste la revalidation QEMU.
+
+## Note du 16/12/2026 — renommage `yaor-explorateur` → `yaor-explorer`
+
+Convention du dépôt : le code (noms de fichiers, symboles, options)
+s'écrit en anglais (docs/12-contributing/02-commits.md) — or le nom du
+comportait en français. Renommage du crate, du binaire, du rôle compilé
+(`[clients] files` par défaut), de l'`Exec` du `.desktop`, des sondes
+QA, des gardes du build et de la documentation. Inchangés : l'app_id
+« yaor-files » et l'id `.desktop` « yaor-files » (mappés par le panel),
+et le nom affiché « Fichiers » (maquette `classique/06`).

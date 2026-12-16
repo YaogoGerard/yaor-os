@@ -411,7 +411,7 @@ struct Entry {
 /// réelles) ; luciole/rio restent en surcharge : leurs tuiles
 /// apparaissent alors comme applications ouvertes non épinglées.
 const PINNED: &[(&str, &str)] = &[
-    ("yaor-files", "yaor-explorateur"),
+    ("yaor-files", "yaor-explorer"),
     ("yaor-terminal", "yaor-terminal"),
     ("yaor-settings", "yaor-settings"),
 ];

@@ -261,7 +261,7 @@ mod tests {
                 "yaor-files.desktop",
                 "yaor-files",
                 "Fichiers",
-                "yaor-explorateur",
+                "yaor-explorer",
             ),
             (
                 "yaor-terminal.desktop",

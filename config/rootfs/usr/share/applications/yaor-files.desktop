@@ -5,6 +5,6 @@ Type=Application
 Name=Fichiers
 GenericName=Gestionnaire de fichiers
 Comment=Parcourir les dossiers du bureau YAOR
-Exec=yaor-explorateur
+Exec=yaor-explorer
 Categories=System;Filesystem;
 Keywords=files;dossier;fichiers;

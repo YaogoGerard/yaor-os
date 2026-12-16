@@ -1,4 +1,4 @@
-# yaor-explorateur — explorateur de fichiers natif YAOR (ADR-034,
+# yaor-explorer — explorateur de fichiers natif YAOR (ADR-034,
 # maquette `classique/06` : « L'explorateur YAOR applique le même principe
 # sur tous les modes de vue »). Client xdg-shell régulier (fenêtre décorée
 # par le SSD du compositor), rendu wl_shm au rastérisateur yaor-ui — même
@@ -13,7 +13,7 @@
 # Membre du workspace des composants internes (components/) — dépendances
 # externes : arbre vendu de Smithay 0.7.0 (ADR-018), comme yaor-settings.
 [package]
-name = "yaor-explorateur"
+name = "yaor-explorer"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

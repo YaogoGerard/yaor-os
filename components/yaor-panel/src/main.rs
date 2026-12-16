@@ -2949,7 +2949,7 @@ impl PointerHandler for Panel {
                                         match *label {
                                             "Fichiers" => {
                                                 // Gestionnaire de fichiers : rôle `files`
-                                                // de [clients] (yaor-explorateur par défaut —
+                                                // de [clients] (yaor-explorer par défaut —
                                                 // ADR-034). C'est un client graphique
                                                 // Wayland : on le lance directement, sans
                                                 // terminal intermédiaire.

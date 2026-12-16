@@ -1,4 +1,4 @@
-// yaor-explorateur — explorateur de fichiers natif du bureau YAOR
+// yaor-explorer — explorateur de fichiers natif du bureau YAOR
 // (ADR-034, maquette `classique/06` : « L'explorateur YAOR applique le
 // même principe sur tous les modes de vue »).
 //
@@ -22,7 +22,7 @@
 // désélectionne, les caractères imputés filtrent (comportement Finder).
 // Molette : défilement par rangées.
 //
-// Journal : stderr préfixé « yaor-explorateur: » (jetons QA courts).
+// Journal : stderr préfixé « yaor-explorer: » (jetons QA courts).
 // Connexion : WAYLAND_DISPLAY sous XDG_RUNTIME_DIR (socket du
 // compositor). Modèle : yaor-settings (sctk 0.19, MIT © Smithay).
 
@@ -60,7 +60,7 @@ use wayland_client::{
 };
 use yaor_ui::Theme;
 
-const PROG: &str = "yaor-explorateur";
+const PROG: &str = "yaor-explorer";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// app_id : le panel mappe déjà « yaor-files » (libellé « Fichiers »,
 /// icône dossier) — aucune modification du shell requise.
@@ -690,7 +690,7 @@ fn uptime() -> f64 {
 fn main() -> std::process::ExitCode {
     eprintln!("{PROG}: [{:.3}] démarre {VERSION}", uptime());
     // Argument optionnel : un dossier à ouvrir (le panel lance
-    // `yaor-explorateur <chemin>` pour « ouvrir un chemin » / les récents).
+    // `yaor-explorer <chemin>` pour « ouvrir un chemin » / les récents).
     let mut start: Option<PathBuf> = None;
     for arg in std::env::args().skip(1) {
         match arg.as_str() {
