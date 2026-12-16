@@ -10,7 +10,8 @@
 //
 // Clavier : texte UTF-8, Ctrl+lettre (octets de contrôle), Retour,
 // BackSpace, Tab, Échap, flèches/origines/pages (séquences CSI),
-// F1-F12.
+// F1-F12. Accords du terminal : Ctrl+Maj+C (copie de la sélection),
+// Ctrl+Maj+V (collage de la presse-papiers Wayland).
 //
 // Journal : stderr préfixé « yaor-terminal: » (jetons QA courts).
 // app_id « yaor-terminal » (tuile-glyphe Terminal dans le socle).
@@ -18,7 +19,7 @@
 mod font;
 mod vt;
 
-use std::os::fd::{AsRawFd, RawFd};
+use std::os::fd::{AsFd, AsRawFd, FromRawFd, RawFd};
 use std::os::raw::c_char;
 
 use smithay_client_toolkit::{
@@ -47,10 +48,10 @@ use wayland_client::{
     globals::registry_queue_init,
     protocol::{
         wl_data_device::WlDataDevice, wl_data_device_manager::WlDataDeviceManager,
-        wl_data_source::WlDataSource, wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm,
-        wl_surface,
+        wl_data_offer::WlDataOffer, wl_data_source::WlDataSource, wl_keyboard, wl_output,
+        wl_pointer, wl_seat, wl_shm, wl_surface,
     },
-    Connection, Dispatch, QueueHandle,
+    Connection, Dispatch, Proxy, QueueHandle,
 };
 use yaor_ui::{CpuPainter, Painter};
 
@@ -111,6 +112,10 @@ struct App {
     data_manager: Option<WlDataDeviceManager>,
     data_device: Option<WlDataDevice>,
     clip: Option<(WlDataSource, String)>,
+    /// Presse-papiers en réception (Ctrl+Maj+V) : dernière offre de la
+    /// sélection et ses types mime proposés.
+    paste_offer: Option<WlDataOffer>,
+    paste_mimes: Vec<String>,
     dragging: bool,
     /// Redessin en attente (bridage par frame — revue 16/12/2026 M2 :
     /// un `cat` volumineux ne déclenche qu'un commit par passe du
@@ -434,6 +439,116 @@ impl App {
         eprintln!("{PROG}: [{:.3}] copie : {} octets", uptime(), text.len());
         self.clip = Some((source, text));
     }
+
+    /// Ctrl+Maj+V : la sélection Wayland devient le flux du shell.
+    /// L'offre vient de `data_offer` (compositor) ; le pipe est créé par
+    /// le collant (protocole `wl_data_offer.receive`) ; lecture bornée
+    /// (poll à intervalle de 200 ms, plafond 1 Mio — un source figé ne
+    /// gèle pas la boucle), nettoyage, écriture au PTY. Sans offre ou
+    /// sans donnée : rien, journalisé (jamais simulé).
+    fn paste_selection(&mut self) {
+        let Some(offer) = self.paste_offer.clone() else {
+            eprintln!(
+                "{PROG}: [{:.3}] collage : aucune offre (presse-papiers vide)",
+                uptime()
+            );
+            return;
+        };
+        let mime = self
+            .paste_mimes
+            .iter()
+            .find(|m| m.as_str() == "text/plain")
+            .or_else(|| {
+                self.paste_mimes
+                    .iter()
+                    .find(|m| m.starts_with("text/plain"))
+            })
+            .cloned()
+            .unwrap_or_else(|| "text/plain".to_string());
+        let mut fds = [0 as RawFd; 2];
+        if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+            eprintln!("{PROG}: [{:.3}] collage : pipe impossible", uptime());
+            return;
+        }
+        let reader = unsafe { std::os::fd::OwnedFd::from_raw_fd(fds[0]) };
+        {
+            let writer = unsafe { std::os::fd::OwnedFd::from_raw_fd(fds[1]) };
+            offer.receive(mime.clone(), writer.as_fd());
+        } // notre copie d'écriture tombe : la source verra la fin du flux.
+        let mut text = Vec::new();
+        const CAP: usize = 1024 * 1024;
+        let mut buf = [0u8; 8192];
+        loop {
+            if text.len() >= CAP {
+                break;
+            }
+            let mut pfd = libc::pollfd {
+                fd: reader.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            if unsafe { libc::poll(&mut pfd, 1, 200) } == 0 {
+                break; // rien dans l'intervalle : on colle l'existant.
+            }
+            let r = unsafe {
+                libc::read(
+                    reader.as_raw_fd(),
+                    buf.as_mut_ptr() as *mut std::os::raw::c_void,
+                    buf.len(),
+                )
+            };
+            if r <= 0 {
+                break; // EOF ou erreur : transfert terminé.
+            }
+            text.extend_from_slice(&buf[..r as usize]);
+        }
+        drop(reader);
+        if text.is_empty() {
+            eprintln!(
+                "{PROG}: [{:.3}] collage : aucune donnée « {mime} »",
+                uptime()
+            );
+            return;
+        }
+        let cleaned = sanitize_paste(&text);
+        self.write_pty(&cleaned);
+        eprintln!(
+            "{PROG}: [{:.3}] collage : {} octets (nettoyés sur {} reçus)",
+            uptime(),
+            cleaned.len(),
+            text.len()
+        );
+    }
+}
+
+/// Nettoie un collage : les contrôles autres que tabulation et saut de
+/// ligne sont retirés (aucun échappement injecté au shell), CRLF et CR
+/// sont ramenés à LF, puis chaque LF part au PTY en CR — le Retour
+/// d'un terminal, ligne à ligne comme l'attend un shell.
+fn sanitize_paste(raw: &[u8]) -> Vec<u8> {
+    let kept: Vec<u8> = raw
+        .iter()
+        .copied()
+        .filter(|b| *b == b'\t' || *b == b'\n' || *b == b'\r' || (*b >= 0x20 && *b != 0x7f))
+        .collect();
+    // CRLF et CR → LF.
+    let mut lf = Vec::with_capacity(kept.len());
+    let mut i = 0;
+    while i < kept.len() {
+        if kept[i] == b'\r' {
+            if i + 1 < kept.len() && kept[i + 1] == b'\n' {
+                i += 1;
+            }
+            lf.push(b'\n');
+        } else {
+            lf.push(kept[i]);
+        }
+        i += 1;
+    }
+    // LF → CR (Entrée du terminal).
+    lf.into_iter()
+        .map(|b| if b == b'\n' { b'\r' } else { b })
+        .collect()
 }
 
 impl PointerHandler for App {
@@ -574,6 +689,12 @@ impl KeyboardHandler for App {
             self.copy_selection();
             return;
         }
+        // Ctrl+Maj+V : collage de la presse-papiers Wayland — l'accord
+        // est consommé (jamais envoyé au shell).
+        if event.keysym == Keysym::V && self.mods.ctrl && self.mods.shift {
+            self.paste_selection();
+            return;
+        }
         let bytes = encode_key(event.keysym, &event.utf8, &self.mods);
         if let Some(b) = bytes {
             self.write_pty(&b);
@@ -703,10 +824,48 @@ delegate_keyboard!(App);
 delegate_xdg_shell!(App);
 delegate_xdg_window!(App);
 delegate_registry!(App);
-// Presse-papiers : le manager et le device ne déclenchent rien côté
-// client (paste hors périmètre — masqué) ; la source répond à `send`.
+// Presse-papiers : la source répond à `send` (copie Ctrl+Maj+C) ; le
+// device retient l'offre de la sélection pour le collage Ctrl+Maj+V.
 delegate_noop!(App: WlDataDeviceManager);
-delegate_noop!(App: WlDataDevice);
+
+impl Dispatch<WlDataDevice, ()> for App {
+    fn event(
+        state: &mut Self,
+        _: &WlDataDevice,
+        event: wayland_client::protocol::wl_data_device::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        // Le champ de l'offre s'appelle `id` dans le code généré.
+        if let wayland_client::protocol::wl_data_device::Event::DataOffer { id, .. } = event {
+            // Nouvelle sélection : l'offre et ses mimes sont repartis.
+            state.paste_offer = Some(id);
+            state.paste_mimes.clear();
+        }
+    }
+}
+
+impl Dispatch<WlDataOffer, ()> for App {
+    fn event(
+        state: &mut Self,
+        offer: &WlDataOffer,
+        event: wayland_client::protocol::wl_data_offer::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wayland_client::protocol::wl_data_offer::Event::Offer { mime_type } = event {
+            if state
+                .paste_offer
+                .as_ref()
+                .is_some_and(|o| o.id() == offer.id())
+            {
+                state.paste_mimes.push(mime_type);
+            }
+        }
+    }
+}
 
 impl Dispatch<WlDataSource, ()> for App {
     fn event(
@@ -872,8 +1031,25 @@ mod tests {
             ..Modifiers::default()
         };
         assert_eq!(encode_key(Keysym::C, &Some("c".into()), &cshift), None);
+        // Ctrl+Maj+V : accord du terminal (collage) — jamais envoyé.
+        assert_eq!(encode_key(Keysym::V, &Some("v".into()), &cshift), None);
         // Touche sans équivalent : rien.
         assert_eq!(encode_key(Keysym::F13, &None, &sans), None);
+    }
+
+    #[test]
+    fn nettoyage_paste() {
+        // CRLF et CR ramenés à LF puis envoyés en CR (Entrée).
+        assert_eq!(sanitize_paste(b"a\r\nb"), b"a\rb");
+        assert_eq!(sanitize_paste(b"a\rb"), b"a\rb");
+        assert_eq!(sanitize_paste(b"a\nb"), b"a\rb");
+        // Tabulation conservée ; contrôles autres retirés — l'ESC ne
+        // peut pas atteindre le shell ; le reste de la séquence
+        // d'échappement copie est du texte littéral inoffensif.
+        assert_eq!(sanitize_paste(b"a\tb"), b"a\tb");
+        assert_eq!(sanitize_paste(b"x\x1b[31my"), b"x[31my");
+        assert_eq!(sanitize_paste(b"ok\x7f!"), b"ok!");
+        assert!(sanitize_paste(b"ok").iter().all(|b| *b >= 0x20));
     }
 }
 
@@ -936,7 +1112,7 @@ fn main() -> std::process::ExitCode {
         .ok();
     if data_manager.is_none() {
         eprintln!(
-            "{PROG}: [{:.3}] wl_data_device_manager absent — copie masquée",
+            "{PROG}: [{:.3}] wl_data_device_manager absent — copie et collage masqués",
             uptime()
         );
     }
@@ -1022,6 +1198,8 @@ fn main() -> std::process::ExitCode {
         data_manager,
         data_device: None,
         clip: None,
+        paste_offer: None,
+        paste_mimes: Vec::new(),
         dragging: false,
         dirty: false,
         term,

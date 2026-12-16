@@ -280,3 +280,28 @@ config/rootfs change (build incrémental — sinon la copie saute et les
 fichiers livrés n'arrivent jamais dans l'image) ; test
 `desktops_natifs_rootfs` dans yaor-assets (`parse_app` sur les fichiers
 livrés : id, name, exec).
+
+## Note du 16/12/2026 — collage (Ctrl+Maj+V) du terminal
+
+Le paste, jusqu'ici « hors périmètre (masqué) », est traité sur
+arbitrage du porteur. Mécanique réelle, sans simulation :
+
+- **Accord** : Ctrl+Maj+V (jumeau de Ctrl+Maj+C) ; l'accord est
+  consommé, jamais envoyé au shell.
+- **Protocole** : l'offre de la sélection est retenue depuis
+  `wl_data_device.data_offer` (+ ses types mime depuis
+  `wl_data_offer.offer`) ; le collage crée le pipe (`wl_data_offer
+  .receive(mime, fd)`), lit jusqu'à la fermeture sous deadline (poll à
+  200 ms par intervalle, plafond 1 Mio — une source figée ne gèle pas
+  la boucle), puis écrit au PTY.
+- **Nettoyage** (`sanitize_paste`, testé) : contrôles autres que
+  tabulation/saut de ligne retirés (aucun échappement injecté au
+  shell ; l'ESC ne peut pas partir) ; CRLF/CR ramenés à LF puis LF
+  envoyés en CR — le Retour du terminal, ligne à ligne.
+- **Sans offre ou sans donnée** : rien ne part, journalisé
+  (« collage : aucune offre » / « aucune donnée »).
+
+Les écarts consignés du palier 2 restent inchangés (OSC 52, sixel /
+graphics, splits, couleur quantifiée, régions de défilement, graisse
+synthétique). Tests : `nettoyage_paste`, Ctrl+Maj+V consommé ; la
+validation en session reste la revalidation QEMU.
