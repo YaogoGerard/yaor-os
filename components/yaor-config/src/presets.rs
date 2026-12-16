@@ -75,8 +75,9 @@ fn glass(
         glass_highlight: 0.55,
         glass_grain: 0.03,
         // Ouverture des fenêtres : 250 ms (spec d'enrichissement § 2,
-        // « fade-scale »). Le volet du menu et la magnification du dock
-        // gardent leur durée propre (150 ms) ; `0` coupe tout.
+        // « fade-scale »). Le volet du menu (160 ms, planche
+        // `classique/03`) et la magnification du dock gardent leur durée
+        // propre ; `0` coupe tout.
         anim_ms: 250,
     }
 }

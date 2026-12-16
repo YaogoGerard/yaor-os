@@ -32,6 +32,6 @@ pub use raster::{
     pill_cov, put, rrect_cov,
 };
 pub use paint::{fit_text, wrap_text, Cmd, CpuPainter, Painter, Recorder, Translated};
-pub use icons::{app_style, draw_icon, draw_tile, Icon};
+pub use icons::{app_style, draw_icon, draw_tile, draw_tile_wh, Icon};
 pub use glass::{reduction_for, trim_heap, Backdrop, GlassKit, GlassParams, GlassState, Rect, WallLoader};
 pub use theme::{dim, Theme};

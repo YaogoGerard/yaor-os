@@ -115,25 +115,33 @@ fn bar_h(profile: Option<yaor_config::Profile>) -> u32 {
 }
 /// Largeur du bouton menu (px logiques) — profil sans élection.
 const BTN_W: u32 = 60;
-/// Dimensions du volet menu (v0.8 lot A — agrandi pour la recherche
-/// fonctionnelle, la section « Toutes les applications » et le menu
-/// d'alimentation) : centré horizontalement, au-dessus de la taskbar
-/// (marge 10 px au-dessus de la zone exclusive de la taskbar).
-const MENU_W: u32 = 340;
-const MENU_H: u32 = 520;
+/// Dimensions du volet menu — planche `classique/03` (arbitrage du
+/// 16/12/2026, note bis de l'ADR-033) : 620 px de large, centré
+/// horizontalement, au-dessus de la taskbar (marge 10 px au-dessus de la
+/// zone exclusive). Sections : ÉPINGLÉES (grille 6 colonnes) puis
+/// « Recommandé » (fichiers récents XBEL).
+const MENU_W: u32 = 620;
+const MENU_H: u32 = 540;
 const MENU_GAP: i32 = 10;
 /// Hauteur d'une ligne d'application dans les listes du menu.
 const MENU_ROW_H: i32 = 28;
 /// Zone basse du menu (séparateur + utilisateur + power) : 50 px.
 const MENU_FOOTER_H: i32 = 50;
-/// Géométrie de la grille ÉPINGLÉES (coordonnées volet) : tuiles 50 px
-/// arrondies, 4 colonnes (pas 62 — gouttière 12), 2 rangées (pas 78 :
-/// tuile + libellé + espace).
-const MENU_TILE: u32 = 50;
-const MENU_TILE_STEP: u32 = 62;
-const MENU_TILE_PITCH: u32 = 78;
-const MENU_GRID_X: i32 = 32;
+/// Géométrie de la grille ÉPINGLÉES (planche `classique/03`) : tuiles
+/// 72 × 64, icônes 40, 6 colonnes fixes. Pas horizontal 100 (gouttière
+/// 28), pas vertical 92 (tuile + libellé + espace) ; marge latérale 24.
+const MENU_TILE_W: i32 = 72;
+const MENU_TILE_H: i32 = 64;
+const MENU_TILE_ICON: i32 = 40;
+const MENU_COLS: i32 = 6;
+const MENU_TILE_STEP: i32 = 100;
+const MENU_TILE_PITCH: i32 = 92;
+const MENU_GRID_X: i32 = 24;
 const MENU_GRID_Y: i32 = 130;
+/// Section « Recommandé » : libellé à 322, lignes de fichiers récents à
+/// partir de 342 (28 px la ligne, capacité sous le footer).
+const MENU_RECENT_LABEL_Y: i32 = 322;
+const MENU_RECENT_Y: i32 = 342;
 /// Tuiles épinglées (1d.menu + design Classique) : (libellé, monogramme,
 /// style : 0 sombre, 1 ambre plein, 2 contour ambre). Les libellés sont
 /// en minuscule accentuée comme le design (« Fichiers », « Éditeur »).
@@ -264,11 +272,11 @@ fn th() -> Theme {
     *THEME.read().expect("thème verrouillé")
 }
 
-/// Durée (ms) de l'animation d'ouverture du volet — 150 ms (spec
-/// d'enrichissement § 4), coupée par `[theme] anim_ms = 0` (rechargé au
-/// SIGHUP). `anim_ms` règle la durée des fenêtres (250 ms, § 2) ; le volet
-/// garde la sienne.
-static MENU_ANIM_MS: std::sync::RwLock<u32> = std::sync::RwLock::new(150);
+/// Durée (ms) de l'animation d'ouverture du volet — 160 ms (planche
+/// `classique/03`, arbitrage du 16/12/2026), coupée par `[theme]
+/// anim_ms = 0` (rechargé au SIGHUP). `anim_ms` règle la durée des
+/// fenêtres (250 ms) ; le volet garde la sienne.
+static MENU_ANIM_MS: std::sync::RwLock<u32> = std::sync::RwLock::new(160);
 
 /// Progression d'une animation : ease-out cubique partagé (`yaor-ui`).
 use yaor_ui::widgets::ease_out;
@@ -401,7 +409,7 @@ fn init_theme(cfg: &yaor_config::DesktopConfig, src: Option<&std::path::Path>) {
     *MENU_ANIM_MS.write().expect("anim verrouillée") = if cfg.theme.anim_ms == 0 {
         0
     } else {
-        150 // spec § 4 : ouverture du volet, indépendante de la fenêtre
+        160 // planche `classique/03` : ouverture du volet, indépendante de la fenêtre
     };
     GLASS.configure(
         &cfg.theme,
@@ -726,11 +734,16 @@ fn menu_origin(cw: i32, ch: i32, taskbar_visible: bool) -> (i32, i32) {
     ((sw - cw) / 2, sh - tb - MENU_GAP - ch)
 }
 
-/// Ordonnée du haut de la liste d'applications du menu : après la grille
-/// ÉPINGLÉES si la recherche est vide (section « Toutes les
-/// applications »), juste sous le champ de recherche sinon (résultats).
+/// Ordonnée du haut de la liste de résultats du menu : juste sous le
+/// champ de recherche. Recherche vide : pas de liste (les sections
+/// ÉPINGLÉES + « Recommandé » la remplacent, planche `classique/03`) —
+/// valeur sentinelle hors du volet.
 fn menu_list_y(search: &str) -> i32 {
-    if search.is_empty() { 312 } else { 116 }
+    if search.is_empty() {
+        MENU_H as i32
+    } else {
+        116
+    }
 }
 
 /// Nombre de lignes d'applications visibles entre `menu_list_y` et le
@@ -738,6 +751,78 @@ fn menu_list_y(search: &str) -> i32 {
 fn menu_list_capacity(search: &str) -> usize {
     let bottom = MENU_H as i32 - MENU_FOOTER_H - 8;
     ((bottom - menu_list_y(search)) / MENU_ROW_H).max(0) as usize
+}
+
+/// Nombre de lignes de la section « Recommandé » (fichiers récents) :
+/// entre [`MENU_RECENT_Y`] et le séparateur du footer.
+fn menu_recent_capacity() -> usize {
+    let bottom = MENU_H as i32 - MENU_FOOTER_H - 8;
+    ((bottom - MENU_RECENT_Y) / MENU_ROW_H).max(0) as usize
+}
+
+/// Décode minimal `%XX` d'un href XBEL (les chemins UTF-8 simples
+/// suffisent ; le reste est transmis tel quel).
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            let hex = &s[i + 1..i + 3];
+            if let Ok(v) = u8::from_str_radix(hex, 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Fichiers récents du XBEL utilisateur (`~/.local/share/recently-used.xbel`),
+/// du plus récent au plus ancien : `(libellé, chemin)`. Le fichier GNOME
+/// liste les signets du plus récent au plus ancien ; on garde les chemins
+/// uniques dans l'ordre du fichier, bornés à `max`. Fonction pure —
+/// testable sans système de fichiers.
+fn parse_recent_xbel(text: &str, max: usize) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for line in text.lines() {
+        if out.len() >= max {
+            break;
+        }
+        let Some(h) = line.find("href=\"file://") else {
+            continue;
+        };
+        let rest = &line[h + "href=\"".len()..];
+        let Some(end) = rest.find('"') else {
+            continue;
+        };
+        let path = percent_decode(&rest[..end]["file://".len()..]);
+        if path.is_empty() || !path.starts_with('/') {
+            continue;
+        }
+        if out.iter().any(|(_, p)| p == &path) {
+            continue;
+        }
+        let label = path.rsplit('/').next().unwrap_or(&path).to_string();
+        out.push((label, path));
+    }
+    out
+}
+
+/// Fichiers récents de l'utilisateur courants : vide si le XBEL est absent
+/// (session neuve) — la section affiche alors son message d'attente.
+fn recent_files(max: usize) -> Vec<(String, String)> {
+    let Ok(home) = std::env::var("HOME") else {
+        return Vec::new();
+    };
+    let path = format!("{home}/.local/share/recently-used.xbel");
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Vec::new();
+    };
+    parse_recent_xbel(&text, max)
 }
 
 /// Applications affichées dans la liste du menu : catalogue filtré par la
@@ -861,14 +946,14 @@ fn paint_menu(
     }
 
     if search.is_empty() {
-        // Section ÉPINGLÉES + grille 4x2 (tuiles 50 px, 3 styles,
-        // libellés minuscules sous chaque tuile).
-        let eping = "ÉPINGLÉES";
+        // Section ÉPINGLÉES — planche `classique/03` : grille de 6
+        // colonnes fixes, tuiles 72 × 64, icônes 40, libellés sous la
+        // tuile.
         text::draw_text_baseline_tracked(
             canvas,
             cw,
             ch,
-            eping,
+            "ÉPINGLÉES",
             22,
             112,
             9,
@@ -877,23 +962,14 @@ fn paint_menu(
             th().text_gray,
         );
         for (idx, (label, _monogramme, _style)) in MENU_PINS.iter().enumerate() {
-            let col = (idx % 4) as i32;
-            let row = (idx / 4) as i32;
-            let tx = MENU_GRID_X + col * MENU_TILE_STEP as i32;
-            let ty = MENU_GRID_Y + row * MENU_TILE_PITCH as i32;
-            let live_icon = pin_app_id(label)
-                .is_some_and(|id| {
-                    let pad = 8;
-                    blit_app_icon(
-                        canvas,
-                        cw,
-                        ch,
-                        id,
-                        tx + pad,
-                        ty + pad,
-                        MENU_TILE as i32 - pad * 2,
-                    )
-                });
+            let col = (idx % MENU_COLS as usize) as i32;
+            let row = (idx / MENU_COLS as usize) as i32;
+            let tx = MENU_GRID_X + col * MENU_TILE_STEP;
+            let ty = MENU_GRID_Y + row * MENU_TILE_PITCH;
+            let ix = tx + (MENU_TILE_W - MENU_TILE_ICON) / 2;
+            let iy = ty + (MENU_TILE_H - MENU_TILE_ICON) / 2;
+            let live_icon =
+                pin_app_id(label).is_some_and(|id| blit_app_icon(canvas, cw, ch, id, ix, iy, MENU_TILE_ICON));
             if !live_icon {
                 let (mut st, live) = pin_style(label);
                 if !live {
@@ -901,7 +977,7 @@ fn paint_menu(
                     st.bottom = yaor_ui::icons::mix(st.bottom, th().panel_bg, 0.62);
                 }
                 let glyph = if live { 0xFFFFFFFF } else { yaor_ui::icons::mix(0xFFFFFFFF, th().panel_bg, 0.45) };
-                yaor_ui::draw_tile(canvas, cw, ch, tx, ty, MENU_TILE as i32, st, glyph);
+                yaor_ui::draw_tile_wh(canvas, cw, ch, tx, ty, MENU_TILE_W, MENU_TILE_H, st, glyph, MENU_TILE_ICON);
             }
             let lw = text::text_width(label, 10, Weight::Regular);
             text::draw_text(
@@ -909,47 +985,67 @@ fn paint_menu(
                 cw,
                 ch,
                 label,
-                tx + (MENU_TILE as i32 - lw) / 2,
-                ty + MENU_TILE as i32 + 5,
+                tx + (MENU_TILE_W - lw) / 2,
+                ty + MENU_TILE_H + 5,
                 10,
                 Weight::Regular,
                 th().text_fg,
             );
         }
-        // Section TOUTES LES APPLICATIONS : catalogue `.desktop`.
+        // Section « RECOMMANDÉ » — fichiers récents du XBEL utilisateur
+        // (arbitrage E-14) ; message d'attente si le fichier est absent.
         text::draw_text_baseline_tracked(
             canvas,
             cw,
             ch,
-            "TOUTES LES APPLICATIONS",
+            "RECOMMANDÉ",
             22,
-            296,
+            MENU_RECENT_LABEL_Y,
             9,
             Weight::Bold,
             2,
             th().text_gray,
         );
-    }
-
-    // Liste d'applications (catalogue complet ou résultats filtrés).
-    let list = menu_list_apps(apps, search);
-    if list.is_empty() {
-        text::draw_text(
-            canvas,
-            cw,
-            ch,
-            if search.is_empty() { "Aucune application installée" } else { "Aucun résultat" },
-            28,
-            menu_list_y(search) + 8,
-            12,
-            Weight::Regular,
-            th().text_gray,
-        );
-    }
-    for (idx, app) in list.iter().enumerate() {
-        // Le premier résultat de recherche est surligné (Entrée le lance).
-        let selected = !search.is_empty() && idx == 0;
-        draw_app_row(canvas, cw, ch, app, menu_list_y(search) + idx as i32 * MENU_ROW_H, selected);
+        let recents = recent_files(menu_recent_capacity());
+        if recents.is_empty() {
+            text::draw_text(
+                canvas,
+                cw,
+                ch,
+                "Aucun fichier récent",
+                28,
+                MENU_RECENT_Y + 6,
+                12,
+                Weight::Regular,
+                th().text_gray,
+            );
+        } else {
+            for (idx, (label, _path)) in recents.iter().enumerate() {
+                let y = MENU_RECENT_Y + idx as i32 * MENU_ROW_H;
+                yaor_ui::draw_icon(canvas, cw, ch, yaor_ui::Icon::Document, 28, y + 5, 18, th().accent);
+                text::draw_text(canvas, cw, ch, label, 56, y + 7, 12, Weight::Regular, th().text_fg);
+            }
+        }
+    } else {
+        // Résultats de recherche : liste sous le champ, premier résultat
+        // surligné (Entrée le lance).
+        let list = menu_list_apps(apps, search);
+        if list.is_empty() {
+            text::draw_text(
+                canvas,
+                cw,
+                ch,
+                "Aucun résultat",
+                28,
+                menu_list_y(search) + 8,
+                12,
+                Weight::Regular,
+                th().text_gray,
+            );
+        }
+        for (idx, app) in list.iter().enumerate() {
+            draw_app_row(canvas, cw, ch, app, menu_list_y(search) + idx as i32 * MENU_ROW_H, idx == 0);
+        }
     }
 
     // Séparateur + rangée utilisateur : avatar + nom, bouton power.
@@ -2545,17 +2641,18 @@ impl PointerHandler for Panel {
                             } else {
                             let gx = x - MENU_GRID_X;
                             let gy = y - MENU_GRID_Y;
+                            let rows = MENU_PINS.len().div_ceil(MENU_COLS as usize) as i32;
                             if gx >= 0
                                 && gy >= 0
-                                && gx < 4 * MENU_TILE_STEP as i32
-                                && gy < 2 * MENU_TILE_PITCH as i32
+                                && gx < MENU_COLS * MENU_TILE_STEP
+                                && gy < rows * MENU_TILE_PITCH
                             {
-                                let col = gx / MENU_TILE_STEP as i32;
-                                let row = gy / MENU_TILE_PITCH as i32;
-                                let lx = gx - col * MENU_TILE_STEP as i32;
-                                let ly = gy - row * MENU_TILE_PITCH as i32;
-                                if lx < MENU_TILE as i32 && ly < MENU_TILE as i32 {
-                                    let idx = (row * 4 + col) as usize;
+                                let col = gx / MENU_TILE_STEP;
+                                let row = gy / MENU_TILE_PITCH;
+                                let lx = gx - col * MENU_TILE_STEP;
+                                let ly = gy - row * MENU_TILE_PITCH;
+                                if lx < MENU_TILE_W && ly < MENU_TILE_H {
+                                    let idx = (row * MENU_COLS + col) as usize;
                                     if let Some((label, _, _)) = MENU_PINS.get(idx) {
                                         eprintln!(
                                             "{PROG}: [{:.3}] menu : tuile {label}",
@@ -2606,8 +2703,35 @@ impl PointerHandler for Panel {
                                 }
                             }
                             }
-                            // Liste d'applications (catalogue complet ou
-                            // résultats de recherche) : lancement direct.
+                            // Ligne « Recommandé » : ouvre le fichier dans
+                            // le gestionnaire de fichiers (rôle `files`).
+                            if self.search.is_empty() && y >= MENU_RECENT_Y {
+                                let cap = menu_recent_capacity();
+                                let row = ((y - MENU_RECENT_Y) / MENU_ROW_H) as usize;
+                                if row < cap {
+                                    let recents = recent_files(cap);
+                                    if let Some((label, path)) = recents.get(row) {
+                                        eprintln!(
+                                            "{PROG}: [{:.3}] menu : récent {label}",
+                                            uptime()
+                                        );
+                                        let (cfg, _) = yaor_config::DesktopConfig::load();
+                                        let files = cfg.clients.for_profile(cfg.profile.name).files;
+                                        if files.is_empty() {
+                                            eprintln!(
+                                                "{PROG}: [{:.3}] menu : gestionnaire de fichiers désactivé",
+                                                uptime()
+                                            );
+                                        } else {
+                                            self.launch_args(&files, &[path]);
+                                        }
+                                        self.close_menu();
+                                        return;
+                                    }
+                                }
+                            }
+                            // Liste d'applications (résultats de recherche) :
+                            // lancement direct.
                             if let Some(idx) = menu_app_at(&self.apps, &self.search, y) {
                                 let app = menu_list_apps(&self.apps, &self.search)[idx].clone();
                                 eprintln!(
@@ -3149,24 +3273,63 @@ mod tests {
     #[test]
     fn liste_du_menu_et_clic_concordent() {
         let apps = apps_de_test();
-        // Recherche vide : catalogue complet, ligne i à list_y + i*28.
-        let y0 = menu_list_y("");
-        assert_eq!(menu_list_apps(&apps, "").len(), 4);
-        assert_eq!(menu_app_at(&apps, "", y0), Some(0));
-        assert_eq!(menu_app_at(&apps, "", y0 + MENU_ROW_H), Some(1));
-        assert_eq!(menu_app_at(&apps, "", y0 - 1), None, "au-dessus de la liste");
-        assert_eq!(menu_app_at(&apps, "", y0 + 4 * MENU_ROW_H), None, "au-delà du catalogue");
+        // Recherche vide : pas de liste (sections ÉPINGLÉES + Recommandé,
+        // planche `classique/03`) — la sentinelle laisse la zone vide.
+        assert_eq!(menu_list_y(""), MENU_H as i32);
+        assert_eq!(menu_list_capacity(""), 0);
+        assert_eq!(menu_app_at(&apps, "", MENU_GRID_Y), None, "la grille n'est pas une liste");
         // Recherche « rio » : un seul résultat, sous le champ de recherche.
         let yr = menu_list_y("rio");
-        assert!(yr < y0, "les résultats remontent sous le champ");
+        assert_eq!(yr, 116, "les résultats démarrent sous le champ");
         assert_eq!(menu_list_apps(&apps, "rio").len(), 1);
         assert_eq!(menu_app_at(&apps, "rio", yr), Some(0));
+        assert_eq!(menu_app_at(&apps, "rio", yr - 1), None, "au-dessus de la liste");
         // Aucun résultat : la zone ne propose rien.
         assert_eq!(menu_app_at(&apps, "zzz", yr), None);
         // Capacité d'affichage : jamais sous le footer.
-        assert!(menu_list_capacity("") >= 4, "au moins 4 lignes de catalogue");
-        let bas = menu_list_y("") + (menu_list_apps(&apps, "").len() as i32 - 1) * MENU_ROW_H + MENU_ROW_H;
+        assert!(menu_list_capacity("rio") >= 4, "au moins 4 lignes de résultats");
+        let bas = yr + (menu_list_apps(&apps, "rio").len() as i32 - 1) * MENU_ROW_H + MENU_ROW_H;
         assert!(bas <= MENU_H as i32 - MENU_FOOTER_H, "la liste reste au-dessus du footer");
+    }
+
+    /// Planche `classique/03` : grille ÉPINGLÉES de 6 colonnes fixes,
+    /// tuiles 72 × 64, icônes 40 ; la grille tient dans le volet au-dessus
+    /// de la section « Recommandé ».
+    #[test]
+    fn grille_epinglees_planche_03() {
+        assert_eq!(MENU_W as i32, 620, "volet 620 px (arbitrage 16/12/2026)");
+        assert_eq!(MENU_COLS, 6);
+        assert_eq!((MENU_TILE_W, MENU_TILE_H, MENU_TILE_ICON), (72, 64, 40));
+        // 6 colonnes centrées : marge latérale symétrique.
+        let largeur_grille = (MENU_COLS - 1) * MENU_TILE_STEP + MENU_TILE_W;
+        let marge = (MENU_W as i32 - largeur_grille) / 2;
+        assert_eq!(marge, MENU_GRID_X, "grille centrée");
+        // Deux rangées de tuiles au-dessus de « Recommandé », footer exclu.
+        let rangées = MENU_PINS.len().div_ceil(MENU_COLS as usize);
+        let bas_grille = MENU_GRID_Y + (rangées as i32 - 1) * MENU_TILE_PITCH + MENU_TILE_H;
+        assert!(bas_grille < MENU_RECENT_LABEL_Y, "la grille précède « Recommandé »");
+        assert!(MENU_RECENT_LABEL_Y < MENU_H as i32 - MENU_FOOTER_H, "« Recommandé » au-dessus du footer");
+        assert!(menu_recent_capacity() >= 1, "au moins une ligne de récent");
+    }
+
+    /// Section « Recommandé » : parsement XBEL minimal (chemins `file://`,
+    /// décodage `%20`, doublons ignorés, ordre du fichier conservé).
+    #[test]
+    fn recommande_xbel() {
+        let xbel = concat!(
+            "<xbel version=\"1.0\">\n",
+            "  <bookmark href=\"file:///home/gerard/Documents/rapport%20final.odt\"><title>rapport</title></bookmark>\n",
+            "  <bookmark href=\"file:///home/gerard/Notes.txt\"><title>Notes</title></bookmark>\n",
+            "  <bookmark href=\"file:///home/gerard/Documents/rapport%20final.odt\"><title>doublon</title></bookmark>\n",
+            "  <bookmark href=\"https://exemple.fr\"><title>hors fichier</title></bookmark>\n",
+            "</xbel>",
+        );
+        let r = parse_recent_xbel(xbel, 5);
+        assert_eq!(r.len(), 2, "doublon et URL non-fichier ignorés");
+        assert_eq!(r[0], ("rapport final.odt".to_string(), "/home/gerard/Documents/rapport final.odt".to_string()));
+        assert_eq!(r[1].1, "/home/gerard/Notes.txt");
+        assert!(parse_recent_xbel(xbel, 1).len() == 1, "borné à max");
+        assert!(parse_recent_xbel("", 5).is_empty(), "XBEL absent : liste vide");
     }
 
     /// Le sous-menu d'alimentation tient dans le volet et expose trois

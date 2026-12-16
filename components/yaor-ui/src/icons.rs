@@ -444,16 +444,27 @@ pub fn mix(a: u32, b: u32, t: f32) -> u32 {
     0xFF00_0000 | ch(16) | ch(8) | ch(0)
 }
 
-/// Tuile « squircle » : dégradé vertical, reflet haut, liseré lumineux, icône
-/// blanche centrée. `size` en pixels ; rayon ≈ 30 % (famille des grandes
-/// plateformes sans en copier une).
-pub fn draw_tile(canvas: &mut [u8], cw: i32, ch: i32, x: i32, y: i32, size: i32, style: AppStyle, glyph: u32) {
-    let r = size as f64 * 0.30;
-    for py in 0..size {
-        let t = py as f32 / (size - 1).max(1) as f32;
+/// Corps d'une tuile : dégradé vertical, reflet haut, liseré lumineux,
+/// icône centrée. Partagé par [`draw_tile`] (carrée) et [`draw_tile_wh`]
+/// (rectangulaire, planche `classique/03`).
+fn tile_body(
+    canvas: &mut [u8],
+    cw: i32,
+    ch: i32,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    r: f64,
+    style: AppStyle,
+    glyph: u32,
+    icon_size: i32,
+) {
+    for py in 0..h {
+        let t = py as f32 / (h - 1).max(1) as f32;
         let base = mix(style.top, style.bottom, t);
-        for px in 0..size {
-            let cov = rrect_cov(px as f64 + 0.5, py as f64 + 0.5, 0.0, 0.0, size as f64, size as f64, r);
+        for px in 0..w {
+            let cov = rrect_cov(px as f64 + 0.5, py as f64 + 0.5, 0.0, 0.0, w as f64, h as f64, r);
             if cov <= 0.0 {
                 continue;
             }
@@ -465,7 +476,7 @@ pub fn draw_tile(canvas: &mut [u8], cw: i32, ch: i32, x: i32, y: i32, size: i32,
             }
             // liseré intérieur 1 px, plus clair en haut
             let inner = rrect_cov(
-                px as f64 + 0.5, py as f64 + 0.5, 1.0, 1.0, size as f64 - 2.0, size as f64 - 2.0, (r - 1.0).max(0.0),
+                px as f64 + 0.5, py as f64 + 0.5, 1.0, 1.0, w as f64 - 2.0, h as f64 - 2.0, (r - 1.0).max(0.0),
             );
             let rim = (cov - inner).max(0.0);
             if rim > 0.0 {
@@ -474,8 +485,43 @@ pub fn draw_tile(canvas: &mut [u8], cw: i32, ch: i32, x: i32, y: i32, size: i32,
             }
         }
     }
+    draw_icon(
+        canvas,
+        cw,
+        ch,
+        style.icon,
+        x + (w - icon_size) / 2,
+        y + (h - icon_size) / 2,
+        icon_size,
+        glyph,
+    );
+}
+
+/// Tuile « squircle » : dégradé vertical, reflet haut, liseré lumineux, icône
+/// blanche centrée. `size` en pixels ; rayon ≈ 30 % (famille des grandes
+/// plateformes sans en copier une).
+pub fn draw_tile(canvas: &mut [u8], cw: i32, ch: i32, x: i32, y: i32, size: i32, style: AppStyle, glyph: u32) {
+    let r = size as f64 * 0.30;
     let gs = (size as f32 * 0.56).round() as i32;
-    draw_icon(canvas, cw, ch, style.icon, x + (size - gs) / 2, y + (size - gs) / 2, gs, glyph);
+    tile_body(canvas, cw, ch, x, y, size, size, r, style, glyph, gs);
+}
+
+/// Tuile rectangulaire (planche `classique/03` : 72 × 64, icône 40) : même
+/// matière que [`draw_tile`], rayon ≈ 18 % du petit côté.
+pub fn draw_tile_wh(
+    canvas: &mut [u8],
+    cw: i32,
+    ch: i32,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    style: AppStyle,
+    glyph: u32,
+    icon_size: i32,
+) {
+    let r = (w.min(h)) as f64 * 0.18;
+    tile_body(canvas, cw, ch, x, y, w, h, r, style, glyph, icon_size);
 }
 
 #[cfg(test)]

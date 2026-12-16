@@ -54,7 +54,7 @@ CAPTURES (moniteur QEMU, `screendump`) : une par profil —
   classic : barre supérieure pleine, taskbar basse, fenêtres flottantes ;
   tiling  : maître 58 %, gaps 8, barre 30 px, pas de dock ;
   macos   : barre 26 px translucide, dock centré (tuiles 46, écart 12),
-            volet du menu ouvert (glissement + fondu, 150 ms).
+            volet du menu ouvert (glissement + fondu, 160 ms).
 Comparer aux PNG de maquettes/ui-ux/screens/ (les exports font foi) et
 consigner les écarts dans docs/06-testing/03-test-report.md.
 CAP
