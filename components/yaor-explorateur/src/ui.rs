@@ -24,6 +24,10 @@ pub const CRUMB_H: i32 = 34;
 pub const NAV_W: i32 = 240;
 pub const PREVIEW_W: i32 = 280;
 pub const STATUS_H: i32 = 28;
+/// Barre d'onglets — planche 06 : « barre d'onglets 40 ».
+pub const TAB_H: i32 = 40;
+/// Hauteur d'un onglet (planche : 28 centrés dans la barre de 40).
+const TAB_ITEM_H: i32 = 28;
 /// Ligne de liste — planche : « Ligne de liste 30 ».
 pub const ROW_H: i32 = 30;
 /// Vue compacte — planche : « lignes 24, densité maximale ».
@@ -192,6 +196,11 @@ pub enum Hit {
     CutBtn,
     CopyBtn,
     PasteBtn,
+    /// Onglet (bascule) / sa croix (fermeture) / bouton « + » (nouvel
+    /// onglet) — barre d'onglets 40.
+    Tab(usize),
+    TabClose(usize),
+    NewTab,
     MenuItem(MenuItem),
     DialogBtn(DialogAction),
     Open,
@@ -209,6 +218,25 @@ pub struct Preview {
     pub path: String,
 }
 
+/// État d'un onglet (barre d'onglets 40 — planche 06) : le dossier et
+/// tout ce qui le caractérise. Les champs à plat du [`Model`] portent
+/// l'onglet ACTIF ; `tabs` mémorise les autres (instantané au
+/// changement d'onglet — pas de relecture disque au switch).
+#[derive(Debug, Clone)]
+struct TabSnapshot {
+    path: PathBuf,
+    history: Vec<PathBuf>,
+    hist_pos: usize,
+    entries: Vec<Entry>,
+    selected: Option<usize>,
+    sort: SortKey,
+    asc: bool,
+    filter: String,
+    view: ViewMode,
+    scroll_top: usize,
+    error: Option<String>,
+}
+
 pub struct Model {
     pub theme: Theme,
     pub path: PathBuf,
@@ -221,6 +249,11 @@ pub struct Model {
     /// Historique de navigation (pos = chemin courant).
     pub history: Vec<PathBuf>,
     pub hist_pos: usize,
+    /// Onglets ouverts (barre d'onglets 40) + index actif. Au moins un.
+    /// (privés — `TabSnapshot` est un détail interne ; accès par
+    /// [`Model::tab_count`] / [`Model::tab_name`] / [`Model::active_tab`].)
+    tabs: Vec<TabSnapshot>,
+    active: usize,
     /// Menu ouvert (tri, contextuel, nouveau) — `None` : aucun.
     pub menu: Option<MenuState>,
     /// Dialogue modal ouvert (renommage, création, suppression, propriétés).
@@ -232,7 +265,9 @@ pub struct Model {
     pub shift: bool,
     /// Mode de vue (liste / icônes / compacte) — bouton Affichage.
     pub view: ViewMode,
-    /// Presse-papiers (couper/copier → coller) — mémoire, par fenêtre.
+    /// Presse-papiers (couper/copier → coller) — mémoire, par fenêtre
+    /// (partagé entre les onglets : copier d'un onglet, coller dans
+    /// l'autre).
     pub clipboard: Option<Clipboard>,
     /// Première entrée visible (défilement par entrées, uniforme aux
     /// trois vues : une « rangée » = une entrée en liste/compacte, une
@@ -254,6 +289,8 @@ impl Model {
             error: None,
             history: vec![start],
             hist_pos: 0,
+            tabs: Vec::new(),
+            active: 0,
             menu: None,
             dialog: None,
             notice: None,
@@ -264,7 +301,116 @@ impl Model {
             hits: Vec::new(),
         };
         m.load();
+        // Un premier onglet (l'état chargé à plat est son instantané).
+        m.tabs.push(m.snapshot_current());
         m
+    }
+
+    // --- Onglets (barre d'onglets 40 — planche 06) ----------------------------------
+
+    /// Instantané de l'état à plat (onglet actif).
+    fn snapshot_current(&self) -> TabSnapshot {
+        TabSnapshot {
+            path: self.path.clone(),
+            history: self.history.clone(),
+            hist_pos: self.hist_pos,
+            entries: self.entries.clone(),
+            selected: self.selected,
+            sort: self.sort,
+            asc: self.asc,
+            filter: self.filter.clone(),
+            view: self.view,
+            scroll_top: self.scroll_top,
+            error: self.error.clone(),
+        }
+    }
+
+    /// Restaure l'état à plat depuis un instantané (changement d'onglet).
+    fn restore(&mut self, s: TabSnapshot) {
+        self.path = s.path;
+        self.history = s.history;
+        self.hist_pos = s.hist_pos;
+        self.entries = s.entries;
+        self.selected = s.selected;
+        self.sort = s.sort;
+        self.asc = s.asc;
+        self.filter = s.filter;
+        self.view = s.view;
+        self.scroll_top = s.scroll_top;
+        self.error = s.error;
+    }
+
+    /// Bascule sur l'onglet `i` : l'état actif est instantané, la cible
+    /// restaurée (aucune relecture disque — l'état est mémorisé).
+    pub fn switch_tab(&mut self, i: usize) {
+        if i == self.active || i >= self.tabs.len() {
+            return;
+        }
+        self.tabs[self.active] = self.snapshot_current();
+        self.active = i;
+        let snap = self.tabs[i].clone();
+        self.restore(snap);
+        self.menu = None;
+        self.dialog = None;
+    }
+
+    /// Nouvel onglet : l'accueil (l'état actif est instantané d'abord).
+    pub fn new_tab(&mut self) {
+        self.tabs[self.active] = self.snapshot_current();
+        let home = home_dir();
+        self.path = home.clone();
+        self.history = vec![home];
+        self.hist_pos = 0;
+        self.selected = None;
+        self.filter.clear();
+        self.scroll_top = 0;
+        self.load();
+        self.tabs.push(self.snapshot_current());
+        self.active = self.tabs.len() - 1;
+        self.menu = None;
+        self.dialog = None;
+    }
+
+    /// Ferme l'onglet `i` (jamais le dernier). L'onglet actif à plat est
+    /// instantané d'abord ; si c'est lui qui ferme, le voisin est restauré.
+    pub fn close_tab(&mut self, i: usize) {
+        if self.tabs.len() <= 1 || i >= self.tabs.len() {
+            return;
+        }
+        self.tabs[self.active] = self.snapshot_current();
+        self.tabs.remove(i);
+        if i < self.active {
+            self.active -= 1;
+        } else if i == self.active {
+            self.active = self.active.min(self.tabs.len() - 1);
+            let snap = self.tabs[self.active].clone();
+            self.restore(snap);
+        }
+        self.menu = None;
+        self.dialog = None;
+    }
+
+    /// Nombre d'onglets ouverts.
+    pub fn tab_count(&self) -> usize {
+        self.tabs.len()
+    }
+
+    /// Nom d'un onglet : le nom du dossier (« Ce PC » à la racine).
+    /// L'onglet ACTIF lit le chemin VIVANT (les champs à plat) — son
+    /// instantané dans `tabs` n'est resynchronisé qu'au changement
+    /// d'onglet ; les autres lisent leur instantané.
+    pub fn tab_name(&self, i: usize) -> String {
+        let name_of = |p: &Path| {
+            p.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "Ce PC".to_string())
+        };
+        if i == self.active {
+            name_of(&self.path)
+        } else {
+            self.tabs.get(i).map(|t| name_of(&t.path)).unwrap_or_default()
+        }
     }
 
     /// Relit le dossier courant : entrées triées (dossiers d'abord) puis
@@ -903,9 +1049,11 @@ impl Model {
         p.fill_rect(Rect { x: 0, y: 0, w, h }, th.surface);
         p.fill_rect(l.list, th.surface_content);
 
-        // Barres (commandes, fil d'Ariane, état) : filets de séparation.
-        p.fill_rect(Rect { x: 0, y: CMD_H - 1, w, h: 1 }, widgets::hairline(0x14));
-        p.fill_rect(Rect { x: 0, y: CMD_H + CRUMB_H - 1, w, h: 1 }, widgets::hairline(0x14));
+        // Barres (onglets, commandes, fil d'Ariane, état) : filets de
+        // séparation — chacun sous sa barre (positions via la layout).
+        p.fill_rect(Rect { x: 0, y: l.tab_bar.y + l.tab_bar.h - 1, w, h: 1 }, widgets::hairline(0x14));
+        p.fill_rect(Rect { x: 0, y: l.cmd.y + l.cmd.h - 1, w, h: 1 }, widgets::hairline(0x14));
+        p.fill_rect(Rect { x: 0, y: l.crumb.y + l.crumb.h - 1, w, h: 1 }, widgets::hairline(0x14));
         p.fill_rect(Rect { x: 0, y: h - STATUS_H, w, h: STATUS_H }, th.surface);
         p.fill_rect(Rect { x: 0, y: h - STATUS_H, w, h: 1 }, widgets::hairline(0x14));
 
@@ -915,6 +1063,7 @@ impl Model {
         p.fill_rect(l.preview, th.surface_elevated);
         p.fill_rect(Rect { x: l.preview.x - 1, y: l.preview.y, w: 1, h: l.preview.h }, widgets::hairline(0x0A));
 
+        self.paint_tab_bar(p, &l, &mut hits);
         self.paint_command_bar(p, &l, &mut hits);
         self.paint_crumbs(p, &l, &mut hits);
         self.paint_nav(p, &l, &mut hits);
@@ -932,6 +1081,43 @@ impl Model {
         // Zones de clic : remplacées après peinture complète (le stock
         // n'est lu que par `hit`, hors peinture).
         self.hits = hits;
+    }
+
+    /// Barre d'onglets (40 px — planche 06) : un onglet par dossier
+    /// ouvert (icône + nom tronqué + croix), l'actif teinté ambre, puis
+    /// le bouton « + » (nouvel onglet). Les onglets qui débordent ne sont
+    /// pas peints (cas rare — quelques onglets maximum).
+    fn paint_tab_bar(&self, p: &mut dyn Painter, l: &Layout, hits: &mut Vec<(Rect, Hit)>) {
+        let th = &self.theme;
+        let ty = l.tab_bar.y + (TAB_H - TAB_ITEM_H) / 2;
+        let mut x = 12;
+        const MAX_NAME_W: i32 = 120;
+        for i in 0..self.tabs.len() {
+            let name = self.tab_name(i);
+            let shown = yaor_ui::fit_text(p, &name, MAX_NAME_W, 12, Weight::Regular);
+            let name_w = p.text_width(&shown, 12, Weight::Regular);
+            let tw = 10 + 12 + 6 + name_w + 6 + 13 + 8;
+            if x + tw > l.tab_bar.w - 44 {
+                break;
+            }
+            let active = i == self.active;
+            let tab = Rect { x, y: ty, w: tw, h: TAB_ITEM_H };
+            if active {
+                p.fill_rrect(tab, 6, widgets::tint(th.accent, 0x14));
+            }
+            p.icon(Icon::Folder, x + 10, ty + (TAB_ITEM_H - 12) / 2, 12, if active { th.accent } else { th.text_gray });
+            p.text(&shown, x + 28, ty + (TAB_ITEM_H - 14) / 2, 12, Weight::Regular, if active { th.text_fg } else { th.text_gray });
+            // Croix de fermeture (zone de clic prioritaire sur l'onglet).
+            let close = Rect { x: x + tw - 21, y: ty + (TAB_ITEM_H - 13) / 2, w: 13, h: 13 };
+            p.icon(Icon::Close, close.x, close.y, 13, th.text_muted);
+            hits.push((tab, Hit::Tab(i)));
+            hits.push((close, Hit::TabClose(i)));
+            x += tw + 6;
+        }
+        // Bouton « nouvel onglet ».
+        let nb = Rect { x: x + 4, y: ty, w: 24, h: TAB_ITEM_H };
+        p.icon(Icon::Plus, nb.x + (nb.w - 13) / 2, nb.y + (nb.h - 13) / 2, 13, th.text_gray);
+        hits.push((nb, Hit::NewTab));
     }
 
     fn paint_command_bar(&self, p: &mut dyn Painter, l: &Layout, hits: &mut Vec<(Rect, Hit)>) {
@@ -1478,6 +1664,10 @@ impl Model {
 // --- Géométrie ---------------------------------------------------------------------
 
 pub struct Layout {
+    /// Barre d'onglets (haut, 40 px — planche 06).
+    pub tab_bar: Rect,
+    /// Barre de commandes (sous les onglets, 44 px).
+    pub cmd: Rect,
     pub crumb: Rect,
     pub back: Rect,
     pub fwd: Rect,
@@ -1500,8 +1690,10 @@ pub struct Layout {
 }
 
 pub fn layout(w: i32, h: i32) -> Layout {
-    let crumb = Rect { x: 0, y: CMD_H, w, h: CRUMB_H };
-    let body_y = CMD_H + CRUMB_H;
+    let tab_bar = Rect { x: 0, y: 0, w, h: TAB_H };
+    let cmd = Rect { x: 0, y: TAB_H, w, h: CMD_H };
+    let crumb = Rect { x: 0, y: TAB_H + CMD_H, w, h: CRUMB_H };
+    let body_y = TAB_H + CMD_H + CRUMB_H;
     let body_h = (h - body_y - STATUS_H).max(0);
     let nav_w = NAV_W.min(w);
     let nav = Rect { x: 0, y: body_y, w: nav_w, h: body_h };
@@ -1520,9 +1712,9 @@ pub fn layout(w: i32, h: i32) -> Layout {
     };
     // « Nouveau » à gauche (planche 06 : 96 × 30 à (12,7)) ; la primitive
     // du socle porte sa hauteur (34) centrée dans la barre de 44.
-    let new_btn = Rect { x: 12, y: (CMD_H - widgets::BUTTON_H) / 2, w: 96, h: widgets::BUTTON_H };
+    let new_btn = Rect { x: 12, y: cmd.y + (CMD_H - widgets::BUTTON_H) / 2, w: 96, h: widgets::BUTTON_H };
     // Couper / Copier / Coller : boutons icônes 28 × 28 après Nouveau.
-    let cb_y = (CMD_H - 28) / 2;
+    let cb_y = cmd.y + (CMD_H - 28) / 2;
     let mut cb_x = new_btn.x + new_btn.w + 10;
     let cut_btn = Rect { x: cb_x, y: cb_y, w: 28, h: 28 };
     cb_x += 28 + 6;
@@ -1530,9 +1722,9 @@ pub fn layout(w: i32, h: i32) -> Layout {
     cb_x += 28 + 6;
     let paste_btn = Rect { x: cb_x, y: cb_y, w: 28, h: 28 };
     // « Affichage » à droite (planche 06), « Trier » à sa gauche.
-    let view_btn = Rect { x: w - 12 - 90, y: (CMD_H - 30) / 2, w: 90, h: 30 };
-    let sort_btn = Rect { x: view_btn.x - 8 - 80, y: (CMD_H - 30) / 2, w: 80, h: 30 };
-    Layout { crumb, back, fwd, up, search, new_btn, cut_btn, copy_btn, paste_btn, sort_btn, view_btn, nav, list, preview, status }
+    let view_btn = Rect { x: w - 12 - 90, y: cmd.y + (CMD_H - 30) / 2, w: 90, h: 30 };
+    let sort_btn = Rect { x: view_btn.x - 8 - 80, y: cmd.y + (CMD_H - 30) / 2, w: 80, h: 30 };
+    Layout { tab_bar, cmd, crumb, back, fwd, up, search, new_btn, cut_btn, copy_btn, paste_btn, sort_btn, view_btn, nav, list, preview, status }
 }
 
 /// Colonnes de la liste : NOM (flexible), MODIFIÉ LE, TAILLE.
@@ -1805,6 +1997,8 @@ mod tests {
     #[test]
     fn geometrie_de_la_planche() {
         let l = layout(1120, 680);
+        assert_eq!(TAB_H, 40, "barre d'onglets — planche 06");
+        assert_eq!(l.tab_bar.h, 40);
         assert_eq!(CMD_H, 44);
         assert_eq!(l.crumb.h, 34);
         assert_eq!(l.nav.w, 240);
@@ -1812,9 +2006,78 @@ mod tests {
         assert_eq!(l.status.h, 28);
         assert_eq!(l.search.w, 300);
         assert_eq!(l.search.h, 26);
+        // Empilement : onglets (40) + commandes (44) + fil d'Ariane (34).
+        assert_eq!(l.cmd.y, TAB_H);
+        assert_eq!(l.crumb.y, TAB_H + CMD_H);
         // Le corps tient entre barres et état.
-        assert_eq!(l.list.y, 44 + 34);
+        assert_eq!(l.list.y, TAB_H + 44 + 34);
         assert!(l.list.y + l.list.h + 28 <= 680);
+    }
+
+    #[test]
+    fn onglets_bascule_etat() {
+        // Deux dossiers distincts, un onglet chacun : la bascule
+        // restaure l'état de l'onglet (chemin + entrées), sans relecture.
+        let root = dossier_test("tabs");
+        std::fs::create_dir_all(root.join("d1")).unwrap();
+        std::fs::create_dir_all(root.join("d2")).unwrap();
+        std::fs::write(root.join("d1/un.txt"), b"1").unwrap();
+        std::fs::write(root.join("d2/deux.txt"), b"2").unwrap();
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        // Onglet 0 : la racine, puis navigation vers d1.
+        assert_eq!(m.tab_count(), 1);
+        assert!(m.entries.iter().any(|e| e.name == "d1"), "racine lue");
+        m.navigate(root.join("d1"));
+        assert!(m.entries.iter().any(|e| e.name == "un.txt"));
+        // Nouvel onglet (accueil), puis navigation de l'onglet 1 vers d2.
+        m.new_tab();
+        assert_eq!(m.tab_count(), 2);
+        m.navigate(root.join("d2"));
+        assert!(m.entries.iter().any(|e| e.name == "deux.txt"));
+        // Bascule sur l'onglet 0 : son état (d1) est restauré — chaque
+        // onglet mémorise où il en était.
+        m.switch_tab(0);
+        assert_eq!(m.path, root.join("d1"), "onglet 0 : chemin restauré");
+        assert!(m.entries.iter().any(|e| e.name == "un.txt"), "onglet 0 : contenu restauré");
+        // Bascule retour : l'onglet 1 est à d2.
+        m.switch_tab(1);
+        assert_eq!(m.path, root.join("d2"), "onglet 1 : chemin restauré");
+        assert!(m.entries.iter().any(|e| e.name == "deux.txt"), "onglet 1 : contenu restauré");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn onglets_nouveau_fermer() {
+        let root = dossier_test("tabs2");
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        assert_eq!(m.tab_count(), 1);
+        m.new_tab();
+        m.new_tab();
+        assert_eq!(m.tab_count(), 3);
+        // Fermer l'onglet actif (le dernier) : le voisin est activé.
+        m.close_tab(2);
+        assert_eq!(m.tab_count(), 2);
+        // Fermer un onglet intermédiaire : l'actif reste le même dossier.
+        let before = m.path.clone();
+        m.close_tab(0);
+        assert_eq!(m.tab_count(), 1);
+        assert_eq!(m.path, before, "l'onglet actif est préservé");
+        // Jamais le dernier : fermer l'unique onglet est un no-op.
+        m.close_tab(0);
+        assert_eq!(m.tab_count(), 1, "au moins un onglet");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn onglets_nom() {
+        let root = dossier_test("tabs3");
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        // L'onglet initial porte le nom du dossier d'accueil.
+        let name = m.tab_name(0);
+        assert!(!name.is_empty());
+        m.navigate(root.join("sous"));
+        assert_eq!(m.tab_name(0), "sous");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// `YAOR_PREVIEW_DIR=/tmp/x cargo test -p yaor-explorateur apercu` :

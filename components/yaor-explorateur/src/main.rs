@@ -232,6 +232,21 @@ impl App {
                 self.model.clip_paste();
                 self.after_operation();
             }
+            ui::Hit::Tab(i) => {
+                self.model.switch_tab(i);
+                self.sync_title();
+                eprintln!("{PROG}: [{:.3}] onglet : {} ({})", uptime(), self.model.tab_name(i), i);
+            }
+            ui::Hit::TabClose(i) => {
+                self.model.close_tab(i);
+                self.sync_title();
+                eprintln!("{PROG}: [{:.3}] onglet fermé : {i} ({} restant(s))", uptime(), self.model.tab_count());
+            }
+            ui::Hit::NewTab => {
+                self.model.new_tab();
+                self.sync_title();
+                eprintln!("{PROG}: [{:.3}] nouvel onglet ({} au total)", uptime(), self.model.tab_count());
+            }
             ui::Hit::SortBtn => {
                 let l = ui::layout(w, h);
                 self.model.open_menu(ui::MenuKind::Sort, l.sort_btn.x + l.sort_btn.w - 180, l.sort_btn.y + l.sort_btn.h + 4);
