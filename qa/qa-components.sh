@@ -1,6 +1,8 @@
 #!/bin/sh
 # QA v0.7 — composants du glow-up (notifications, centre de contrôle, lanceur,
-# sélecteur). A lancer DANS l'invité, session desktop démarrée.
+# sélecteur) + clients YAOR natifs des rôles [clients] (spotlight, palette,
+# terminal, explorateur — ADR-034). A lancer DANS l'invité, session desktop
+# démarrée.
 # NON VALIDE par l'auteur (aucune ISO/QEMU dans son environnement) : la
 # logique, le rendu et les protocoles sont testés en CI hôte (221 tests) ;
 # ce script vérifie l'INTÉGRATION dans une vraie session.
@@ -33,7 +35,9 @@ rm -f "$rt/dnd"
 yaor-notify >/dev/null 2>&1; [ "$?" = 2 ] && ok "CLI sans titre : code 2" || ko "CLI sans titre"
 
 # --- outils superposés : se configurent, restent vivants, se ferment
-for tool in "yaor-center" "yaor-switcher --overview"; do
+# (spotlight + palette : clients YAOR natifs des rôles launcher/palette —
+# ADR-034 ; même jeton « configuré » que le centre et le sélecteur.)
+for tool in "yaor-center" "yaor-switcher --overview" "yaor-spotlight" "yaor-palette"; do
   name=$(echo "$tool" | cut -d' ' -f1)
   $tool 2>/tmp/qa-$name.err &
   pid=$!
@@ -43,14 +47,39 @@ for tool in "yaor-center" "yaor-switcher --overview"; do
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 done
 
+# --- clients xdg-shell natifs (ADR-034) : terminal + explorateur
+# démarrent, se configurent ; le terminal attache en plus son shell (pty).
+for tool in "yaor-terminal" "yaor-explorateur /tmp"; do
+  name=$(echo "$tool" | cut -d' ' -f1)
+  $tool 2>/tmp/qa-$name.err &
+  pid=$!
+  sleep 2
+  if kill -0 "$pid" 2>/dev/null; then ok "$name vivant"; else ko "$name s'est arrêté"; fi
+  grep -q "configure" /tmp/qa-$name.err && ok "$name configuré (jeton 'configure')" || ko "$name jamais configuré : $(tail -2 /tmp/qa-$name.err | tr '\n' ' ')"
+  if [ "$name" = "yaor-terminal" ]; then
+    grep -q "shell : pid" /tmp/qa-$name.err && ok "terminal : shell attaché (pty)" || ko "terminal : pas de shell : $(tail -2 /tmp/qa-$name.err | tr '\n' ' ')"
+  fi
+  if [ "$name" = "yaor-explorateur" ]; then
+    grep -q "app_id=yaor-files" /tmp/qa-$name.err && ok "explorateur : app_id yaor-files" || ko "explorateur : app_id absent"
+  fi
+  kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+done
+
 # --- instance unique : un second lancement rend la main tout de suite
-# (le lanceur est désormais un client tiers — fuzzel — qui exige une
-# session Wayland ; le banc hors session ne peut pas l'exercer.)
+# (centre + spotlight : les deux gardent une instance via yaor_sys ;
+# le lanceur fuzzel tiers n'avait pas de garde testable hors session —
+# yaor-spotlight, natif, l'a — ADR-034.)
 yaor-center 2>/dev/null & p1=$!
 sleep 1
 yaor-center 2>/tmp/qa-single.err; r=$?
 grep -q "déjà lancé" /tmp/qa-single.err && [ "$r" = 0 ] && ok "instance unique (centre)" || ko "instance unique : rc=$r"
 kill "$p1" 2>/dev/null; wait "$p1" 2>/dev/null
+
+yaor-spotlight 2>/dev/null & p2=$!
+sleep 1
+yaor-spotlight 2>/tmp/qa-single2.err; r=$?
+grep -q "déjà lanc" /tmp/qa-single2.err && [ "$r" = 0 ] && ok "instance unique (spotlight)" || ko "instance unique spotlight : rc=$r"
+kill "$p2" 2>/dev/null; wait "$p2" 2>/dev/null
 
 # --- contrat D-Bus standard (ADR-032) : le démon parle la spécification
 # Freedesktop, pas seulement YN1. busctl est présent dans l'image.
