@@ -205,8 +205,8 @@ const TASKBAR_H: u32 = 48;
 const TB_EMBLEM_W: i32 = 40;
 const TB_BTN_W: u32 = 40;
 const TB_BTN_H: u32 = 40;
-/// Pas d'un bouton à l'autre (40 + 4 px d'espacement).
-const TB_BTN_STEP: u32 = TB_BTN_W + 4;
+/// Pas d'un bouton à l'autre — maquette 2026 : bouton 40 × 40, écart 2.
+const TB_BTN_STEP: u32 = TB_BTN_W + 2;
 /// Position écran du bouton Démarrer / de la première icône d'application,
 /// calculée au rendu (le groupe est centré) et relue au clic.
 static TB_START_X: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
@@ -1157,15 +1157,18 @@ fn paint_taskbar(canvas: &mut [u8], cw: i32, ch: i32, items: &[TbItem]) {
                 0xFFFFFFFF,
             );
         }
-        // Indicateur d'état, sous l'icône : trait ambre = focus, point
-        // gris = ouverte, rien = minimisée (Windows 11 x).
+        // Indicateur d'état, sous l'icône (maquette 2026 : 12 × 2 · r1) :
+        // il signale une fenêtre ouverte (barre courte, grise) et s'allonge
+        // quand la fenêtre est active (barre pleine, ambre). Minimisée :
+        // rien (Windows 11 ×).
         if !entry.minimized {
             let cx = x0 + TB_BTN_W as i32 / 2;
-            if entry.activated {
-                fill_rrect(canvas, cw, ch, cx - 8, ch - 5, 16, 3, 1, th().accent);
+            let (iw, col) = if entry.activated {
+                (12, th().accent)
             } else {
-                fill_circle(canvas, cw, ch, cx, ch - 4, 2, th().rest_border());
-            }
+                (6, th().rest_border())
+            };
+            fill_rrect(canvas, cw, ch, cx - iw / 2, ch - 5, iw, 2, 1, col);
         }
     }
 
