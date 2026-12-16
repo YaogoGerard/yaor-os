@@ -80,3 +80,27 @@ gardent 150 ms (§ 4 et § 3) ; `anim_ms = 0` coupe les trois. La fermeture
 animée reste ouverte : elle exige un instantané hors écran de la surface,
 détruit par le client à la fermeture (écart E-12 du rapport de test).
 Aucune décision de cet ADR n'est modifiée.
+
+## Note du 16/12/2026 (bis) — arbitrage : les planches détaillées font foi
+
+Le porteur du projet a tranché le 16/12/2026 : en cas de contradiction
+entre le jeton de synthèse `yaor-desktop-tokens.md` et les planches
+détaillées, **les planches détaillées font foi** — le fichier de jetons
+rappelle lui-même que « les exports PNG font foi ». Aucune décision de cet
+ADR n'est modifiée ; les géométries ci-dessous deviennent la cible du code
+(écarts E-13/E-14 du rapport de test clos par ce même arbitrage) :
+
+- dock (macOS-like) : hauteur 85, tuiles 48, écart 10, survol 64
+  (planche `cupertino/03`) ;
+- barre supérieure Tiling : 36 px, indicateurs d'espace 22 × 22
+  (planche `tiling/02`) ;
+- menu Démarrer : 620 px de large, 6 colonnes fixes, tuiles 72 × 64,
+  icônes 40, ouverture en 160 ms ; JumpList 300 px au clic droit
+  (planche `classique/03`) ;
+- fenêtre Classique : coins 8, barre d'onglets 38, contrôles à droite
+  46 × 38 (planche `classique/01`).
+
+La conservation de la barre de titre à 28 px (décision 3) reste en vigueur :
+les 50 px de la planche Cupertino 01 incluent une barre d'outils
+(navigation, recherche, bascule latérale) que YAOR n'a pas ; c'est un écart
+documenté, pas une contradiction entre planches.
