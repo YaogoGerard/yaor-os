@@ -413,8 +413,12 @@ fn header_pixels(
     if !title.is_empty() {
         let tw = yaor_ui::text::text_width(title, 11, yaor_ui::text::Weight::Regular);
         let color = if focused { p.text_fg } else { p.text_gray };
+        // Réserve macOS : la zone des feux (3 × 24 px) plus une marge de
+        // chaque côté — le titre centré ne chevauche jamais les pastilles.
+        // (L'ancienne réserve « 6 × BUTTON_W » par côté effaçait le titre
+        // des fenêtres étroites ; rendu 420 px muet, repéré par l'aperçu.)
         let max_w = if mac {
-            w - 2 * (6 * BUTTON_W as i32 + 8)
+            w - 2 * (3 * 24 + 8)
         } else {
             w - 3 * BUTTON_W as i32 - 24
         };
@@ -933,6 +937,16 @@ mod tests {
             r_gap < 100 && g_gap < 100 && b_gap < 100,
             "espace après la troisième pastille : {r_gap},{g_gap},{b_gap}"
         );
+        // Titre centré présent en macOS-like (réserve des feux corrigée :
+        // les fenêtres étroites ne perdent plus leur titre).
+        let bright = (w / 2 - 60..w / 2 + 60)
+            .step_by(2)
+            .filter(|&x| {
+                let (r, g, b) = at(&mac, x, h / 2);
+                r > 180 && g > 180 && b > 180
+            })
+            .count();
+        assert!(bright >= 5, "titre centré macOS : {bright} pixels clairs");
         // Classique : aucune pastille à gauche (haut de la barre sombre),
         // croix claire à droite.
         let (r2, _g2, _b2) = at(&win, 3 * BUTTON_W as i32 / 2, 4);
