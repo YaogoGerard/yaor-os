@@ -4,7 +4,7 @@
 # terminal, explorateur — ADR-034). A lancer DANS l'invité, session desktop
 # démarrée.
 # NON VALIDE par l'auteur (aucune ISO/QEMU dans son environnement) : la
-# logique, le rendu et les protocoles sont testés en CI hôte (221 tests) ;
+# logique, le rendu et les protocoles sont testés en CI hôte (349 tests) ;
 # ce script vérifie l'INTÉGRATION dans une vraie session.
 # Jetons calculés à l'exécution (règle QA du brief) ; sortie 0 = tout passe.
 fail=0
@@ -63,6 +63,20 @@ for tool in "yaor-terminal" "yaor-explorer /tmp"; do
     grep -q "app_id=yaor-files" /tmp/qa-$name.err && ok "explorateur : app_id yaor-files" || ko "explorateur : app_id absent"
   fi
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+done
+
+# --- catalogue freedesktop : les apps natives YAOR sont listées
+# (ids = app_id mappés par le panel ; ADR-034, note du 16/12/2026).
+for entry in yaor-files yaor-terminal yaor-settings; do
+  if [ -f "/usr/share/applications/$entry.desktop" ]; then
+    ok "catalogue : $entry.desktop présent"
+  else
+    ko "catalogue : $entry.desktop absent"
+  fi
+done
+# L'Exec de chaque entrée doit résoudre vers un binaire installé.
+for bin in yaor-explorer yaor-terminal yaor-settings; do
+  command -v "$bin" >/dev/null 2>&1 && ok "binaire : $bin installé" || ko "binaire : $bin absent"
 done
 
 # --- instance unique : un second lancement rend la main tout de suite

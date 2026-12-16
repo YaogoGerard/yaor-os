@@ -290,6 +290,11 @@ session.
   exécution de `qa/qa-desktop-visual.sh` dans l'invité, captures
   `screendump` par profil comparées aux PNG de
   `maquettes/ui-ux/screens/`. Revue visuelle humaine requise.
+- **Incréments du 16/12/2026 non revalidés en session** : collage
+  Ctrl+Maj+V du terminal, catalogue freedesktop des apps natives
+  (Fichiers/Terminal/Réglages), renommage `yaor-explorer`, revues
+  visuelles spotlight/palette/terminal/explorateur. Check-liste prête :
+  `docs/06-testing/09-checklist-revalidation-2026-12.md`.
 
 ## 7. Décision
 
@@ -301,6 +306,13 @@ session.
 
 ## 8. Historique
 
+- v0.16 (16/12/2026) : revues runtime des clients natifs (terminal
+  C1–C4/H1–H3/M1–M4, spotlight, explorateur) ; apport du collage
+  Ctrl+Maj+V (protocole `wl_data_offer.receive`, nettoyage testé) ;
+  entrées `.desktop` natives au catalogue freedesktop ; renommage
+  `yaor-explorateur` → `yaor-explorer` (convention « code en anglais »).
+  349 tests hôte verts (`cargo test --workspace --offline`) ; QEMU en
+  attente de reconstruction d'ISO (§ 6 + check-liste `09`).
 - v0.15 (16/12/2026) : écart E-12 clos — fermeture animée des fenêtres :
   instantané hors écran pixman + fade-scale miroir (fondu 1 → 0, échelle
   1.0 → 0.95, ease-in, `anim_ms`), sur les fermetures initiées par le
