@@ -1,6 +1,6 @@
 # Brief d'identité : YAOR OS
 
-> **Version** 0.3 · **Statut** Brouillon · **Dernière mise à jour** 01/12/2026
+> **Version** 0.4 · **Statut** Brouillon · **Dernière mise à jour** 16/12/2026
 > **Responsable** porteur du projet · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -30,7 +30,9 @@ doit dire : *sobre, précis, chaleureux* — pas *gaming*, pas *entreprise grise
 - **Emblème** : cathédrale de canyon lumineuse ambre, wordmark « YAOR OS » — maîtres
   vectoriels `logo-primary.svg` et `logo-mark.svg` (redessinés le 01/12/2026), dérivés
   24×24 pour la barre et 56×56 pour le dock.
-- **Palette** : graphite `#0B0D12`, accent `#FF7A1A`, texte `#F4F1EC` (ADR-028).
+- **Palette** : nuit `#0B0B0F`, ambre `#E8862E`, texte `#F2E8DC` ; surfaces et texte
+  étagés selon les maquettes 2026 (ADR-033). L'emblème exporté garde son dégradé
+  `#FF7A1A` (graphisme de marque).
 - **Typographie** : Inter (OFL), Regular et SemiBold, chiffres tabulaires.
 - **Matière** : verre teinté, liseré spéculaire, grain discret (ADR-027).
 - **Voix** : français direct, à la deuxième personne, sans jargon.

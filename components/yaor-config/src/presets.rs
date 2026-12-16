@@ -39,6 +39,8 @@ fn glass(
     separator: &str,
     tint: &str,
     border: &str,
+    accent_light: &str,
+    accent_deep: &str,
 ) -> ThemeConfig {
     ThemeConfig {
         name: name.to_string(),
@@ -52,9 +54,19 @@ fn glass(
         separator: separator.to_string(),
         glass_tint: tint.to_string(),
         glass_border: border.to_string(),
-        ok: "#34D399".to_string(),
+        // Sémantique des maquettes 2026 : jauges saines, bouton fermer (feux).
+        ok: "#8BD17C".to_string(),
         warn: "#FBBF24".to_string(),
-        danger: "#F87171".to_string(),
+        danger: "#E85C4A".to_string(),
+        // Jetons structurels des maquettes 2026 : communs à tous les présets
+        // (« la palette reste celle de YAOR » — seul l'accentue varie).
+        accent_light: accent_light.to_string(),
+        accent_deep: accent_deep.to_string(),
+        surface: "#17171D".to_string(),
+        surface_content: "#0F0F13".to_string(),
+        surface_elevated: "#1B1B22".to_string(),
+        surface_card: "#1A1A21".to_string(),
+        text_muted: "#8C8C98".to_string(),
         corner_radius: 14,
         shadow: 0.70,
         glass_blur: 24,
@@ -66,11 +78,14 @@ fn glass(
     }
 }
 
-/// Identité v0.7 « Braise » : graphite nuit + accent tiré du logo.
+/// Identité d'usine « Braise » sur les jetons des maquettes 2026
+/// (`maquettes/ui-ux/screens/yaor-desktop-tokens.md`) : ambre `#E8862E`
+/// sur noir, surfaces et hiérarchie texte du rendu.
 pub fn glass_braise() -> ThemeConfig {
     glass(
-        "glass-braise", "#FF7A1A", "#C85A0B", "#0B0D12", "#181C25", "#F4F1EC",
-        "#98A0B3", "#232834", "#0C1017", "#FFEBD638",
+        "glass-braise", "#E8862E", "#B96A1F", "#0B0B0F", "#1A1A21", "#F2E8DC",
+        "#B8B2A8", "#26262C", "#0E0E12", "#FFFFFF1A",
+        "#FFB259", "#7A3E10",
     )
 }
 
@@ -100,14 +115,17 @@ pub fn preset(name: &str) -> Option<ThemeConfig> {
         "glass-glacier" => Some(glass(
             "glass-glacier", "#5AB8FF", "#2F7FBF", "#0A0F18", "#1A2433",
             "#E8F2FB", "#8797A8", "#1F2D42", "#09131F", "#D6EBFF3A",
+            "#9BD1FF", "#2A6E9E",
         )),
         "glass-amethyste" => Some(glass(
             "glass-amethyste", "#B48CFF", "#7F58C9", "#110D19", "#241D34",
             "#F0E8FB", "#9890A8", "#2C2440", "#120E1D", "#E8DAFF3A",
+            "#D9C2FF", "#6A46B8",
         )),
         "glass-emeraude" => Some(glass(
             "glass-emeraude", "#3DDC97", "#1F9C6A", "#09130F", "#15251E",
             "#E6F6EE", "#85A094", "#1D3128", "#08150F", "#CCFFE83A",
+            "#8FEFC5", "#177A52",
         )),
         _ => None,
     }
@@ -134,6 +152,13 @@ pub fn keys(t: &ThemeConfig) -> Vec<(&'static str, String)> {
         ("ok", edit::q(&t.ok)),
         ("warn", edit::q(&t.warn)),
         ("danger", edit::q(&t.danger)),
+        ("accent_light", edit::q(&t.accent_light)),
+        ("accent_deep", edit::q(&t.accent_deep)),
+        ("surface", edit::q(&t.surface)),
+        ("surface_content", edit::q(&t.surface_content)),
+        ("surface_elevated", edit::q(&t.surface_elevated)),
+        ("surface_card", edit::q(&t.surface_card)),
+        ("text_muted", edit::q(&t.text_muted)),
         ("corner_radius", t.corner_radius.to_string()),
         ("shadow", f(t.shadow)),
         ("glass_blur", t.glass_blur.to_string()),
@@ -168,10 +193,11 @@ pub fn clamp_theme(t: &mut ThemeConfig) {
 
 /// Clés réglables à l'unité (ordre d'affichage de `theme get`).
 pub const TUNABLE: &[&str] = &[
-    "style", "accent", "accent_dark", "panel_bg", "button_bg", "text_fg", "text_gray",
-    "separator", "ok", "warn", "danger", "corner_radius", "shadow", "glass_blur", "glass_opacity",
-    "glass_saturation", "glass_tint", "glass_border", "glass_highlight", "glass_grain",
-    "anim_ms",
+    "style", "accent", "accent_dark", "accent_light", "accent_deep", "panel_bg", "button_bg",
+    "text_fg", "text_gray", "text_muted", "separator", "ok", "warn", "danger", "surface",
+    "surface_content", "surface_elevated", "surface_card", "corner_radius", "shadow",
+    "glass_blur", "glass_opacity", "glass_saturation", "glass_tint", "glass_border",
+    "glass_highlight", "glass_grain", "anim_ms",
 ];
 
 /// Valeur d'une clé sous forme d'un texte lisible (sans guillemets).
@@ -214,6 +240,13 @@ pub fn set_key(t: &mut ThemeConfig, k: &str, v: &str) -> Result<(), String> {
         "ok" => t.ok = color(v)?,
         "warn" => t.warn = color(v)?,
         "danger" => t.danger = color(v)?,
+        "accent_light" => t.accent_light = color(v)?,
+        "accent_deep" => t.accent_deep = color(v)?,
+        "surface" => t.surface = color(v)?,
+        "surface_content" => t.surface_content = color(v)?,
+        "surface_elevated" => t.surface_elevated = color(v)?,
+        "surface_card" => t.surface_card = color(v)?,
+        "text_muted" => t.text_muted = color(v)?,
         "glass_tint" => t.glass_tint = if v.is_empty() { String::new() } else { color(v)? },
         "glass_border" => t.glass_border = color(v)?,
         "corner_radius" => t.corner_radius = uint(v)?,
@@ -262,7 +295,7 @@ mod tests {
         for n in NAMES {
             let t = preset(n).unwrap_or_else(|| panic!("préset {n}"));
             assert_eq!(&t.name, n);
-            for c in [&t.accent, &t.accent_dark, &t.panel_bg, &t.button_bg, &t.text_fg, &t.text_gray, &t.separator, &t.glass_border] {
+            for c in [&t.accent, &t.accent_dark, &t.panel_bg, &t.button_bg, &t.text_fg, &t.text_gray, &t.separator, &t.glass_border, &t.accent_light, &t.accent_deep, &t.surface, &t.surface_content, &t.surface_elevated, &t.surface_card, &t.text_muted, &t.ok, &t.warn, &t.danger] {
                 assert!(parse_color(c).is_some(), "{n}: couleur {c}");
             }
             if !t.glass_tint.is_empty() {
@@ -362,7 +395,7 @@ mod tests {
         let cfg = DesktopConfig::parse_str("[theme]\naccent = \"#00AAFF\"\n").unwrap();
         assert!(cfg.theme.is_glass(), "clé style absente : défaut v0.7");
         assert_eq!(cfg.theme.accent, "#00AAFF");
-        assert_eq!(cfg.theme.panel_bg, "#0B0D12");
+        assert_eq!(cfg.theme.panel_bg, "#0B0B0F");
         assert_eq!(cfg.theme.anim_ms, 150);
     }
 }

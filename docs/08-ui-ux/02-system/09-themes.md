@@ -1,6 +1,6 @@
 # Thèmes : YAOR OS
 
-> **Version** 0.2 · **Statut** En relecture · **Dernière mise à jour** 30/11/2026
+> **Version** 0.3 · **Statut** En relecture · **Dernière mise à jour** 16/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -12,7 +12,7 @@ même `desktop.toml` au SIGHUP et appliquent leur part.
 
 | Préset | Matière | Accent | Usage |
 |---|---|---|---|
-| `glass-braise` | verre | `#FF7A1A` | Défaut de fabrication |
+| `glass-braise` | verre | `#E8862E` | Défaut de fabrication (jetons 2026, ADR-033) |
 | `glass-glacier` | verre | bleu froid | Variante |
 | `glass-amethyste` | verre | violet | Variante |
 | `glass-emeraude` | verre | vert | Variante |

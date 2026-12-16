@@ -1,5 +1,6 @@
-// Thème « Braise » (v0.7 ; v0.6 : « ambre sur noir ») partagé par les clients du bureau (étape 2) —
-// extrait de `yaor-panel`, désormais lu par le panel **et** le dock.
+// Thème « Braise » sur les jetons des maquettes 2026 (refonte 2026 :
+// `maquettes/ui-ux/screens/yaor-desktop-tokens.md`) partagé par les clients du
+// bureau — lu par le panel, le dock et les autres outils layer-shell.
 //
 // Couleurs Argb8888 (0xAARRGGBB, converties en octets B,G,R,A au rendu)
 // lues dans `[theme]` de `desktop.toml` : même contrat que le compositor,
@@ -7,7 +8,8 @@
 // invalide retombe sur la palette canonique du branding **couleur par
 // couleur** (jamais sur du noir par accident).
 
-/// Palette du bureau : les sept couleurs du design system.
+/// Palette du bureau : jetons de `maquettes/ui-ux/screens/yaor-desktop-tokens.md`
+/// (refonte 2026) — couleurs, hiérarchie d'accent, surfaces et texte.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Theme {
     pub panel_bg: u32,
@@ -17,26 +19,41 @@ pub struct Theme {
     pub text_fg: u32,
     pub text_gray: u32,
     pub separator: u32,
-    /// Couleurs sémantiques (v0.7) : succès, alerte, danger.
+    /// Couleurs sémantiques : succès, alerte, danger.
     pub ok: u32,
     pub warn: u32,
     pub danger: u32,
+    /// Jetons structurels 2026 (hiérarchie d'accent, surfaces, texte tertiaire).
+    pub accent_light: u32,
+    pub accent_deep: u32,
+    pub surface: u32,
+    pub surface_content: u32,
+    pub surface_elevated: u32,
+    pub surface_card: u32,
+    pub text_muted: u32,
 }
 
 impl Theme {
-    /// Palette canonique (docs/05-ui-ux/branding/) : repli de chaque
+    /// Palette canonique (jetons des maquettes 2026) : repli de chaque
     /// couleur et valeurs d'usine de `default.toml`.
     pub const CANONIQUE: Theme = Theme {
-        panel_bg: 0xFF_0B_0D_12,
-        accent: 0xFF_FF_7A_1A,
-        accent_dark: 0xFF_C8_5A_0B,
-        button_bg: 0xFF_18_1C_25,
-        text_fg: 0xFF_F4_F1_EC,
-        text_gray: 0xFF_98_A0_B3,
-        separator: 0xFF_23_28_34,
-        ok: 0xFF_34_D3_99,
+        panel_bg: 0xFF_0B_0B_0F,
+        accent: 0xFF_E8_86_2E,
+        accent_dark: 0xFF_B9_6A_1F,
+        button_bg: 0xFF_1A_1A_21,
+        text_fg: 0xFF_F2_E8_DC,
+        text_gray: 0xFF_B8_B2_A8,
+        separator: 0xFF_26_26_2C,
+        ok: 0xFF_8B_D1_7C,
         warn: 0xFF_FB_BF_24,
-        danger: 0xFF_F8_71_71,
+        danger: 0xFF_E8_5C_4A,
+        accent_light: 0xFF_FF_B2_59,
+        accent_deep: 0xFF_7A_3E_10,
+        surface: 0xFF_17_17_1D,
+        surface_content: 0xFF_0F_0F_13,
+        surface_elevated: 0xFF_1B_1B_22,
+        surface_card: 0xFF_1A_1A_21,
+        text_muted: 0xFF_8C_8C_98,
     };
 
     /// Résout `[theme]` : chaque couleur valide est reprise, chaque
@@ -55,6 +72,13 @@ impl Theme {
             ok: c(&t.ok, d.ok),
             warn: c(&t.warn, d.warn),
             danger: c(&t.danger, d.danger),
+            accent_light: c(&t.accent_light, d.accent_light),
+            accent_deep: c(&t.accent_deep, d.accent_deep),
+            surface: c(&t.surface, d.surface),
+            surface_content: c(&t.surface_content, d.surface_content),
+            surface_elevated: c(&t.surface_elevated, d.surface_elevated),
+            surface_card: c(&t.surface_card, d.surface_card),
+            text_muted: c(&t.text_muted, d.text_muted),
         }
     }
 
@@ -107,5 +131,24 @@ mod tests {
         let t = Theme::CANONIQUE;
         assert_eq!(t.rest_border(), dim(t.text_gray, 0.62));
         assert_ne!(t.rest_border(), t.text_gray);
+    }
+
+    #[test]
+    fn jetons_maquettes_2026_reprennent_le_preset_usine() {
+        // Le thème résolu depuis le préset d'usine porte exactement les
+        // jetons du rendu (yaor-desktop-tokens.md), pas d'ancienne palette.
+        let cfg = yaor_config::ThemeConfig::default();
+        let t = Theme::from_config(&cfg);
+        assert_eq!(t, Theme::CANONIQUE);
+        assert_eq!(t.accent, 0xFF_E8_86_2E);
+        assert_eq!(t.accent_light, 0xFF_FF_B2_59);
+        assert_eq!(t.accent_deep, 0xFF_7A_3E_10);
+        assert_eq!(t.surface, 0xFF_17_17_1D);
+        assert_eq!(t.surface_content, 0xFF_0F_0F_13);
+        assert_eq!(t.surface_elevated, 0xFF_1B_1B_22);
+        assert_eq!(t.surface_card, 0xFF_1A_1A_21);
+        assert_eq!(t.text_muted, 0xFF_8C_8C_98);
+        assert_eq!(t.ok, 0xFF_8B_D1_7C);
+        assert_eq!(t.danger, 0xFF_E8_5C_4A);
     }
 }

@@ -392,7 +392,7 @@ impl Default for DockConfig {
 
 /// Thème de l'interface (1e.theme) : « ambre sur noir » paramétrable.
 /// Couleurs en chaînes « #RRGGBB » (ou « #RRGGBBAA ») — le repli est
-/// la palette canonique (branding/README.md).
+/// la palette canonique (jetons des maquettes 2026, ADR-033).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct ThemeConfig {
@@ -414,10 +414,28 @@ pub struct ThemeConfig {
     pub corner_radius: u32,
     /// Intensité de l'ombre des fenêtres (0.0 = pas d'ombre, 1.0 = max).
     pub shadow: f64,
-    /// Couleurs sémantiques (v0.7 identité Braise) : succès / alerte / danger.
+    /// Couleurs sémantiques : succès / alerte / danger (jetons maquettes 2026).
     pub ok: String,
     pub warn: String,
     pub danger: String,
+
+    // --- Maquettes 2026 (`maquettes/ui-ux/screens/yaor-desktop-tokens.md`) :
+    // hiérarchie d'accent, surfaces et texte. Défauts = jetons du rendu ;
+    // un `[theme]` antérieur reste valable (champ absent = valeur d'usine).
+    /// Accent clair (icône active, sélection) — `#FFB259`.
+    pub accent_light: String,
+    /// Accent profond (dégradé de l'emblème, profondeur) — `#7A3E10`.
+    pub accent_deep: String,
+    /// Surface fenêtre (corps de fenêtre) — `#17171D`.
+    pub surface: String,
+    /// Surface contenu (zone de contenu) — `#0F0F13`.
+    pub surface_content: String,
+    /// Surface élevée (dialogues, notifications) — `#1B1B22`.
+    pub surface_elevated: String,
+    /// Surface carte (tuiles, éléments de liste) — `#1A1A21`.
+    pub surface_card: String,
+    /// Texte tertiaire (métadonnées, sections) — `#8C8C98`.
+    pub text_muted: String,
 
     // --- v0.7 « Verre » : style de surface et matériau glass --------------
     // Tous les champs ont un défaut : un `[theme]` v0.6 reste valable et
@@ -725,10 +743,16 @@ mod tests {
     #[test]
     fn theme_defaut_braise_sur_graphite() {
         let cfg = DesktopConfig::parse_str("").unwrap();
-        assert_eq!(parse_color(&cfg.theme.accent), Some(0xFFFF7A1A));
+        // Jetons des maquettes 2026 (yaor-desktop-tokens.md) : ambre #E8862E.
+        assert_eq!(parse_color(&cfg.theme.accent), Some(0xFFE8862E));
         assert!(cfg.theme.is_glass(), "identité v0.7 : verre par défaut");
         assert_eq!(cfg.theme.corner_radius, 14);
         assert!(cfg.theme.shadow > 0.0 && cfg.theme.shadow <= 1.0);
+        // Jetons structurels 2026 présents par défaut.
+        assert_eq!(parse_color(&cfg.theme.surface), Some(0xFF17171D));
+        assert_eq!(parse_color(&cfg.theme.accent_light), Some(0xFFFFB259));
+        assert_eq!(parse_color(&cfg.theme.accent_deep), Some(0xFF7A3E10));
+        assert_eq!(parse_color(&cfg.theme.text_muted), Some(0xFF8C8C98));
     }
 
     #[test]

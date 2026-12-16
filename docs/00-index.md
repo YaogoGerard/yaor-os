@@ -40,7 +40,7 @@ docs/
 │                        03-harmonic-architecture), 05-catalog (01-system-sounds,
 │                        02-sound-catalog.json), 07-production (01-mastering-standards,
 │                        04-native-integration, 05-listening-tests, 06-licenses)
-├── 11-adr/              décisions d'architecture (ADR-000 à ADR-032)
+├── 11-adr/              décisions d'architecture (ADR-000 à ADR-033)
 ├── 12-contributing/     01-build-notes, 02-commits
 └── 99-review.md         bilan de conformité et actions restantes
 ```

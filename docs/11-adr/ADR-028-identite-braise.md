@@ -11,6 +11,12 @@
 > plus fournis par le lanceur courant. Les autres composants et les points 1 à 4 restent
 > la référence.
 
+> **Remplacé (16/12/2026).** La décision 1 (palette « Braise » `#FF7A1A`) est remplacée
+> par l'ADR-033 : le bureau d'usine suit les maquettes 2026 (ambre `#E8862E`, jetons
+> structurels de surfaces et de texte, géométrie des profils). Les décisions 2 à 6
+> (typographie Inter, icônes code, couture `Painter`, composants, raccourcis) restent
+> la référence.
+
 ## Contexte
 
 Les trois profils de base du brief v0.7 étaient jugés trop pauvres par le porteur du

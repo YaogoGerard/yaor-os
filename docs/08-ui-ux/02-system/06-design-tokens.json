@@ -1,22 +1,30 @@
 {
   "$schema": "https://design-tokens.github.io/community-group/format/",
   "name": "YAOR OS — Braise",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "status": "brouillon",
   "source": "components/yaor-config/default.toml",
+  "reference": "maquettes/ui-ux/screens/yaor-desktop-tokens.md",
   "color": {
-    "panel_bg": "#0B0D12",
-    "button_bg": "#181C25",
-    "accent": "#FF7A1A",
-    "accent_dark": "#C85A0B",
-    "text_fg": "#F4F1EC",
-    "text_gray": "#98A0B3",
-    "separator": "#232834",
-    "ok": "#34D399",
+    "panel_bg": "#0B0B0F",
+    "button_bg": "#1A1A21",
+    "accent": "#E8862E",
+    "accent_dark": "#B96A1F",
+    "accent_light": "#FFB259",
+    "accent_deep": "#7A3E10",
+    "text_fg": "#F2E8DC",
+    "text_gray": "#B8B2A8",
+    "text_muted": "#8C8C98",
+    "separator": "#26262C",
+    "ok": "#8BD17C",
     "warn": "#FBBF24",
-    "danger": "#F87171",
-    "glass_tint": "#0C1017",
-    "glass_border": "#FFEBD638"
+    "danger": "#E85C4A",
+    "surface": "#17171D",
+    "surface_content": "#0F0F13",
+    "surface_elevated": "#1B1B22",
+    "surface_card": "#1A1A21",
+    "glass_tint": "#0E0E12",
+    "glass_border": "#FFFFFF1A"
   },
   "glass": {
     "blur": 24,
@@ -43,15 +51,18 @@
   "spacing": {
     "base": 4,
     "panel_exclusive": 24,
-    "taskbar_height": 36,
+    "panel_exclusive_macos": 26,
+    "panel_exclusive_tiling": 30,
+    "taskbar_height": 48,
     "cascade_offset": 24
   },
   "dock": {
-    "height": 72,
-    "icon": 56,
-    "gap": 10,
+    "height": 74,
+    "icon": 46,
+    "gap": 12,
     "bottom_margin": 10,
-    "exclusive_zone": 0
+    "exclusive_zone": 0,
+    "radius": 22
   },
   "typography": {
     "family": "Inter",

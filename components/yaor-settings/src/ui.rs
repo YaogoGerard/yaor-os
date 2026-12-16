@@ -451,10 +451,13 @@ mod tests {
     fn rendu_identique_avant_et_apres_la_couture_painter() {
         // Empreintes capturées AVANT la migration vers `Painter` (rendu
         // direct dans le tampon) : la couture ne doit changer aucun pixel.
+        // Recapturées le 16/12/2026 après l'alignement de la palette sur les
+        // maquettes 2026 (`yaor-desktop-tokens.md`) : changement de rendu
+        // VOLONTAIRE (jetons), la couture Painter reste neutre par-dessus.
         for (n, attendu) in [
-            ("glass-braise", 0x2ef9b11912856573u64),
-            ("flat", 0x033c0e0272ea83d8),
-            ("glass-glacier", 0x4e250756948331df),
+            ("glass-braise", 0xae7081987be26c48u64),
+            ("flat", 0x8a0a466cd717ab6c),
+            ("glass-glacier", 0xfc347045c03ce9af),
         ] {
             let m = model(n);
             let mut cv = vec![0u8; (PREF_W * PREF_H * 4) as usize];

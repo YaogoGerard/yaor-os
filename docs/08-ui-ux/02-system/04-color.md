@@ -1,10 +1,11 @@
 # Couleurs : YAOR OS
 
-> **Version** 0.3 · **Statut** Brouillon · **Dernière mise à jour** 01/12/2026
+> **Version** 0.4 · **Statut** Brouillon · **Dernière mise à jour** 16/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
-La palette « Braise » est définie par ADR-028 et implémentée dans le bloc `[theme]` de
+La palette du bureau est définie par l'ADR-033 (jetons des maquettes 2026,
+`maquettes/ui-ux/screens/yaor-desktop-tokens.md`) et implémentée dans le bloc `[theme]` de
 `components/yaor-config/default.toml`. Ce document explique les rôles ; les valeurs
 exécutables sont dans `08-ui-ux/02-system/06-design-tokens.json`.
 
@@ -12,23 +13,32 @@ exécutables sont dans `08-ui-ux/02-system/06-design-tokens.json`.
 
 | Rôle | Valeur | Jeton | Emploi |
 |---|---|---|---|
-| Graphite nuit | `#0B0D12` | `panel_bg` | Fond des barres, panneaux, menu |
-| Surface | `#181C25` | `button_bg` | Boutons, champs, cartes |
-| Accent | `#FF7A1A` | `accent` | Focus, action primaire, jauges |
-| Accent sombre | `#C85A0B` | `accent_dark` | Bordure, survol, pression |
-| Texte | `#F4F1EC` | `text_fg` | Titres et corps |
-| Texte secondaire | `#98A0B3` | `text_gray` | Métadonnées, aides |
-| Séparateur | `#232834` | `separator` | Traits et bordures neutres |
-| Succès | `#34D399` | `ok` | État sain, confirmation |
+| Nuit | `#0B0B0F` | `panel_bg` | Fond des barres, panneaux, menu |
+| Surface fenêtre | `#17171D` | `surface` | Corps de fenêtre |
+| Surface contenu | `#0F0F13` | `surface_content` | Zone de contenu |
+| Surface élevée | `#1B1B22` | `surface_elevated` | Dialogues, notifications |
+| Surface carte | `#1A1A21` | `surface_card` | Tuiles, éléments de liste, boutons |
+| Accent | `#E8862E` | `accent` | Focus, action primaire, jauges, dock actif |
+| Accent clair | `#FFB259` | `accent_light` | Icône active, sélection |
+| Accent profond | `#7A3E10` | `accent_deep` | Dégradé de l'emblème, profondeur |
+| Accent sombre | `#B96A1F` | `accent_dark` | Bordure, survol, pression |
+| Texte primaire | `#F2E8DC` | `text_fg` | Titres et corps |
+| Texte secondaire | `#B8B2A8` | `text_gray` | Libellés, menus |
+| Texte tertiaire | `#8C8C98` | `text_muted` | Métadonnées, sections |
+| Séparateur | `#26262C` | `separator` | Traits et bordures neutres |
+| Succès | `#8BD17C` | `ok` | État sain, confirmation, jauges saines |
 | Alerte | `#FBBF24` | `warn` | Avertissement |
-| Danger | `#F87171` | `danger` | Erreur, action destructive |
+| Danger | `#E85C4A` | `danger` | Erreur, bouton fermer (feux) |
+
+Les surfaces et le texte sont des **niveaux** (ADR-033) : un composant choisit le niveau
+de sa position dans la hiérarchie d'élévation, jamais une couleur locale.
 
 ## 2. Matière verre
 
 | Rôle | Valeur | Jeton |
 |---|---|---|
-| Teinte | `#0C1017` | `glass_tint` |
-| Liseré | `#FFEBD638` (alpha 56/255) | `glass_border` |
+| Teinte | `#0E0E12` | `glass_tint` |
+| Liseré | `#FFFFFF1A` (blanc 10 %) | `glass_border` |
 | Opacité de teinte | 0,52 | `glass_opacity` |
 | Saturation du fond | 1,4 | `glass_saturation` |
 | Reflet haut | 0,55 | `glass_highlight` |
@@ -44,14 +54,16 @@ barre : cette capacité est prévue pour v0.8 ([`préparation GL`](../../06-test
 
 | Préset | Accent | Usage |
 |---|---|---|
-| `glass-braise` | `#FF7A1A` | Défaut de fabrication |
+| `glass-braise` | `#E8862E` | Défaut de fabrication (jetons 2026) |
 | `glass-glacier` | bleu froid | Variante |
 | `glass-amethyste` | violet | Variante |
 | `glass-emeraude` | vert | Variante |
 | `flat` | palette v0.6 | Rendu opaque, retour arrière |
 
-Les variantes remplacent l'accent et la teinte, pas les rôles sémantiques. Un préset est
-un jeu complet de champs `[theme]` ; `yaor-ctl theme tune` passe le nom à `custom`.
+Les variantes ne remplacent que l'accent (et ses dériviés clair/profonde), pas les
+surfaces, le texte ni les rôles sémantiques — « la palette reste celle de YAOR »
+(jetons 2026, section « À ne pas faire » des maquettes). Un préset est un jeu complet de
+champs `[theme]` ; `yaor-ctl theme tune` passe le nom à `custom`.
 
 ## 4. Règles
 

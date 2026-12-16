@@ -74,34 +74,42 @@ fit = "cover"
 [logo]
 path = "/usr/share/yaor/logo.png"
 
-# Thème v0.7 « Braise » : graphite nuit + accent tiré du logo, VERRE par
-# défaut. Couleurs « #RRGGBB » (ou « #RRGGBBAA ») routées par le compositor
-# (barres de titre, à chaud au SIGHUP) et par les clients du bureau (panel,
-# dock, notifications, centre de contrôle, lanceur… — rechargés au SIGHUP).
-# Une valeur invalide retombe sur la couleur canonique, pas sur du noir.
-# corner_radius : borné 2..24 ; shadow : 0.0 (aucune) à 1.0 (max).
+# Thème « Braise » sur les jetons des maquettes 2026
+# (maquettes/ui-ux/screens/yaor-desktop-tokens.md) : ambre #E8862E sur noir,
+# VERRE par défaut. Couleurs « #RRGGBB » (ou « #RRGGBBAA ») routées par le
+# compositor (barres de titre, à chaud au SIGHUP) et par les clients du bureau
+# (panel, dock, notifications, centre de contrôle, lanceur… — rechargés au
+# SIGHUP). Une valeur invalide retombe sur la couleur canonique, pas sur du
+# noir. corner_radius : borné 2..24 ; shadow : 0.0 (aucune) à 1.0 (max).
 # Ce bloc est EXACTEMENT le préset « glass-braise » ; un autre thème s'applique
 # par `yaor-ctl theme set <préset>` ou l'app Réglages (qui réécrivent ce bloc).
 [theme]
 name = "glass-braise"
 style = "glass"
-accent = "#FF7A1A"
-accent_dark = "#C85A0B"
-panel_bg = "#0B0D12"
-button_bg = "#181C25"
-text_fg = "#F4F1EC"
-text_gray = "#98A0B3"
-separator = "#232834"
-ok = "#34D399"
+accent = "#E8862E"
+accent_dark = "#B96A1F"
+panel_bg = "#0B0B0F"
+button_bg = "#1A1A21"
+text_fg = "#F2E8DC"
+text_gray = "#B8B2A8"
+separator = "#26262C"
+ok = "#8BD17C"
 warn = "#FBBF24"
-danger = "#F87171"
+danger = "#E85C4A"
+accent_light = "#FFB259"
+accent_deep = "#7A3E10"
+surface = "#17171D"
+surface_content = "#0F0F13"
+surface_elevated = "#1B1B22"
+surface_card = "#1A1A21"
+text_muted = "#8C8C98"
 corner_radius = 14
 shadow = 0.7
 glass_blur = 24
 glass_opacity = 0.52
 glass_saturation = 1.4
-glass_tint = "#0C1017"
-glass_border = "#FFEBD638"
+glass_tint = "#0E0E12"
+glass_border = "#FFFFFF1A"
 glass_highlight = 0.55
 glass_grain = 0.03
 anim_ms = 150
@@ -120,6 +128,13 @@ anim_ms = 150
 # par la CLI, repli par couleur côté bureau) :
 #   name             nom du préset d'origine (« custom » après un réglage)
 #   style            "flat" | "glass"
+#   accent_light     "#RRGGBB"   accent clair (icône active, sélection)
+#   accent_deep      "#RRGGBB"   accent profond (dégradé de l'emblème)
+#   surface          "#RRGGBB"   surface fenêtre (corps de fenêtre)
+#   surface_content  "#RRGGBB"   surface contenu (zone de contenu)
+#   surface_elevated "#RRGGBB"   surface élevée (dialogues, notifications)
+#   surface_card     "#RRGGBB"   surface carte (tuiles, éléments de liste)
+#   text_muted       "#RRGGBB"   texte tertiaire (métadonnées, sections)
 #   glass_blur       0..48   rayon du flou (px)
 #   glass_opacity    0.10..0.95  opacité de la teinte sur le flou
 #   glass_saturation 0.5..2.5    saturation du fond flouté

@@ -1,6 +1,6 @@
 # Modèle de données : YAOR OS
 
-> **Version** 0.2 · **Statut** Brouillon · **Dernière mise à jour** 06/12/2026
+> **Version** 0.3 · **Statut** Brouillon · **Dernière mise à jour** 16/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -48,14 +48,15 @@ desktop.toml
 |---|---|---|
 | `name` | chaîne (`custom` après un réglage) | `glass-braise` |
 | `style` | `flat` \| `glass` | `glass` |
-| `accent`, `accent_dark`, `panel_bg`, `button_bg`, `text_fg`, `text_gray`, `separator`, `ok`, `warn`, `danger` | `#RRGGBB` | palette Braise |
+| `accent`, `accent_dark`, `accent_light`, `accent_deep`, `panel_bg`, `button_bg`, `text_fg`, `text_gray`, `text_muted`, `separator`, `ok`, `warn`, `danger` | `#RRGGBB` | palette des maquettes 2026 (ADR-033) |
+| `surface`, `surface_content`, `surface_elevated`, `surface_card` | `#RRGGBB` | surfaces des maquettes 2026 |
 | `corner_radius` | 2..24 | 14 |
 | `shadow` | 0.0..1.0 | 0.7 |
 | `glass_blur` | 0..48 | 24 |
 | `glass_opacity` | 0.10..0.95 | 0.52 |
 | `glass_saturation` | 0.5..2.5 | 1.4 |
-| `glass_tint` | `#RRGGBB` (vide = `panel_bg`) | `#0C1017` |
-| `glass_border` | `#RRGGBBAA` | `#FFEBD638` |
+| `glass_tint` | `#RRGGBB` (vide = `panel_bg`) | `#0E0E12` |
+| `glass_border` | `#RRGGBBAA` | `#FFFFFF1A` |
 | `glass_highlight` | 0..1 | 0.55 |
 | `glass_grain` | 0..1 | 0.03 |
 | `anim_ms` | 0..600 (0 = aucune) | 150 |

@@ -1,6 +1,6 @@
 # Guide de marque : YAOR OS
 
-> **Version** 0.4 · **Statut** Brouillon · **Dernière mise à jour** 05/12/2026
+> **Version** 0.5 · **Statut** Brouillon · **Dernière mise à jour** 16/12/2026
 > **Responsable** porteur du projet · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -31,8 +31,10 @@ valider par un relecteur design avant de devenir une norme de marque.
 
 ## 3. Couleurs
 
-La palette canonique est `07-brand/03-color/01-palette.md`. L'accent `#FF7A1A` est réservé au
-focus, à l'action et aux jauges ; il ne devient pas un fond de texte courant.
+La palette canonique est `07-brand/03-color/01-palette.md`. L'ambre du bureau `#E8862E`
+(ADR-033) est réservé au focus, à l'action et aux jauges ; il ne devient pas un fond de
+texte courant. L'emblème exporté conserve son dégradé `#FF7A1A` : c'est un graphisme,
+pas un jeton d'interface.
 
 ## 4. Typographie
 

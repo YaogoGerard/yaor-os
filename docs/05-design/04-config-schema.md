@@ -46,8 +46,9 @@ quit          = "Mod+Shift+E"      # arrêt propre (équivalent SIGTERM)
 
 ## Sections livrées après v0.5
 
-`[profile]` (REQ-SW-007), `[dock]`, `[wallpaper]`, `[logo]`, `[theme]` (ADR-027/028)
-et `[clients]` (v0.8, ADR-030/031) sont désormais effectives. Le fichier unique
+`[profile]` (REQ-SW-007), `[dock]`, `[wallpaper]`, `[logo]`, `[theme]` (ADR-027/028,
+palette et jetons structurels : ADR-033) et `[clients]` (v0.8, ADR-030/031) sont
+désormais effectives. Le fichier unique
 `desktop.toml` reste la règle : les fichiers séparés de la vue préliminaire
 (`theme.toml`, `windows.toml`, `launcher.toml`…) ne sont pas admis, et les sections
 inconnues sont ignorées. Les clés, bornes et valeurs d'usine font foi dans

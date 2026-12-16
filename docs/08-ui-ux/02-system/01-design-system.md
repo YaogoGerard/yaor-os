@@ -1,6 +1,6 @@
 # Design system : YAOR OS
 
-> **Version** 0.6 · **Statut** Brouillon · **Dernière mise à jour** 10/12/2026
+> **Version** 0.7 · **Statut** Brouillon · **Dernière mise à jour** 16/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -26,22 +26,28 @@ dans `08-ui-ux/02-system/06-design-tokens.json` et dans le bloc `[theme]` de
 
 ## 2. Couleurs
 
-Palette « Braise » (ADR-028), valeurs par défaut du préset `glass-braise`.
+Palette des maquettes 2026 (ADR-033), valeurs par défaut du préset `glass-braise`.
 
 | Rôle | Jeton | Valeur | Usage |
 |---|---|---|---|
-| Fond principal | `color.panel_bg` | `#0B0D12` | Barres, panneaux, fonds opaques |
-| Surface élevée | `color.button_bg` | `#181C25` | Boutons, champs, cartes |
-| Accent | `color.accent` | `#FF7A1A` | Focus, action primaire, jauges |
-| Accent sombre | `color.accent_dark` | `#C85A0B` | Bordures, survol |
-| Texte principal | `color.text_fg` | `#F4F1EC` | Titres, libellés |
-| Texte secondaire | `color.text_gray` | `#98A0B3` | Métadonnées, aides |
-| Séparateur | `color.separator` | `#232834` | Traits, bordures neutres |
-| Succès | `color.ok` | `#34D399` | État sain |
+| Fond principal | `color.panel_bg` | `#0B0B0F` | Barres, panneaux, fonds opaques |
+| Surface fenêtre | `color.surface` | `#17171D` | Corps de fenêtre |
+| Surface contenu | `color.surface_content` | `#0F0F13` | Zone de contenu |
+| Surface élevée | `color.surface_elevated` | `#1B1B22` | Dialogues, notifications |
+| Surface carte | `color.surface_card` | `#1A1A21` | Boutons, champs, tuiles, listes |
+| Accent | `color.accent` | `#E8862E` | Focus, action primaire, jauges |
+| Accent clair | `color.accent_light` | `#FFB259` | Icône active, sélection |
+| Accent profond | `color.accent_deep` | `#7A3E10` | Dégradé de l'emblème, profondeur |
+| Accent sombre | `color.accent_dark` | `#B96A1F` | Bordures, survol |
+| Texte principal | `color.text_fg` | `#F2E8DC` | Titres, libellés |
+| Texte secondaire | `color.text_gray` | `#B8B2A8` | Libellés, menus |
+| Texte tertiaire | `color.text_muted` | `#8C8C98` | Métadonnées, aides |
+| Séparateur | `color.separator` | `#26262C` | Traits, bordures neutres |
+| Succès | `color.ok` | `#8BD17C` | État sain |
 | Alerte | `color.warn` | `#FBBF24` | Avertissement |
-| Danger | `color.danger` | `#F87171` | Erreur, action destructive |
-| Teinte du verre | `color.glass_tint` | `#0C1017` | Voile sur le fond flouté |
-| Liseré du verre | `color.glass_border` | `#FFEBD638` | Bord spéculaire (alpha 0x38) |
+| Danger | `color.danger` | `#E85C4A` | Erreur, action destructive |
+| Teinte du verre | `color.glass_tint` | `#0E0E12` | Voile sur le fond flouté |
+| Liseré du verre | `color.glass_border` | `#FFFFFF1A` | Bord spéculaire (blanc 10 %) |
 
 Contraste : le couple texte/fond par défaut doit atteindre 4,5:1 pour le texte courant et
 3:1 pour les éléments graphiques nécessaires (REQ-NF-003). Toute variante de préset est
