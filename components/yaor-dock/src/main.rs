@@ -336,7 +336,8 @@ fn paint_dock(
         // la position au repos (la magnification ne le déforme pas).
         if i == 1 + pinned && items.len() > pinned {
             let sx = tx0 - geom.gap as i32 / 2;
-            let sh = tile / 2;
+            // Maquette Cupertino 03 : séparateur 1 × 40, centré sur la tuile.
+            let sh = 40;
             let sy = ty0 + (tile - sh) / 2;
             for yy in sy..sy + sh {
                 yaor_ui::put(canvas, w, h, sx, yy, theme.separator);
