@@ -173,10 +173,12 @@ widget = "yaor-widget"
 # le catalogue .desktop (yaor-assets), instance unique. Chaîne vide
 # désactive le raccourci.
 launcher = "yaor-spotlight"
-# Émulateur de terminal (tuile « Terminal » du menu) : Rio (MIT, Rust) tient
-# le rôle — émulateur GPU complet, Wayland natif. Chaîne vide laisse la
-# tuile inerte.
-terminal = "rio"
+# Émulateur de terminal (tuile « Terminal » du menu, Mod+T du Spotlight) :
+# yaor-terminal tient le rôle — natif YAOR (VT/UTF-8, scrollback 2 000
+# lignes, sélection + copie Wayland, écran alternatif ; ADR-034, parité
+# atteinte le 16/12/2026). Rio reste disponible en surcharge. Chaîne vide
+# laisse la tuile inerte.
+terminal = "yaor-terminal"
 # Gestionnaire de fichiers (tuile « Fichiers ») : l'EXPLORATEUR YAOR natif
 # tient le rôle (ADR-034 — apps natives d'après les maquettes 2026 ;
 # `yaor-explorateur` accepte un dossier en argument). Luciole (MIT,

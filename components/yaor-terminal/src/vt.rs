@@ -10,8 +10,9 @@
 //!   insertion/suppression de lignes (L, M) et de cellules (@, P),
 //!   SGR (0, 7, 22, 27, couleurs 16, 256, 38/48 étendues) ;
 //! - OSC (titres…) : séquence avalée, jamais affichée ;
-//! - MASQUÉS (règle YAOR) : écrans alternés (?1049 — `less`/`man`
-//!   dégradés), régions de défilement (`r`), scrollback, graisse.
+//! - écrans alternés (?1049 — `less`/`man`/`vim`) : état principal écarté
+//!   (historique compris) puis restauré au retour ;
+//! - MASQUÉS (règle YAOR) : régions de défilement (`r`), graisse.
 //!
 //! Palette : 16 couleurs + 256 (cube 6×6×6 + gris), fond/surbrillance
 //! par défaut du bureau sombre (prises sur les planches 2026 :
@@ -28,6 +29,12 @@ pub const PALETTE: [u32; 16] = [
     0xFF_6B7288, 0xFF_FF7A66, 0xFF_9CD077, 0xFF_FFCC66, // vives
     0xFF_7AA5FF, 0xFF_CC99FF, 0xFF_66D9E6, 0xFFF_2EEE4,
 ];
+
+/// Capacity of the scrollback (number of lines pushed out from the top).
+pub const HISTORY_MAX: usize = 2000;
+
+/// Selection blue (planche palette — accent family).
+pub const SELECTION_BG: u32 = 0xFF_2F57C4;
 
 /// Une cellule : caractère + couleurs résolues (jamais de Option — le
 /// défaut est une couleur de la palette).
@@ -67,12 +74,22 @@ pub fn color256(n: u32) -> u32 {
     }
 }
 
-/// La grille du terminal.
+/// La grille du terminal : la fenêtre visible (cells) + le défilement
+/// (history — palier 2) + la sélection (coordonnées « document » :
+/// 0 = première ligne de l'historique, les lignes de la fenêtre suivent).
 #[derive(Debug, Clone)]
 pub struct Grid {
     pub cols: usize,
     pub rows: usize,
     cells: Vec<Cell>,
+    /// Lignes évacuées du haut (le défilement les pousse ici au lieu
+    /// de les jeter).
+    history: std::collections::VecDeque<Vec<Cell>>,
+    /// Lignes de défilement au-dessus de la vue (0 = live).
+    pub view_off: usize,
+    /// Sélection : (ancre, focus) en coordonnées document (ligne,
+    /// colonne) — triées à la lecture.
+    sel: Option<((usize, usize), (usize, usize))>,
     /// Curseur (0,0 = haut-gauche).
     pub cx: usize,
     pub cy: usize,
@@ -82,6 +99,22 @@ pub struct Grid {
     pub inverse: bool,
     pub cursor_visible: bool,
     /// Curseur + attributs sauvegardés (ESC 7 / 8).
+    saved: (usize, usize, u32, u32, bool),
+    /// Écran alternatif (?1049 — `less`, `man`, `vim`) : l'état principal
+    /// est MIS DE CÔTÉ (historique compris) et restauré au retour.
+    alt: Option<AltState>,
+}
+
+/// L'état principal écarté par l'écran alternatif.
+#[derive(Debug, Clone)]
+struct AltState {
+    cells: Vec<Cell>,
+    history: std::collections::VecDeque<Vec<Cell>>,
+    cx: usize,
+    cy: usize,
+    fg: u32,
+    bg: u32,
+    inverse: bool,
     saved: (usize, usize, u32, u32, bool),
 }
 
@@ -93,6 +126,9 @@ impl Grid {
             cols,
             rows,
             cells: vec![Cell::blank(); cols * rows],
+            history: std::collections::VecDeque::new(),
+            view_off: 0,
+            sel: None,
             cx: 0,
             cy: 0,
             fg: DEFAULT_FG,
@@ -100,7 +136,47 @@ impl Grid {
             inverse: false,
             cursor_visible: true,
             saved: (0, 0, DEFAULT_FG, DEFAULT_BG, false),
+            alt: None,
         }
+    }
+
+    /// ?1049 h : entre dans l'écran alternatif (état principal écarté,
+    /// grille neuve, curseur maison). Déjà dedans : no-op.
+    pub fn alt_enter(&mut self) {
+        if self.alt.is_some() {
+            return;
+        }
+        self.alt = Some(AltState {
+            cells: self.cells.clone(),
+            history: self.history.clone(),
+            cx: self.cx,
+            cy: self.cy,
+            fg: self.fg,
+            bg: self.bg,
+            inverse: self.inverse,
+            saved: self.saved,
+        });
+        self.cells = vec![Cell::blank(); self.cols * self.rows];
+        self.history.clear();
+        self.view_off = 0;
+        self.sel = None;
+        self.cx = 0;
+        self.cy = 0;
+    }
+
+    /// ?1049 l : sort de l'écran alternatif (état principal restauré).
+    pub fn alt_exit(&mut self) {
+        let Some(a) = self.alt.take() else { return };
+        self.cells = a.cells;
+        self.history = a.history;
+        self.view_off = 0;
+        self.sel = None;
+        self.cx = a.cx;
+        self.cy = a.cy;
+        self.fg = a.fg;
+        self.bg = a.bg;
+        self.inverse = a.inverse;
+        self.saved = a.saved;
     }
 
     pub fn cell(&self, x: usize, y: usize) -> Option<&Cell> {
@@ -157,11 +233,108 @@ impl Grid {
         self.cx = next.min(self.cols.saturating_sub(1));
     }
 
+    /// Défile d'une ligne vers le haut : la ligne évacuée rejoint
+    /// l'historique (au lieu d'être jetée — palier 2).
     pub fn scroll_up(&mut self, n: usize) {
-        let n = n.min(self.rows);
-        let row = self.cols;
-        self.cells.drain(0..row * n);
-        self.cells.extend(vec![Cell::blank(); row * n]);
+        for _ in 0..n {
+            let row: Vec<Cell> = self.cells.drain(0..self.cols).collect();
+            self.push_history(row);
+            self.cells.extend(vec![Cell::blank(); self.cols]);
+        }
+    }
+
+    /// Pousse une ligne dans l'historique : capacité bornée (débordement
+    /// = sélection effacée, indices décalés — rare et honnête), et la vue
+    /// défilée reste sur le MÊME contenu (le document grandit dessous).
+    fn push_history(&mut self, row: Vec<Cell>) {
+        if self.history.len() >= HISTORY_MAX {
+            self.history.pop_front();
+            self.sel = None;
+        }
+        self.history.push_back(row);
+        if self.view_off > 0 {
+            self.view_off = (self.view_off + 1).min(self.history.len());
+        }
+    }
+
+    /// Ligne du document affichée à la y de la vue (historique si défilé,
+    /// fenêtre sinon).
+    pub fn doc_of(&self, y: usize) -> usize {
+        self.history.len().saturating_sub(self.view_off) + y
+    }
+
+    /// La ligne affichée à la y de la vue (slice continue : historique
+    /// ou fenêtre).
+    pub fn view_row(&self, y: usize) -> Option<&[Cell]> {
+        if self.view_off == 0 {
+            return self.cells.get(y * self.cols..(y + 1) * self.cols);
+        }
+        let doc = self.doc_of(y);
+        if doc < self.history.len() {
+            self.history.get(doc).map(|r| r.as_slice())
+        } else {
+            let g = doc - self.history.len();
+            self.cells.get(g * self.cols..(g + 1) * self.cols)
+        }
+    }
+
+    /// Molette : `delta` > 0 = vers le contenu récent (view_off réduit).
+    pub fn scroll_view(&mut self, delta: i32) {
+        let max = self.history.len() as i32;
+        self.view_off = (self.view_off as i32 - delta).clamp(0, max) as usize;
+    }
+
+    pub fn selection(&self) -> Option<((usize, usize), (usize, usize))> {
+        self.sel
+    }
+
+    pub fn sel_set(&mut self, anchor: (usize, usize), focus: (usize, usize)) {
+        self.sel = Some((anchor, focus));
+    }
+
+    pub fn sel_clear(&mut self) {
+        self.sel = None;
+    }
+
+    /// La cellule (document, colonne) est-elle sélectionnée ?
+    pub fn sel_has(&self, doc: usize, col: usize) -> bool {
+        let Some((a, f)) = self.sel else { return false };
+        let (s, e) = if a.0 < f.0 || (a.0 == f.0 && a.1 <= f.1) { (a, f) } else { (f, a) };
+        if doc < s.0 || doc > e.0 {
+            return false;
+        }
+        if doc == s.0 && doc == e.0 {
+            return col >= s.1 && col <= e.1;
+        }
+        if doc == s.0 {
+            return col >= s.1;
+        }
+        if doc == e.0 {
+            return col <= e.1;
+        }
+        true
+    }
+
+    /// Texte de la sélection (une ligne par ligne du document, espaces
+    /// de bord retranchés) — copy (Ctrl+Maj+C).
+    pub fn sel_text(&self) -> Option<String> {
+        let (a, f) = self.sel?;
+        let (s, e) = if a.0 < f.0 || (a.0 == f.0 && a.1 <= f.1) { (a, f) } else { (f, a) };
+        let mut out = String::new();
+        for doc in s.0..=e.0 {
+            let row: &[Cell] = if doc < self.history.len() {
+                &self.history[doc]
+            } else {
+                let g = doc - self.history.len();
+                &self.cells[g * self.cols..(g + 1) * self.cols]
+            };
+            let c0 = if doc == s.0 { s.1.min(row.len()) } else { 0 };
+            let c1 = if doc == e.0 { (e.1 + 1).min(row.len()) } else { row.len() };
+            let line: String = row[c0..c1].iter().map(|c| c.c).collect();
+            out.push_str(line.trim_end());
+            out.push('\n');
+        }
+        Some(out)
     }
 
     pub fn scroll_down(&mut self, n: usize) {
@@ -480,7 +653,15 @@ impl Vt {
                     for &p in params {
                         match p {
                             25 => g.cursor_visible = on,
-                            // 1049 (écran alternatif) et autres : masqués.
+                            // Écran alternatif (less/man/vim) : l'état
+                            // principal est écarté puis restauré.
+                            1049 => {
+                                if on {
+                                    g.alt_enter();
+                                } else {
+                                    g.alt_exit();
+                                }
+                            }
                             _ => {}
                         }
                     }
@@ -703,6 +884,94 @@ mod tests {
         assert_eq!(t.grid.cell(0, 0).unwrap().c, 'a');
         assert_eq!((t.grid.cols, t.grid.rows), (2, 2));
         assert!(t.grid.cx < 2 && t.grid.cy < 2, "curseur recadré");
+    }
+
+    #[test]
+    fn historique_et_molette() {
+        let mut t = vt();
+        // 6 lignes sur 4 : l0..l2 dans l'historique, vue = l3,l4,l5, vierge.
+        for i in 0..6 {
+            t.feed(format!("ligne{i}\r\n").as_bytes());
+        }
+        assert_eq!(t.grid.view_off, 0);
+        // Molette vers le haut : la vue remonte dans l'historique.
+        t.grid.scroll_view(-3);
+        assert_eq!(t.grid.view_off, 3);
+        let row0: String = (0..10).map(|x| t.grid.view_row(0).unwrap()[x].c).collect();
+        assert_eq!(row0.trim_end(), "ligne0", "première ligne du document");
+        // Retour live.
+        t.grid.scroll_view(3);
+        assert_eq!(t.grid.view_off, 0);
+        // Sortie pendant le défilement : la vue reste sur le MÊME
+        // contenu (view_off suit la croissance).
+        t.grid.scroll_view(-2);
+        let before: String = (0..10).map(|x| t.grid.view_row(0).unwrap()[x].c).collect();
+        t.feed(b"nouveau\r\n");
+        assert_eq!(t.grid.view_off, 3, "la vue défilée suit");
+        let after: String = (0..10).map(|x| t.grid.view_row(0).unwrap()[x].c).collect();
+        assert_eq!(before, after, "même contenu affiché");
+        // Bornes : au-delà du haut, rien ne bouge.
+        t.grid.scroll_view(-999);
+        assert!(t.grid.view_off <= 3 + 1);
+    }
+
+    #[test]
+    fn selection_texte() {
+        let mut t = vt();
+        for i in 0..6 {
+            t.feed(format!("ligne{i}\r\n").as_bytes());
+        }
+        // doc 0..2 = historique (ligne0..2), doc 3+ = fenêtre (ligne3+).
+        t.grid.sel_set((3, 0), (3, 3));
+        assert_eq!(t.grid.sel_text().unwrap(), "lign\n", "sélection intra-ligne");
+        assert!(t.grid.sel_has(3, 0) && t.grid.sel_has(3, 3));
+        assert!(!t.grid.sel_has(3, 4), "hors sélection");
+        // Traversée historique ↔ fenêtre.
+        t.grid.sel_set((1, 0), (3, 3));
+        assert_eq!(t.grid.sel_text().unwrap(), "ligne1\nligne2\nlign\n");
+        // Ancre/focus inversés : même résultat.
+        t.grid.sel_set((3, 3), (1, 0));
+        assert_eq!(t.grid.sel_text().unwrap(), "ligne1\nligne2\nlign\n");
+        t.grid.sel_clear();
+        assert_eq!(t.grid.sel_text(), None);
+    }
+
+    #[test]
+    fn ecran_alternatif() {
+        let mut t = vt();
+        t.feed(b"principal");
+        // ?1049 h : grille neuve, curseur maison.
+        t.feed(b"\x1b[?1049h");
+        assert_eq!(t.grid.cell(0, 0).unwrap().c, ' ', "écran alternatif neuf");
+        assert_eq!((t.grid.cx, t.grid.cy), (0, 0));
+        t.feed(b"less-ish");
+        // ?1049 l : l'état principal revient.
+        t.feed(b"\x1b[?1049l");
+        let row: String = (0..10).map(|x| t.grid.cell(x, 0).unwrap().c).collect();
+        assert_eq!(row.trim_end(), "principal", "état restauré");
+        // Déjà dedans : no-op (pas de perte en cascade).
+        t.feed(b"\x1b[?1049h\x1b[?1049h");
+        t.feed(b"\x1b[?1049l");
+    }
+
+    #[test]
+    fn historique_survit_ecran_alternatif() {
+        let mut t = vt();
+        // 6 lignes sur 4 : historique = ligne0..2, vue = ligne3..5.
+        for i in 0..6 {
+            t.feed(format!("ligne{i}\r\n").as_bytes());
+        }
+        t.grid.scroll_view(-3);
+        assert!(t.grid.view_off > 0, "vue défilée dans l'historique");
+        // Aller-retour écran alternatif : l'historique est écarté puis
+        // restauré ; la vue repart de zéro (honnête — la position de
+        // défilement n'est pas restaurée).
+        t.feed(b"\x1b[?1049h");
+        assert_eq!(t.grid.view_off, 0, "l'écran alternatif repart de zéro");
+        t.feed(b"\x1b[?1049l");
+        t.grid.scroll_view(-3);
+        let row0: String = (0..10).map(|x| t.grid.view_row(0).unwrap()[x].c).collect();
+        assert_eq!(row0.trim_end(), "ligne0", "historique restauré");
     }
 
     #[test]

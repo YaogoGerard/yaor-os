@@ -2949,9 +2949,10 @@ impl PointerHandler for Panel {
                                         match *label {
                                             "Fichiers" => {
                                                 // Gestionnaire de fichiers : rôle `files`
-                                                // de [clients] (luciole par défaut). C'est un
-                                                // client graphique Wayland : on le lance
-                                                // directement, sans terminal intermédiaire.
+                                                // de [clients] (yaor-explorateur par défaut —
+                                                // ADR-034). C'est un client graphique
+                                                // Wayland : on le lance directement, sans
+                                                // terminal intermédiaire.
                                                 let (cfg, _) = yaor_config::DesktopConfig::load();
                                                 let files = cfg
                                                     .clients
@@ -2968,8 +2969,8 @@ impl PointerHandler for Panel {
                                             }
                                             "Terminal" => {
                                                 // Le terminal est un rôle de [clients] :
-                                                // un client open source (rio) le tient sans
-                                                // recompiler le panel.
+                                                // yaor-terminal par défaut (ADR-034), rio
+                                                // en surcharge — sans recompiler le panel.
                                                 let (cfg, _) = yaor_config::DesktopConfig::load();
                                                 let term =
                                                     cfg.clients.for_profile(cfg.profile.name).terminal;

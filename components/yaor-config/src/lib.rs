@@ -284,7 +284,9 @@ impl Default for ClientsConfig {
             // Lanceur YAOR natif (ADR-034 — maquette cupertino/05) ;
             // fuzzel/anyrun restent disponibles en surcharge.
             launcher: "yaor-spotlight".to_string(),
-            terminal: "rio".to_string(),
+            // Terminal YAOR natif (ADR-034 — parité scrollback +
+            // sélection atteinte le 16/12/2026) ; rio en surcharge.
+            terminal: "yaor-terminal".to_string(),
             // Explorateur YAOR natif (ADR-034 — apps natives d'après les
             // maquettes 2026) ; Luciole reste disponible en surcharge.
             files: "yaor-explorateur".to_string(),
@@ -963,10 +965,11 @@ mod tests {
 
     #[test]
     fn clients_terminal_defaut_et_surcharge() {
-        // Défaut : Rio (client tiers, rôle terminal) ; surcharge possible
-        // par profil, chaîne vide = tuile Terminal inerte.
+        // Défaut : yaor-terminal (natif YAOR, ADR-034 — parité scrollback
+        // + sélection atteinte le 16/12/2026) ; surcharge possible par
+        // profil (rio reste disponible), chaîne vide = tuile inerte.
         let cfg = DesktopConfig::parse_str("").unwrap();
-        assert_eq!(cfg.clients.for_profile(None).terminal, "rio");
+        assert_eq!(cfg.clients.for_profile(None).terminal, "yaor-terminal");
         let cfg =
             DesktopConfig::parse_str("[clients]\nterminal = \"kgx\"\n").unwrap();
         assert_eq!(cfg.clients.for_profile(None).terminal, "kgx");

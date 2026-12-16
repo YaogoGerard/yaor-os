@@ -2711,8 +2711,11 @@ phase_yaor_components() {
     log "installation de yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-explorateur, yaor-spotlight, yaor-palette, yaor-terminal, yaor-ctl, yaor-settings, yaor-notifyd, yaor-notify, yaor-center et yaor-switcher dans /usr/bin"
     run chroot_run "install -m 0755 /build/work/yaor-target/release/yaor-install /build/work/yaor-target/release/yaor-slot /build/work/yaor-target/release/yaor-compositor /build/work/yaor-target/release/yaor-panel /build/work/yaor-target/release/yaor-dock /build/work/yaor-target/release/yaor-widget /build/work/yaor-target/release/yaor-explorateur /build/work/yaor-target/release/yaor-spotlight /build/work/yaor-target/release/yaor-palette /build/work/yaor-target/release/yaor-terminal /build/work/yaor-target/release/yaor-ctl /build/work/yaor-target/release/yaor-settings /build/work/yaor-target/release/yaor-notifyd /build/work/yaor-target/release/yaor-notify /build/work/yaor-target/release/yaor-center /build/work/yaor-target/release/yaor-switcher /usr/bin/"
     # Les rôles « launcher », « terminal » et « files » de [clients] sont
-    # tenus par des clients tiers (fuzzel, rio, luciole) : on vérifie qu'ils
-    # sont bien là, sinon le bureau aurait des raccourcis et des tuiles inertes.
+    # tenus par les clients YAOR natifs (yaor-spotlight, yaor-terminal,
+    # yaor-explorateur — ADR-034) ; les clients tiers (fuzzel, rio,
+    # luciole) restent en surcharge : on vérifie les uns et les autres,
+    # sinon le bureau aurait des raccourcis/tuiles inertes ou des
+    # surcharges cassées.
     run chroot_run "test -x /usr/bin/yaor-slot && test -x /usr/bin/yaor-install && test -x /usr/bin/yaor-compositor && test -x /usr/bin/yaor-panel && test -x /usr/bin/yaor-dock && test -x /usr/bin/yaor-widget && test -x /usr/bin/yaor-explorateur && test -x /usr/bin/yaor-spotlight && test -x /usr/bin/yaor-palette && test -x /usr/bin/yaor-terminal && test -x /usr/bin/yaor-settings && test -x /usr/bin/yaor-ctl && test -x /usr/bin/fuzzel && test -x /usr/bin/rio && test -x /usr/bin/luciole && echo 'composants YAOR installés'"
     # Configuration du bureau par défaut (v0.5, REQ-SW-006/015) : la
     # valeur d'usine vit dans l'image (/etc/yaor/desktop.toml) — l'écran

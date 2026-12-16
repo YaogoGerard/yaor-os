@@ -30,7 +30,7 @@ use smithay_client_toolkit::{
     registry_handlers,
     seat::{
         keyboard::{KeyEvent, KeyboardHandler, Keysym, Modifiers},
-        pointer::{PointerEvent, PointerHandler},
+        pointer::{PointerEvent, PointerEventKind, PointerHandler},
         Capability, SeatHandler, SeatState,
     },
     shell::{
@@ -43,13 +43,17 @@ use smithay_client_toolkit::{
     shm::{slot::SlotPool, Shm, ShmHandler},
 };
 use wayland_client::{
+    delegate_noop,
     globals::registry_queue_init,
-    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
-    Connection, QueueHandle,
+    protocol::{
+        wl_data_device::WlDataDevice, wl_data_device_manager::WlDataDeviceManager,
+        wl_data_source::WlDataSource, wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface,
+    },
+    Connection, Dispatch, QueueHandle,
 };
 use yaor_ui::{CpuPainter, Painter};
 
-use vt::{Vt, DEFAULT_BG};
+use vt::{Vt, DEFAULT_BG, SELECTION_BG};
 
 const PROG: &str = "yaor-terminal";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -58,6 +62,8 @@ const APP_ID: &str = "yaor-terminal";
 /// Marge intérieure (cellules de chaque côté) — planches tiling : les
 /// panneaux respirent.
 const PAD: i32 = 8;
+/// Bouton gauche (code brut — sélection à la souris).
+const BTN_LEFT: u32 = 0x110;
 /// Taille de police (px) — JetBrains Mono.
 const FONT_SIZE: f32 = 14.0;
 /// Cellules de repli si la police TTF est absente (police bitmap
@@ -93,6 +99,13 @@ struct App {
     pointer: Option<wl_pointer::WlPointer>,
     #[allow(dead_code)]
     keyboard: Option<wl_keyboard::WlKeyboard>,
+    /// Presse-papiers Wayland (palier 2) : manager + device du siège,
+    /// source en attente d'envoi (la sélection copie), drag en cours.
+    qh: QueueHandle<Self>,
+    data_manager: Option<WlDataDeviceManager>,
+    data_device: Option<WlDataDevice>,
+    clip: Option<(WlDataSource, String)>,
+    dragging: bool,
     /// Grille + machine VT.
     term: Vt,
     /// Police monospace (None : repli police bitmap, journalisé).
@@ -196,20 +209,28 @@ fn paint(canvas: &mut [u8], w: i32, h: i32, term: &mut Vt, mono: &mut Option<fon
     // lisibilité quel que soit le préset).
     cpu.fill_rect(yaor_ui::Rect { x: 0, y: 0, w, h }, DEFAULT_BG);
     let (cols, rows) = (term.grid.cols, term.grid.rows);
+    // Défilement : la vue montre l'historique + le haut de la fenêtre.
+    let live = term.grid.view_off == 0;
     for y in 0..rows {
+        let Some(row) = term.grid.view_row(y) else { continue };
+        let doc = term.grid.doc_of(y);
         for x in 0..cols {
-            let Some(cell) = term.grid.cell(x, y).copied() else { continue };
+            let Some(cell) = row.get(x).copied() else { continue };
             let cx = PAD + x as i32 * cell_w;
             let cy = PAD + y as i32 * cell_h;
             let rect = yaor_ui::Rect { x: cx, y: cy, w: cell_w, h: cell_h };
             let (fg, bg) = if cell.inverse { (cell.bg, cell.fg) } else { (cell.fg, cell.bg) };
-            // Fond de cellule seulement s'il diffère du fond global
-            // (ou si surbrillance).
-            if bg != DEFAULT_BG || cell.inverse {
+            // Sélection (palier 2) : bleu planche sous le glyphe.
+            let selected = term.grid.sel_has(doc, x);
+            if selected {
+                cpu.fill_rect(rect, SELECTION_BG);
+            } else if bg != DEFAULT_BG || cell.inverse {
+                // Fond de cellule seulement s'il diffère du fond global.
                 cpu.fill_rect(rect, bg);
             }
-            // Curseur : bloc plein (fg), glyphe renversé.
-            let cursor_here = term.grid.cursor_visible && x == term.grid.cx && y == term.grid.cy;
+            // Curseur : bloc plein (fg), glyphe renversé — seulement en
+            // vue live (défilé : le curseur est hors écran).
+            let cursor_here = live && term.grid.cursor_visible && x == term.grid.cx && y == term.grid.cy;
             if cursor_here {
                 cpu.fill_rect(rect, fg);
             }
@@ -230,6 +251,12 @@ fn paint(canvas: &mut [u8], w: i32, h: i32, term: &mut Vt, mono: &mut Option<fon
                 cpu.text(&cell.c.to_string(), cx + 1, cy + (cell_h - 7) / 2, 10, yaor_ui::text::Weight::Regular, gcolor);
             }
         }
+    }
+    // Indicateur de défilement (haut-droite) — seulement défilé.
+    if !live && term.grid.view_off > 0 {
+        let label = format!("↑ {}", term.grid.view_off);
+        let wlabel = cpu.text_width(&label, 10, yaor_ui::text::Weight::Regular);
+        cpu.text(&label, w - 8 - wlabel, 4, 10, yaor_ui::text::Weight::Regular, 0x99_E8E4DA);
     }
 }
 
@@ -258,9 +285,76 @@ impl ShmHandler for App {
     }
 }
 
+impl App {
+    /// Cellule sous le pointeur : (ligne du document, colonne).
+    fn cell_at(&self, x: i32, y: i32) -> Option<(usize, usize)> {
+        let col = ((x - PAD) / self.cell_w).max(0) as usize;
+        let row = ((y - PAD) / self.cell_h).max(0) as usize;
+        if col >= self.term.grid.cols || row >= self.term.grid.rows {
+            return None;
+        }
+        Some((self.term.grid.doc_of(row), col))
+    }
+
+    /// Ctrl+Maj+C : la sélection devient la sélection Wayland
+    /// (presse-papiers). Sans sélection : rien (jamais simulé). Le
+    /// serial est ignoré par Smithay pour `set_selection` (presse-papiers
+    /// — le serial ne pilote que les grabs de glisser-déposer).
+    fn copy_selection(&mut self) {
+        let Some(text) = self.term.grid.sel_text() else { return };
+        let (Some(mgr), Some(device)) = (self.data_manager.clone(), self.data_device.clone()) else {
+            eprintln!("{PROG}: [{:.3}] presse-papiers indisponible (siège absent)", uptime());
+            return;
+        };
+        let source = mgr.create_data_source(&self.qh, ());
+        source.offer("text/plain;charset=utf-8".to_string());
+        device.set_selection(Some(&source), 0);
+        eprintln!("{PROG}: [{:.3}] copie : {} octets", uptime(), text.len());
+        self.clip = Some((source, text));
+    }
+}
+
 impl PointerHandler for App {
-    fn pointer_frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_pointer::WlPointer, _: &[PointerEvent]) {
-        // Pas de sélection à la souris au palier 1 (masquée — règle YAOR).
+    fn pointer_frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[PointerEvent]) {
+        for ev in events {
+            if &ev.surface != self.window.wl_surface() {
+                continue;
+            }
+            let (x, y) = (ev.position.0 as i32, ev.position.1 as i32);
+            match ev.kind {
+                PointerEventKind::Press { button, .. } if button == BTN_LEFT => {
+                    // Début de sélection (ancre = focus).
+                    self.dragging = true;
+                    if let Some((doc, col)) = self.cell_at(x, y) {
+                        self.term.grid.sel_set((doc, col), (doc, col));
+                    }
+                    self.draw();
+                }
+                PointerEventKind::Motion { .. } if self.dragging => {
+                    if let (Some((doc, col)), Some((a, _))) = (self.cell_at(x, y), self.term.grid.selection()) {
+                        self.term.grid.sel_set(a, (doc, col));
+                        self.draw();
+                    }
+                }
+                PointerEventKind::Release { button, .. } if button == BTN_LEFT => {
+                    self.dragging = false;
+                    self.draw();
+                }
+                PointerEventKind::Axis { vertical, .. } => {
+                    // Molette : défile dans l'historique (palier 2).
+                    let rows = if vertical.discrete != 0 {
+                        vertical.discrete
+                    } else {
+                        vertical.absolute.signum() as i32
+                    };
+                    if rows != 0 {
+                        self.term.grid.scroll_view(rows);
+                        self.draw();
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 }
 
@@ -270,7 +364,13 @@ impl SeatHandler for App {
     }
     fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, seat: wl_seat::WlSeat) {
         if self.seat_object.is_none() {
-            self.seat_object = Some(seat);
+            self.seat_object = Some(seat.clone());
+            // Presse-papiers : le device du siège (copie de sélection).
+            if self.data_device.is_none() {
+                if let Some(mgr) = &self.data_manager {
+                    self.data_device = Some(mgr.get_data_device(&seat, &self.qh, ()));
+                }
+            }
         }
     }
     fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat, cap: Capability) {
@@ -301,6 +401,12 @@ impl KeyboardHandler for App {
     fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32) {}
 
     fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, event: KeyEvent) {
+        // Ctrl+Maj+C : copie de la sélection (palier 2) — l'accord est
+        // consommé (jamais envoyé au shell : Ctrl+C seul = SIGINT).
+        if event.keysym == Keysym::C && self.mods.ctrl && self.mods.shift {
+            self.copy_selection();
+            return;
+        }
         let bytes = encode_key(event.keysym, &event.utf8, &self.mods);
         if let Some(b) = bytes {
             self.write_pty(&b);
@@ -317,8 +423,10 @@ impl KeyboardHandler for App {
 /// Encode une touche en octets de PTY. `None` : touche sans équivalent
 /// (pas d'envoi — jamais de simulation).
 fn encode_key(sym: Keysym, utf8: &Option<String>, mods: &Modifiers) -> Option<Vec<u8>> {
-    // Ctrl+lettre : octet de contrôle (Ctrl+C = 0x03…).
-    if mods.ctrl && !mods.alt {
+    // Ctrl+lettre : octet de contrôle (Ctrl+C = 0x03…). Maj exclue :
+    // Ctrl+Maj+lettre est un accord du terminal (copie), pas un
+    // contrôle.
+    if mods.ctrl && !mods.alt && !mods.shift {
         if let Some(text) = utf8 {
             if let Some(c) = text.chars().next() {
                 let lower = c.to_ascii_lowercase();
@@ -405,6 +513,38 @@ delegate_keyboard!(App);
 delegate_xdg_shell!(App);
 delegate_xdg_window!(App);
 delegate_registry!(App);
+// Presse-papiers : le manager et le device ne déclenchent rien côté
+// client (paste hors périmètre — masqué) ; la source répond à `send`.
+delegate_noop!(App: WlDataDeviceManager);
+delegate_noop!(App: WlDataDevice);
+
+impl Dispatch<WlDataSource, ()> for App {
+    fn event(
+        state: &mut Self,
+        _: &WlDataSource,
+        event: wayland_client::protocol::wl_data_source::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wayland_client::protocol::wl_data_source::Event::Send { mime_type, fd } = event {
+            if mime_type.starts_with("text/plain") {
+                if let Some((_, text)) = state.clip.take() {
+                    // SAFETY : fd fourni par le compositor — écrire le
+                    // texte (la fermeture revient à l'`OwnedFd`).
+                    unsafe {
+                        libc::write(
+                            std::os::fd::AsRawFd::as_raw_fd(&fd),
+                            text.as_ptr() as *const std::os::raw::c_void,
+                            text.len(),
+                        );
+                    }
+                    return;
+                }
+            }
+        }
+    }
+}
 
 impl ProvidesRegistryState for App {
     fn registry(&mut self) -> &mut RegistryState {
@@ -473,6 +613,9 @@ mod tests {
         assert_eq!(encode_key(Keysym::C, &Some("c".into()), &ctrl), Some(vec![0x03]));
         // Majuscule Ctrl : même octet de contrôle.
         assert_eq!(encode_key(Keysym::C, &Some("C".into()), &ctrl), Some(vec![0x03]));
+        // Ctrl+Maj : accord du terminal (copie) — jamais envoyé au shell.
+        let cshift = Modifiers { ctrl: true, shift: true, ..Modifiers::default() };
+        assert_eq!(encode_key(Keysym::C, &Some("c".into()), &cshift), None);
         // Touche sans équivalent : rien.
         assert_eq!(encode_key(Keysym::F13, &None, &sans), None);
     }
@@ -514,6 +657,14 @@ fn main() -> std::process::ExitCode {
     window.set_title("Terminal");
     window.set_min_size(Some((240, 120)));
     window.commit();
+
+    // Presse-papiers Wayland (palier 2 : copie de la sélection). Le
+    // manager est un global du serveur ; absent → copie journalisée
+    // comme indisponible (jamais simulée).
+    let data_manager = globals.bind::<WlDataDeviceManager, App, ()>(&qh, 1..=3, ()).ok();
+    if data_manager.is_none() {
+        eprintln!("{PROG}: [{:.3}] wl_data_device_manager absent — copie masquée", uptime());
+    }
 
     // Police : JetBrains Mono (image live) ; repli bitmap journalisé.
     let mono = FONT_PATHS
@@ -569,6 +720,11 @@ fn main() -> std::process::ExitCode {
         seat_object: None,
         pointer: None,
         keyboard: None,
+        qh: qh.clone(),
+        data_manager,
+        data_device: None,
+        clip: None,
+        dragging: false,
         term,
         mono,
         cell_w,

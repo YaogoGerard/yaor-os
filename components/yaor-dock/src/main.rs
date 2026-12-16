@@ -407,9 +407,12 @@ struct Entry {
 /// Applications épinglées du dock (macOS-like) : toujours visibles, même
 /// fermées, comme les icônes permanentes du dock macOS. Couple
 /// (app_id Wayland, binaire lancé quand l'application est fermée).
+/// Identités NATIVES YAOR (ADR-034 — les app_ids sont ceux des fenêtres
+/// réelles) ; luciole/rio restent en surcharge : leurs tuiles
+/// apparaissent alors comme applications ouvertes non épinglées.
 const PINNED: &[(&str, &str)] = &[
-    ("dev.noctalia.luciole", "luciole"),
-    ("rio", "rio"),
+    ("yaor-files", "yaor-explorateur"),
+    ("yaor-terminal", "yaor-terminal"),
     ("yaor-settings", "yaor-settings"),
 ];
 
@@ -1397,8 +1400,8 @@ mod tests {
         let logo = yaor_assets::load_image(std::path::Path::new(&format!("{assets}/logo.png")))
             .map(|img| yaor_assets::resize(&img, emblem_px as u32, emblem_px as u32).to_argb8888());
         let items = vec![
-            DockItem { app_id: "dev.noctalia.luciole".into(), running: true, activated: true, minimized: false },
-            DockItem { app_id: "rio".into(), running: true, activated: false, minimized: false },
+            DockItem { app_id: "yaor-files".into(), running: true, activated: true, minimized: false },
+            DockItem { app_id: "yaor-terminal".into(), running: true, activated: false, minimized: false },
             DockItem { app_id: "yaor-settings".into(), running: false, activated: false, minimized: false },
             DockItem { app_id: "firefox".into(), running: true, activated: false, minimized: false },
             DockItem { app_id: "vlc".into(), running: true, activated: false, minimized: true },
@@ -1564,20 +1567,21 @@ mod tests {
 
     #[test]
     fn tuiles_epinglees_toujours_visibles_et_une_par_application() {
-        // Rio active, Luciole ouverte, deux fenêtres Firefox, Réglages fermé.
+        // Terminal actif, explorateur ouvert, deux fenêtres Firefox,
+        // Réglages fermé.
         let windows = [
-            ("rio", true, false),
-            ("dev.noctalia.luciole", false, false),
+            ("yaor-terminal", true, false),
+            ("yaor-files", false, false),
             ("firefox", false, false),
             ("firefox", false, true),
         ];
         let t = tiles_from(&windows);
         // Les trois épinglées + une seule tuile Firefox.
         assert_eq!(t.len(), PINNED.len() + 1);
-        assert_eq!(t[0].app_id, "dev.noctalia.luciole");
-        assert!(t[0].running, "Luciole ouverte");
-        assert_eq!(t[1].app_id, "rio");
-        assert!(t[1].running && t[1].activated, "Rio active");
+        assert_eq!(t[0].app_id, "yaor-files");
+        assert!(t[0].running, "Explorateur ouvert");
+        assert_eq!(t[1].app_id, "yaor-terminal");
+        assert!(t[1].running && t[1].activated, "Terminal actif");
         assert_eq!(t[2].app_id, "yaor-settings");
         assert!(!t[2].running, "Réglages épinglé mais fermé");
         assert_eq!(t[3].app_id, "firefox");

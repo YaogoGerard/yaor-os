@@ -221,9 +221,30 @@ planches tiling est un panneau tuilé).
   sélection/copie, écrans alternés (`less`/`man` dégradés), régions de
   défilement, graisse synthétique.
 
-**Le rôle `terminal` n'est PAS basculé** : la règle de parité de la présente
-ADR l'exige — rio (défaut) garde le rôle tant que le scrollback et la
-sélection manquent. `yaor-terminal` est utilisable par surcharge
-(`[clients] terminal = "yaor-terminal"`) ; la bascule suivra au palier
-scrollback + sélection. Style d'icône socle ajouté (`yaor-terminal`, même
-famille que rio).
+## Note du 16/12/2026 — terminal palier 2 + bascule du rôle `terminal`
+
+Le palier 2 comble les deux manques de la parité :
+
+- **Défilement (scrollback)** : l'historique des 2 000 lignes évacuées du
+  haut (capacité bornée), molette pour remonter (indicateur « ↑ n » en
+  haut-droite), la sortie du shell pendant le défilement garde le MÊME
+  contenu à l'écran.
+- **Sélection + copie** : sélection à la souris (ancre/focus, coordonnées
+  « document »), **Ctrl+Maj+C** copie dans la sélection Wayland
+  (`wl_data_device`, texte `text/plain`) — le serial est ignoré par
+  Smithay pour `set_selection` (il ne pilote que les grabs DnD). Paste
+  hors périmètre (masqué).
+- **Écran alternatif** (`?1049` — bonus de parité) : `less`, `man`, `vim`
+  écrivent sur une grille neuve ; l'état principal (historique compris)
+  est écarté puis restauré au retour.
+
+**`[clients] terminal` bascule de `rio` à `yaor-terminal`** (défaut compilé
+et `default.toml` ; `rio`/`kgx` restent en surcharge, chaîne vide = tuile
+inerte). Les rôles `launcher`, `files` et `terminal` sont désormais tenus
+par des clients YAOR natifs — la dernière app tierce par défaut est
+partie (arbitrage porteur 16/12/2026).
+
+Écarts assumés vs rio (consignés, pas simulés) : OSC 52 (copie depuis
+distant), sixel/graphics, splits, vraie couleur quantifiée 6×6×6 (palette
+256), régions de défilement, graisse synthétique, paste. La revalidation
+QEMU du lot (ISO) reste requise.
