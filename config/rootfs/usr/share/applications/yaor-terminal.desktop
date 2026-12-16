@@ -1,0 +1,9 @@
+# Entrée freedesktop de l'app native YAOR (ADR-034) ; id = app_id
+# mappé par le panel (« yaor-terminal » → tuile-glyphe Terminal).
+[Desktop Entry]
+Type=Application
+Name=Terminal
+Comment=Terminal natif YAOR (shell et utilitaires)
+Exec=yaor-terminal
+Categories=System;TerminalEmulator;
+Keywords=shell;console;terminal;

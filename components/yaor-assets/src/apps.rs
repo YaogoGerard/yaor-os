@@ -199,14 +199,8 @@ mod tests {
             "ok",
             "[Desktop Entry]\nName=Rio\nExec=rio\nType=Application\n",
         );
-        let cache = mk(
-            "cache",
-            "[Desktop Entry]\nName=X\nExec=x\nNoDisplay=true\n",
-        );
-        let supprime = mk(
-            "suppr",
-            "[Desktop Entry]\nName=Y\nExec=y\nHidden=true\n",
-        );
+        let cache = mk("cache", "[Desktop Entry]\nName=X\nExec=x\nNoDisplay=true\n");
+        let supprime = mk("suppr", "[Desktop Entry]\nName=Y\nExec=y\nHidden=true\n");
         let autre = mk("lien", "[Desktop Entry]\nName=Z\nExec=z\nType=Link\n");
         assert!(parse_app(&visible).is_some());
         assert!(parse_app(&cache).is_none());
@@ -250,6 +244,43 @@ mod tests {
         for app in &apps {
             assert!(!app.name.is_empty());
             assert!(!app.exec.is_empty());
+        }
+    }
+
+    /// Les apps natives YAOR doivent être listées par le catalogue
+    /// freedesktop : les `.desktop` livrés dans config/rootfs portent
+    /// l'id = app_id mappé par le panel (ADR-034, note du 16/12/2026).
+    /// Garde contre une coquille dans le rootfs livré (nom, Exec, champ
+    /// obligatoire manquant).
+    #[test]
+    fn desktops_natifs_rootfs() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../config/rootfs/usr/share/applications");
+        for (file, id, name, exec) in [
+            (
+                "yaor-files.desktop",
+                "yaor-files",
+                "Fichiers",
+                "yaor-explorateur",
+            ),
+            (
+                "yaor-terminal.desktop",
+                "yaor-terminal",
+                "Terminal",
+                "yaor-terminal",
+            ),
+            (
+                "yaor-settings.desktop",
+                "yaor-settings",
+                "Réglages",
+                "yaor-settings",
+            ),
+        ] {
+            let app = parse_app(&dir.join(file))
+                .unwrap_or_else(|| panic!("{file} absent ou illisible dans le rootfs livré"));
+            assert_eq!(app.id, id);
+            assert_eq!(app.name, name);
+            assert_eq!(app.exec, exec);
         }
     }
 }

@@ -1,0 +1,10 @@
+# Entrée freedesktop de l'app native YAOR (ADR-034) ; l'icône SVG est
+# posée par la phase icon-cache (hicolor scalable/apps/yaor-settings.svg).
+[Desktop Entry]
+Type=Application
+Name=Réglages
+Comment=Thème, verre et réglages du bureau YAOR
+Exec=yaor-settings
+Icon=yaor-settings
+Categories=System;Settings;
+Keywords=reglages;theme;verre;settings;

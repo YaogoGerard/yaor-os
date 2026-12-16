@@ -248,3 +248,35 @@ partie (arbitrage porteur 16/12/2026).
 distant), sixel/graphics, splits, vraie couleur quantifiée 6×6×6 (palette
 256), régions de défilement, graisse synthétique, paste. La revalidation
 QEMU du lot (ISO) reste requise.
+
+## Note du 16/12/2026 — entrées `.desktop` des apps natives (catalogue freedesktop)
+
+La revue de fin de journée a montré que le catalogue `yaor-assets`
+(menu Classique du panel, Spotlight, palette) ne lit que des entrées
+freedesktop : sans `.desktop` dans le rootfs, les apps natives YAOR
+étaient invisibles — « fichiers » ou « terminal » cherchés ne
+renvoyaient rien.
+
+Trois entrées sont donc livrées dans `config/rootfs/usr/share/applications`
+(copiées par la phase configure-system) :
+
+- `yaor-files.desktop` — `Name=Fichiers`, `Exec=yaor-explorateur` ;
+- `yaor-terminal.desktop` — `Name=Terminal`, `Exec=yaor-terminal` ;
+- `yaor-settings.desktop` — `Name=Réglages`, `Exec=yaor-settings`,
+  `Icon=yaor-settings` (SVG déjà posé par la phase icon-cache).
+
+Les ids reprennent les `app_id` que le panel mappe déjà (libellés et
+tuiles) ; pour Fichiers et Terminal, `Icon=` est omis : la tuile
+procedurale de `app_style` (yaor-ui) prend le relais.
+
+Spotlight et palette restent HORS catalogue : ce sont des outils
+superposés liés à `[keys]` (Mod+Espace, Mod+k) ; les proposer comme
+applications à lancer n'aurait pas de sens (règle YAOR : pas de
+fonction simulée).
+
+Gardes : `yaor-components` vérifie les trois fichiers après la copie
+rootfs ; l'invalidation de `configure-system` dépose son marqueur quand
+config/rootfs change (build incrémental — sinon la copie saute et les
+fichiers livrés n'arrivent jamais dans l'image) ; test
+`desktops_natifs_rootfs` dans yaor-assets (`parse_app` sur les fichiers
+livrés : id, name, exec).

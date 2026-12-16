@@ -2716,7 +2716,7 @@ phase_yaor_components() {
     # luciole) restent en surcharge : on vérifie les uns et les autres,
     # sinon le bureau aurait des raccourcis/tuiles inertes ou des
     # surcharges cassées.
-    run chroot_run "test -x /usr/bin/yaor-slot && test -x /usr/bin/yaor-install && test -x /usr/bin/yaor-compositor && test -x /usr/bin/yaor-panel && test -x /usr/bin/yaor-dock && test -x /usr/bin/yaor-widget && test -x /usr/bin/yaor-explorateur && test -x /usr/bin/yaor-spotlight && test -x /usr/bin/yaor-palette && test -x /usr/bin/yaor-terminal && test -x /usr/bin/yaor-settings && test -x /usr/bin/yaor-ctl && test -f /usr/share/terminfo/x/xterm-256color && test -x /usr/bin/fuzzel && test -x /usr/bin/rio && test -x /usr/bin/luciole && echo 'composants YAOR installés'"
+    run chroot_run "test -x /usr/bin/yaor-slot && test -x /usr/bin/yaor-install && test -x /usr/bin/yaor-compositor && test -x /usr/bin/yaor-panel && test -x /usr/bin/yaor-dock && test -x /usr/bin/yaor-widget && test -x /usr/bin/yaor-explorateur && test -x /usr/bin/yaor-spotlight && test -x /usr/bin/yaor-palette && test -x /usr/bin/yaor-terminal && test -x /usr/bin/yaor-settings && test -x /usr/bin/yaor-ctl && test -f /usr/share/terminfo/x/xterm-256color && test -f /usr/share/applications/yaor-files.desktop && test -f /usr/share/applications/yaor-terminal.desktop && test -f /usr/share/applications/yaor-settings.desktop && test -x /usr/bin/fuzzel && test -x /usr/bin/rio && test -x /usr/bin/luciole && echo 'composants YAOR installés'"
     # Configuration du bureau par défaut (v0.5, REQ-SW-006/015) : la
     # valeur d'usine vit dans l'image (/etc/yaor/desktop.toml) — l'écran
     # profil Classique est la valeur d'usine ; l'utilisateur la surcharge
@@ -2869,6 +2869,23 @@ stamp_exists "ch6.gcc2" || die "étape 03 incomplète (marqueur manquant : ch6.g
 # prérequis d'exécution, pas un produit de build : on les (re)pose à chaque
 # exécution, même si setup est déjà marquée).
 ensure_chroot_mounts
+
+# Invalidation de la configuration : toute modification de config/rootfs
+# (terminfo, .desktop natifs, sudoers…) doit re-copier la configuration. Sans
+# cette passe, configure-system reste marquée « déjà faite » sur build
+# incrémental et les fichiers livrés avec le dépôt n'arrivent jamais dans
+# l'image — le garde-fou de yaor-components échouerait alors sur ces mêmes
+# fichiers (terminfo xterm-256color, .desktop des apps natives, ADR-034).
+if [[ -f "$STAMP_DIR/ch7.configure-system" ]]; then
+    newer_cfg="$(find "$CONFIG_DIR/rootfs" -type f \
+        -newer "$STAMP_DIR/ch7.configure-system" -print -quit 2>/dev/null || true)"
+    if [[ -n "$newer_cfg" ]]; then
+        log "config/rootfs modifiée depuis le dernier build ($newer_cfg)"
+        rm -f "$STAMP_DIR/ch7.configure-system" \
+              "$STAMP_DIR/ch8.initramfs" "$STAMP_DIR/ch9.iso"
+        log "marqueurs invalidés : ch7.configure-system, ch8.initramfs, ch9.iso (cascade)"
+    fi
+fi
 
 if (($# == 0)); then
     for p in "${ALL_PHASES[@]}"; do run_phase "$p"; done
