@@ -5,6 +5,7 @@
 // Les modules portent la structure du LLD
 // (docs/04-design-lld/compositor/compositor.md).
 
+mod closing;
 mod config;
 mod element;
 mod ext_workspaces;

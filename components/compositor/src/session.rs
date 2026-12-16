@@ -1341,6 +1341,11 @@ impl Yaor {
         crtc: Option<crtc::Handle>,
         frame_target: Time<Monotonic>,
     ) {
+        // Purge des fantômes de fermeture épuisés (écart E-12) : la
+        // progression a atteint 1, le fantôme a terminé son fondu.
+        let anim_ms = crate::config::anim_ms();
+        self.closing.retain(|g| g.progress(anim_ms) < 1.0);
+
         let crtcs = match self.backend_data.as_mut().unwrap().backends.get_mut(&node) {
             Some(backend) => backend.surfaces.keys().copied().collect::<Vec<_>>(),
             None => {
@@ -1408,6 +1413,7 @@ impl Yaor {
                 surface,
                 &mut renderer,
                 &self.space,
+                &self.closing,
                 &output,
                 pointer_location,
                 &mut self.cursor_status,
@@ -1532,6 +1538,7 @@ fn render_surface_inner(
     surface: &mut SurfaceData,
     renderer: &mut UdevRenderer<'_>,
     space: &crate::state::SpaceWindow,
+    ghosts: &[crate::closing::ClosingGhost],
     output: &Output,
     pointer_location: Point<f64, smithay::utils::Logical>,
     cursor_status: &mut CursorImageStatus,
@@ -1593,7 +1600,7 @@ fn render_surface_inner(
     }
 
     let (elements, clear_color) =
-        output_elements(output, space, custom_elements, locked, lock_surface, renderer);
+        output_elements(output, space, ghosts, custom_elements, locked, lock_surface, renderer);
 
     let frame_mode = FrameFlags::DEFAULT;
     let (rendered, states) = surface

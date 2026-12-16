@@ -100,6 +100,10 @@ pub struct Yaor {
     /// attendre un clic (barre macOS-like : app active ; tiling : titre
     /// de la fenêtre focusée). Vide en régime établi.
     pub pending_focus: Vec<crate::element::WindowElement>,
+    /// Fantômes de fenêtres en cours de fermeture (écart E-12) :
+    /// instantanés CPU rejoués en fade-scale miroir jusqu'à épuisement,
+    /// puis purgés par la boucle de rendu. Vide en régime établi.
+    pub closing: Vec<crate::closing::ClosingGhost>,
     pub popups: PopupManager,
 
     pub pointer_location: Point<f64, Logical>,
@@ -261,6 +265,7 @@ impl Yaor {
             running: true.into(),
             layout: Default::default(),
             pending_focus: Vec::new(),
+            closing: Vec::new(),
             space: Space::default(),
             popups,
             pointer_location: (0.0, 0.0).into(),

@@ -13,6 +13,7 @@ use smithay::{
             element::{
                 memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
                 surface::render_elements_from_surface_tree,
+                utils::RescaleRenderElement,
                 AsRenderElements, Kind, Wrap,
             },
             gles::GlesRenderer,
@@ -22,7 +23,7 @@ use smithay::{
     },
     desktop::space::{Space, SpaceRenderElements},
     output::Output,
-    utils::{Buffer, Point, Scale, Size, Transform},
+    utils::{Buffer, Physical, Point, Scale, Size, Transform},
 };
 
 // Ré-exportations utilisées par les modules voisins (state, session).
@@ -463,6 +464,7 @@ fn wallpaper_buffer(size: Size<i32, Buffer>) -> MemoryRenderBuffer {
 pub fn output_elements<R>(
     output: &Output,
     space: &Space<crate::element::WindowElement>,
+    ghosts: &[crate::closing::ClosingGhost],
     custom_elements: Vec<CustomRenderElements<R>>,
     locked: bool,
     lock_surface: Option<&smithay::wayland::session_lock::LockSurface>,
@@ -503,6 +505,49 @@ pub fn output_elements<R>(
             .into_iter()
             .map(OutputRenderElements::Custom)
             .collect();
+
+    // Fenêtres en cours de fermeture (écart E-12) : instantanés CPU
+    // rejoués au-dessus de l'espace, sous le curseur — fondu 1 → 0 +
+    // échelle 1.0 → 0.95 (miroir de l'ouverture), ease-in. La boucle de
+    // rendu re-planifie une frame tant qu'un fantôme est en cours
+    // (note_animation/take_animation, mécanique partagée avec l'ouverture).
+    {
+        let anim_ms = crate::config::anim_ms();
+        let mut active = false;
+        for ghost in ghosts.iter().filter(|g| g.output == *output) {
+            let k = ghost.progress(anim_ms);
+            active |= k < 1.0;
+            let alpha = (1.0 - k).clamp(0.0, 1.0);
+            if alpha <= 0.0 {
+                continue;
+            }
+            let loc_f = Point::<f64, Physical>::from((ghost.loc.x as f64, ghost.loc.y as f64));
+            let center = Point::<i32, Physical>::from((
+                ghost.loc.x + ghost.size.w / 2,
+                ghost.loc.y + ghost.size.h / 2,
+            ));
+            let elem = MemoryRenderBufferRenderElement::from_buffer(
+                renderer,
+                loc_f,
+                &ghost.buffer,
+                Some(alpha),
+                None,
+                None,
+                Kind::Unspecified,
+            );
+            let Ok(elem) = elem else { continue };
+            let k_scale = crate::glass::close_scale(k);
+            let elem = if k_scale >= 1.0 {
+                crate::element::WindowRenderElement::Memory(elem)
+            } else {
+                crate::element::WindowRenderElement::ScaleMemory(RescaleRenderElement::from_element(
+                    elem, center, k_scale,
+                ))
+            };
+            out.push(OutputRenderElements::Window(Wrap::from(elem)));
+        }
+        crate::glass::note_animation(anim_ms > 0 && active);
+    }
 
     let scale = Scale::from(output.current_scale().fractional_scale());
     let scale_i = Scale::from(scale.x.round() as i32);

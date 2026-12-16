@@ -304,7 +304,10 @@ pub(crate) fn activate_now(state: &mut Yaor, window: &WindowElement) {
     crate::element::update_focused_decoration(state, Some(window));
 }
 
-fn close_window(_state: &mut Yaor, window: &WindowElement) {
+fn close_window(state: &mut Yaor, window: &WindowElement) {
+    // E-12 : instantané hors écran + fantôme animé (fenêtre visible et
+    // animations activées) avant que le client ne détruise sa surface.
+    crate::closing::begin_close(state, window);
     if let Some(toplevel) = window.toplevel() {
         toplevel.send_close();
     } else if let Some(surface) = window.x11_surface() {

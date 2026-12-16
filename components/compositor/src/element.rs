@@ -230,6 +230,9 @@ impl PointerTarget<Yaor> for SSD {
         match action {
             Some(ssd::SsdClick::Close) => {
                 tracing::info!("decoration : fermeture demandee");
+                // E-12 : instantané hors écran + fantôme animé AVANT que
+                // le client ne détruise sa surface (surface encore vivante).
+                crate::closing::begin_close(data, &self.0);
                 match self.0.underlying_surface() {
                     WindowSurface::Wayland(w) => w.send_close(),
                     WindowSurface::X11(w) => {
