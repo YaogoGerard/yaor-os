@@ -286,7 +286,8 @@ session.
   est antérieure aux incréments du 16/12 (jetons, géométrie, animations,
   primitives). Procédure prête et non exécutée faute de `sudo`
   interactif : `sudo ./scripts/04_chroot_build.sh` puis
-  `sudo ./scripts/06_make_iso.sh`, démarrage par `qa/qemu-virgl.sh`,
+  `sudo ./scripts/05_initramfs.sh` (l'invalidation en cascade lève
+   `ch8.initramfs`), puis `sudo ./scripts/06_make_iso.sh`, démarrage par `qa/qemu-virgl.sh`,
   exécution de `qa/qa-desktop-visual.sh` dans l'invité, captures
   `screendump` par profil comparées aux PNG de
   `maquettes/ui-ux/screens/`. Revue visuelle humaine requise.

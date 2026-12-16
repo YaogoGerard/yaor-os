@@ -16,8 +16,12 @@ natifs (terminal, spotlight, explorateur), collage Ctrl+Maj+V, entrées
 
 1. `sudo ./scripts/04_chroot_build.sh` — la copie rootfs se refera
    d'elle-même (invalidation automatique quand `config/rootfs` change).
-2. `sudo ./scripts/06_make_iso.sh`.
-3. `qa/qemu-virgl.sh` puis, dans l'invité : `qa/qa-components.sh` et
+2. `sudo ./scripts/05_initramfs.sh` — obligatoire après l'invalidation
+   en cascade : elle lève le marqueur `ch8.initramfs`, sans quoi
+   `06_make_iso.sh` refuse (« étape 05 incomplète », constaté le
+   16/12/2026).
+3. `sudo ./scripts/06_make_iso.sh`.
+4. `qa/qemu-virgl.sh` puis, dans l'invité : `qa/qa-components.sh` et
    `qa/qa-desktop-visual.sh`.
 
 ## 2. Jetons attendus (sondes automatiques)
