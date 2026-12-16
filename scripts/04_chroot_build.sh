@@ -2700,14 +2700,20 @@ phase_yaor_components() {
     cargover="$(awk -F'"' '/^version[[:space:]]*=/{print $2; exit}' "$COMPONENTS_DIR/Cargo.toml")"
     [[ "$cargover" == "$prodver" ]] \
         || die "version des composants ($cargover) ≠ VERSION ($prodver) — ADR-022"
-    log "compilation des composants internes YAOR (yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-explorateur, yaor-spotlight, yaor-palette, yaor-ctl, yaor-config, yaor-settings, yaor-notifyd, yaor-center, yaor-switcher) version $prodver"
+    # yaor-terminal : le rasteriseur TTF (ab_glyph) est vendu dans
+    # l'arbre Smithay (hors-ligne, ADR-018) mais ABSENT du « cargo
+    # vendor » amont — il y est déposé à la main (note ADR-034). Garde
+    # explicite : sans lui, le build échouerait sur une résolution vide.
+    [[ -d "$WORK/smithay-0.7.0/vendor/ab_glyph-0.2.32" ]] \
+        || die "ab_glyph absent de $WORK/smithay-0.7.0/vendor — dépendance yaor-terminal (ADR-034)"
+    log "compilation des composants internes YAOR (yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-explorateur, yaor-spotlight, yaor-palette, yaor-terminal, yaor-ctl, yaor-config, yaor-settings, yaor-notifyd, yaor-center, yaor-switcher) version $prodver"
     run chroot_rust "cd /build/components && CARGO_TARGET_DIR=/build/work/yaor-target cargo build --release --locked"
-    log "installation de yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-explorateur, yaor-spotlight, yaor-palette, yaor-ctl, yaor-settings, yaor-notifyd, yaor-notify, yaor-center et yaor-switcher dans /usr/bin"
-    run chroot_run "install -m 0755 /build/work/yaor-target/release/yaor-install /build/work/yaor-target/release/yaor-slot /build/work/yaor-target/release/yaor-compositor /build/work/yaor-target/release/yaor-panel /build/work/yaor-target/release/yaor-dock /build/work/yaor-target/release/yaor-widget /build/work/yaor-target/release/yaor-explorateur /build/work/yaor-target/release/yaor-spotlight /build/work/yaor-target/release/yaor-palette /build/work/yaor-target/release/yaor-ctl /build/work/yaor-target/release/yaor-settings /build/work/yaor-target/release/yaor-notifyd /build/work/yaor-target/release/yaor-notify /build/work/yaor-target/release/yaor-center /build/work/yaor-target/release/yaor-switcher /usr/bin/"
+    log "installation de yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-explorateur, yaor-spotlight, yaor-palette, yaor-terminal, yaor-ctl, yaor-settings, yaor-notifyd, yaor-notify, yaor-center et yaor-switcher dans /usr/bin"
+    run chroot_run "install -m 0755 /build/work/yaor-target/release/yaor-install /build/work/yaor-target/release/yaor-slot /build/work/yaor-target/release/yaor-compositor /build/work/yaor-target/release/yaor-panel /build/work/yaor-target/release/yaor-dock /build/work/yaor-target/release/yaor-widget /build/work/yaor-target/release/yaor-explorateur /build/work/yaor-target/release/yaor-spotlight /build/work/yaor-target/release/yaor-palette /build/work/yaor-target/release/yaor-terminal /build/work/yaor-target/release/yaor-ctl /build/work/yaor-target/release/yaor-settings /build/work/yaor-target/release/yaor-notifyd /build/work/yaor-target/release/yaor-notify /build/work/yaor-target/release/yaor-center /build/work/yaor-target/release/yaor-switcher /usr/bin/"
     # Les rôles « launcher », « terminal » et « files » de [clients] sont
     # tenus par des clients tiers (fuzzel, rio, luciole) : on vérifie qu'ils
     # sont bien là, sinon le bureau aurait des raccourcis et des tuiles inertes.
-    run chroot_run "test -x /usr/bin/yaor-slot && test -x /usr/bin/yaor-install && test -x /usr/bin/yaor-compositor && test -x /usr/bin/yaor-panel && test -x /usr/bin/yaor-dock && test -x /usr/bin/yaor-widget && test -x /usr/bin/yaor-explorateur && test -x /usr/bin/yaor-spotlight && test -x /usr/bin/yaor-palette && test -x /usr/bin/yaor-settings && test -x /usr/bin/yaor-ctl && test -x /usr/bin/fuzzel && test -x /usr/bin/rio && test -x /usr/bin/luciole && echo 'composants YAOR installés'"
+    run chroot_run "test -x /usr/bin/yaor-slot && test -x /usr/bin/yaor-install && test -x /usr/bin/yaor-compositor && test -x /usr/bin/yaor-panel && test -x /usr/bin/yaor-dock && test -x /usr/bin/yaor-widget && test -x /usr/bin/yaor-explorateur && test -x /usr/bin/yaor-spotlight && test -x /usr/bin/yaor-palette && test -x /usr/bin/yaor-terminal && test -x /usr/bin/yaor-settings && test -x /usr/bin/yaor-ctl && test -x /usr/bin/fuzzel && test -x /usr/bin/rio && test -x /usr/bin/luciole && echo 'composants YAOR installés'"
     # Configuration du bureau par défaut (v0.5, REQ-SW-006/015) : la
     # valeur d'usine vit dans l'image (/etc/yaor/desktop.toml) — l'écran
     # profil Classique est la valeur d'usine ; l'utilisateur la surcharge

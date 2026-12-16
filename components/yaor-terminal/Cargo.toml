@@ -1,0 +1,42 @@
+# yaor-terminal — terminal natif YAOR (ADR-034 : dernier rôle tiers,
+# `terminal` — rio — doit trouver son remplaçant). Fenêtre xdg-shell
+# régulière (SSD du compositor, comme yaor-explorateur), grille de
+# cellules peinte au rastérisateur yaor-ui, police MONOSPACE réelle :
+# JetBrains Mono (TTF variable de l'image live — police prescrite par
+# les planches tiling), rasterisée hors-ligne par ab_glyph (crate déjà
+# vendue dans l'arbre cargo, zéro réseau — arbitrage porteur 16/12/2026).
+#
+# Palier 1 : PTY (forkpty), shell interactif ($SHELL), entrée clavier
+# encodée (UTF-8 + contrôles), sortie parsée (sous-ensemble VT : texte,
+# UTF-8, CR/LF/BS/TAB, CSI cursor/ED/EL/IL/DL/ICH/DCH/SGR 16+256,
+# OSC ignoré), redimensionnement (TIOCSWINSZ + SIGWINCH), curseur.
+# MASQUÉS (règle YAOR — pas de fonction simulée) : défilement
+# (scrollback), sélection/copie, écrans alternés (less/man dégradés),
+# graisse synthétique.
+#
+# Membre du workspace des composants internes (components/).
+[package]
+name = "yaor-terminal"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies.smithay-client-toolkit]
+version = "0.19.2"
+
+[dependencies.wayland-client]
+version = "0.31"
+
+[dependencies.libc]
+version = "0.2"
+
+[dependencies.yaor-config]
+path = "../yaor-config"
+
+[dependencies.yaor-ui]
+path = "../yaor-ui"
+
+# Rasterisation TTF (JetBrains Mono) — hors-ligne (déjà vendue).
+[dependencies.ab_glyph]
+version = "0.2"

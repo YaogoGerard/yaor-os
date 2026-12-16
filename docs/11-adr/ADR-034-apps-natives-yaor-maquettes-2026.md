@@ -197,3 +197,33 @@ Le « détail 320 » de la planche (panneau latéral droit dédié) et les
 onglets VERTICAUX restent hors périmètre : l'explorateur porte déjà fil
 d'Ariane, aperçu et onglets horizontaux (planche classique/06) — l'agencement
 en panneaux tuilés est placement du compositor, pas de l'application.
+
+## Note du 16/12/2026 — terminal natif `yaor-terminal` (palier 1)
+
+Nouveau composant : terminal YAOR (fenêtre xdg-shell régulière, SSD du
+compositor comme l'explorateur ; pas de planche dédiée — le terminal des
+planches tiling est un panneau tuilé).
+
+- **Pile** : PTY (`forkpty` glibc, shell interactif `$SHELL`), machine VT
+  pure et testée (texte, UTF-8, CR/LF/BS/TAB, CSI curseur/ED/EL/IL/DL/ICH/
+  DCH, SGR 16 + 256 + couleur vraie quantifiée, OSC avalée), redimensionnement
+  TIOCSWINSZ + SIGWINCH, clavier encodé (UTF-8, Ctrl+lettre, navigation,
+  F1-F12).
+- **Police** : JetBrains Mono (TTF variable de l'image live — police
+  prescrite par les planches tiling), rasterisée hors-ligne par `ab_glyph`
+  (arbitrage porteur 16/12/2026 : la police bitmap embarquée yaor-ui ne
+  couvre que 37 glyphes — inutilisable pour un shell). **Vendoring** :
+  `ab_glyph` (+ `ab_glyph_rasterizer`, `owned_ttf_parser`, `ttf-parser`)
+  déposé dans l'arbre vendu Smithay (`build/work/smithay-0.7.0/vendor/`) —
+  absent du « cargo vendor » amont (le lock Smithay ne le porte pas) ;
+  garde explicite dans `04_chroot_build.sh`.
+- **MASQUÉS au palier 1** (règle YAOR) : défilement (scrollback),
+  sélection/copie, écrans alternés (`less`/`man` dégradés), régions de
+  défilement, graisse synthétique.
+
+**Le rôle `terminal` n'est PAS basculé** : la règle de parité de la présente
+ADR l'exige — rio (défaut) garde le rôle tant que le scrollback et la
+sélection manquent. `yaor-terminal` est utilisable par surcharge
+(`[clients] terminal = "yaor-terminal"`) ; la bascule suivra au palier
+scrollback + sélection. Style d'icône socle ajouté (`yaor-terminal`, même
+famille que rio).

@@ -474,8 +474,12 @@ pub fn app_style(app_id: &str) -> AppStyle {
             known(Icon::Folder, 0xFFFFB86B, 0xFFD97706)
         }
         "foot" => known(Icon::Terminal, 0xFF2A3142, 0xFF141821),
-        // rio (client tiers Wayland, rôle `terminal` par défaut).
+        // rio (client tiers Wayland, rôle `terminal` par défaut — en
+        // attendant la parité de yaor-terminal, ADR-034).
         "rio" | "rioterm" => known(Icon::Terminal, 0xFF2A3142, 0xFF141821),
+        // yaor-terminal (natif YAOR — palier 1 ; bascule du rôle à la
+        // parité : défilement + sélection, ADR-034).
+        "yaor-terminal" => known(Icon::Terminal, 0xFF2A3142, 0xFF141821),
         "yaor-settings" => known(Icon::Gear, 0xFF6B7488, 0xFF3A4152),
         "yaor-center" => known(Icon::Sliders, 0xFF5B8DEF, 0xFF2F57C4),
         // fuzzel (client tiers, surcharge possible du rôle `launcher`).
