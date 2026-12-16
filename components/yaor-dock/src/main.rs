@@ -116,8 +116,9 @@ impl Geometry {
     const MAX_H: u32 = 200;
     /// Côté minimal d'une tuile (px) — en dessous, le glyphe est illisible.
     const MIN_ICON: u32 = 24;
-    /// Espace entre deux tuiles (px) — maquette 2026 : « écart 12 ».
-    const GAP: u32 = 12;
+    /// Espace entre deux tuiles (px) — planche `cupertino/03` (arbitrage
+    /// du 16/12/2026) : « écart 10 ».
+    const GAP: u32 = 10;
     /// Marge intérieure de la barre, à gauche et à droite (px).
     const PAD: u32 = 10;
     /// Distance entre la barre et le bas de l'écran (px).
@@ -244,10 +245,11 @@ struct DockItem {
     minimized: bool,
 }
 
-/// Magnification du survol (spec d'enrichissement § 3) : 1.0 → 1.2 en
-/// 150 ms, ease-out — la tuile grandit vers le haut, ancrée en bas.
+/// Magnification du survol (planche `cupertino/03`, arbitrage du
+/// 16/12/2026) : tuile 48 → 64 px au survol (+1/3), en 150 ms, ease-out
+/// — la tuile grandit vers le haut, ancrée en bas.
 const MAG_MS: u64 = 150;
-const MAG_BOOST: f32 = 0.2;
+const MAG_BOOST: f32 = 1.0 / 3.0;
 
 /// Pastille d'application active (spec § 3) : `scaleY 0 → 1` en 150 ms,
 /// ease-out, ancrée sur la ligne basse de la barre.
@@ -262,7 +264,7 @@ const IND_H: i32 = 4;
 /// comme le dock de macOS. Pur : aucune dépendance Wayland.
 ///
 /// `mag` : progression ease-out 0..1 de la magnification de la tuile
-/// survolée (1.0 = grossie à 1.2 ; 0.0 = au repos). `ind` : progression
+/// survolée (1.0 = grossie à 64 ; 0.0 = au repos). `ind` : progression
 /// de la pastille d'app active (scaleY 0 → 1).
 #[allow(clippy::too_many_arguments)]
 fn paint_dock(
@@ -298,10 +300,11 @@ fn paint_dock(
     let ty0 = geom.tile_y();
     for i in 0..Geometry::tiles(items.len()) {
         let tx0 = geom.tile_x(i);
-        // Magnification du survol (spec § 3) : la tuile grandit de 1.0 à
-        // 1.2 (`mag` = progression ease-out), ancrée en bas — recentrée et
-        // étirée vers le haut. L'emblème réel (bitmap figée au chargement)
-        // se déplace sans être ré-échantillonné : repli visuel assumé.
+        // Magnification du survol (planche `cupertino/03`) : la tuile
+        // grandit de 48 à 64 px (`mag` = progression ease-out), ancrée en
+        // bas — recentrée et étirée vers le haut. L'emblème réel (bitmap
+        // figée au chargement) se déplace sans être ré-échantillonné :
+        // repli visuel assumé.
         let k = if hovered == Some(i) { mag } else { 0.0 };
         let grow = (tile as f32 * MAG_BOOST * k).round() as i32;
         let size = tile + grow;
@@ -1435,7 +1438,7 @@ mod tests {
 
     #[test]
     fn survol_magnifie_la_tuile_vers_le_haut() {
-        // Spec §3 : la tuile survolée grandit de 1.0 à 1.2 (46 → 55 px),
+        // Planche `cupertino/03` : la tuile survolée grandit de 48 à 64 px,
         // ancrée en bas — la bande au-dessus de la tuile au repos se remplit.
         let geom = Geometry::from_config(&yaor_config::DockConfig::default());
         let theme = Theme::CANONIQUE;
@@ -1450,8 +1453,8 @@ mod tests {
         let mut hot = vec![0u8; (w * h * 4) as usize];
         paint_dock(&mut rest, w, h, &geom, &theme, &items, 0, None, 0.0, 1.0, None, None, (0, 0));
         paint_dock(&mut hot, w, h, &geom, &theme, &items, 0, Some(1), 1.0, 1.0, None, None, (0, 0));
-        // Tuile 1 : x0 = 10 + (46 + 12) = 68, centre 91 ; ty au repos = 14,
-        // grossie : oy = 14 - 9 = 5 → le pixel (91, 8) est dans la tuile.
+        // Tuile 1 : x0 = 10 + (48 + 10) = 68, centre 92 ; ty au repos = 18,
+        // grossie de 16 : oy = 18 - 16 = 2 → le pixel (91, 8) est dans la tuile.
         let lum = |b: &Vec<u8>, x: i32, y: i32| {
             let i = ((y * w + x) * 4) as usize;
             (b[i] + b[i + 1] + b[i + 2]) as i64
@@ -1507,13 +1510,13 @@ mod tests {
     #[test]
     fn geometrie_par_defaut_centree_et_bornee() {
         let g = geometrie();
-        // Maquette 2026 (Cupertino) : hauteur 74, tuiles 46.
-        assert_eq!((g.height, g.icon), (74, 46));
+        // Planche `cupertino/03` (arbitrage 16/12/2026) : hauteur 85, tuiles 48.
+        assert_eq!((g.height, g.icon), (85, 48));
         // Emblème seul : 2 marges + 1 tuile.
-        assert_eq!(g.width(0), 2 * 10 + 46);
-        // Deux fenêtres : emblème + 2 tuiles + 2 espaces (écart 12).
-        assert_eq!(g.width(2), 2 * 10 + 3 * 46 + 2 * 12);
-        assert_eq!(g.tile_y(), 14, "tuile centrée verticalement");
+        assert_eq!(g.width(0), 2 * 10 + 48);
+        // Deux fenêtres : emblème + 2 tuiles + 2 espaces (écart 10).
+        assert_eq!(g.width(2), 2 * 10 + 3 * 48 + 2 * 10);
+        assert_eq!(g.tile_y(), 18, "tuile centrée verticalement");
     }
 
     #[test]
@@ -1535,9 +1538,9 @@ mod tests {
     #[test]
     fn clic_sur_la_tuile_correspond_au_bon_indice() {
         let g = geometrie();
-        // Tuile 0 (emblème) : de 10 à 56 px (tuile 46, écart 12).
+        // Tuile 0 (emblème) : de 10 à 58 px (tuile 48, écart 10).
         assert_eq!(g.hit(1, 10.0), Some(0));
-        assert_eq!(g.hit(1, 55.9), Some(0));
+        assert_eq!(g.hit(1, 57.9), Some(0));
         // Espace entre deux tuiles : aucun clic.
         assert_eq!(g.hit(2, 60.0), None);
         // Tuile 1 : 68 px (première application).

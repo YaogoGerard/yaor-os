@@ -176,9 +176,9 @@ files = "luciole"
 
 # Dock du profil macOS-like (v0.6 étape 2, `yaor-dock`) : barre
 # flottante centrée en bas, sans zone exclusive (les fenêtres gardent
-# tout l'écran). Géométrie de la maquette 2026 (Cupertino) : hauteur 74,
-# tuiles 46. height : bornée 40..200 ; icon : côté d'une tuile,
-# borné 24..height-16.
+# tout l'écran). Géométrie de la planche `cupertino/03` (arbitrage du
+# 16/12/2026, note bis de l'ADR-033) : hauteur 85, tuiles 48. height :
+# bornée 40..200 ; icon : côté d'une tuile, borné 24..height-16.
 [dock]
-height = 74
-icon = 46
+height = 85
+icon = 48

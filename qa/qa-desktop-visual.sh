@@ -39,8 +39,8 @@ yaor-ctl profile set macos 2>/dev/null; sleep 2
 has "macos : dock affiché" "rechargement : profil macos - dock affiché"
 has "macos : taskbar masquée" "taskbar : masquée (profil macos)"
 
-# --- 3. Géométrie du dock (maquettes 2026) : 74 / 46 / 12
-has "dock : tuile 46, pas 12 (géométrie 74)" "tuile 46 pas 12"
+# --- 3. Géométrie du dock (planche `cupertino/03`) : 85 / 48 / 10
+has "dock : tuile 48, pas 10 (géométrie 85)" "tuile 48 pas 10"
 
 # --- 4. Mouvement : anim_ms = 0 coupe les animations
 yaor-ctl theme tune anim_ms=0 2>/dev/null; sleep 1
@@ -53,7 +53,8 @@ cat <<'CAP'
 CAPTURES (moniteur QEMU, `screendump`) : une par profil —
   classic : barre supérieure pleine, taskbar basse, fenêtres flottantes ;
   tiling  : maître 58 %, gaps 8, barre 30 px, pas de dock ;
-  macos   : barre 26 px translucide, dock centré (tuiles 46, écart 12),
+  macos   : barre 26 px translucide, dock centré (hauteur 85, tuiles 48,
+            écart 10, survol 64),
             volet du menu ouvert (glissement + fondu, 160 ms).
 Comparer aux PNG de maquettes/ui-ux/screens/ (les exports font foi) et
 consigner les écarts dans docs/06-testing/03-test-report.md.

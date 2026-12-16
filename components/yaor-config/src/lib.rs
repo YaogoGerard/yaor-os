@@ -382,12 +382,12 @@ pub struct DockConfig {
 }
 
 impl Default for DockConfig {
-    /// Géométrie du dock d'après la maquette 2026 (Cupertino) :
-    /// « Dock — hauteur 74, icônes 46 ».
+    /// Géométrie du dock d'après la planche `cupertino/03` (arbitrage du
+    /// 16/12/2026, note bis de l'ADR-033) : hauteur 85, tuiles 48.
     fn default() -> Self {
         Self {
-            height: 74,
-            icon: 46,
+            height: 85,
+            icon: 48,
         }
     }
 }
@@ -760,13 +760,13 @@ mod tests {
     #[test]
     fn dock_defauts_profil_macos() {
         let cfg = DesktopConfig::parse_str("").unwrap();
-        // Maquette 2026 (yaor-desktop-tokens.md) : hauteur 74, icônes 46.
-        assert_eq!(cfg.dock.height, 74);
-        assert_eq!(cfg.dock.icon, 46);
+        // Planche `cupertino/03` (arbitrage 16/12/2026) : hauteur 85, tuiles 48.
+        assert_eq!(cfg.dock.height, 85);
+        assert_eq!(cfg.dock.icon, 48);
         // Section partielle : `icon` seul est admis, `height` garde son défaut.
-        let partiel = DesktopConfig::parse_str("[dock]\nicon = 48\n").unwrap();
-        assert_eq!(partiel.dock.icon, 48);
-        assert_eq!(partiel.dock.height, 74);
+        let partiel = DesktopConfig::parse_str("[dock]\nicon = 50\n").unwrap();
+        assert_eq!(partiel.dock.icon, 50);
+        assert_eq!(partiel.dock.height, 85);
     }
 
     #[test]
