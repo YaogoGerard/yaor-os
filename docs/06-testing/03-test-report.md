@@ -266,6 +266,7 @@ session.
 | E-09 | Locale `C.UTF-8` absente de l'image | `foot` refusait de démarrer (`setlocale`) | Phase `locale` du build : `localedef` génère C.UTF-8, archive de 468 Kio livrée, sources i18n toujours exclues | Mainteneur | Fait (build 07/12, vérifié QEMU) |
 | E-10 | Cumul PSS panel+notifications ≈ 6,9–7,1 Mo | Dépassait la cible combinée 6 Mo d'environ 1 Mo | Cible révisée le 07/12/2026 : ≤ 6 Mo PSS par composant résident, mesuré et tenu ; le cumul cesse d'être un critère (SRS REQ-NF-002, SAD, cas de test mis à jour) | Mainteneur | Fait (décision 07/12) |
 | E-11 | ashell 0.12.1 : une instance est sortie silencieusement (~15 s, premier boot ; non reproduite au boot suivant, vivante > 90 s) | Barre absente jusqu'à relance (SIGHUP/reconcile) | Anomalie consignée ; launcher corrigé pour récolter les enfants morts et libérer le slot (`Launcher::reap`, 5 s) ; investigation approfondie avant toute adoption | Mainteneur | Ouvert (v0.8) |
+| E-12 | Fermeture de fenêtre non animée (spec § 2 : fade-scale 150 ms) | La fenêtre disparaît d'un coup | Le client détruit sa surface à la fermeture : animer la sortie exige un instantané hors écran (rendu dans une texture + blit scalé). L'ouverture « fade-scale » est livrée (250 ms, échelle 0.95 → 1.0) ; la mécanique d'échelle est réutilisable | Mainteneur | v0.8 |
 
 ## 6. Ce qui n'a pas été testé
 

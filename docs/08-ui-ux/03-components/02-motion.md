@@ -1,6 +1,6 @@
 # Mouvement : YAOR OS
 
-> **Version** 0.1 · **Statut** Brouillon · **Dernière mise à jour** 30/11/2026
+> **Version** 0.2 · **Statut** Brouillon · **Dernière mise à jour** 16/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** — · **Périmètre** —
 
@@ -12,24 +12,30 @@ ni masquer un échec.
 
 ## 2. Paramètre
 
-`anim_ms` dans `[theme]` : 0 à 600 ms, défaut 150 ms. `0` désactive toute animation.
+`anim_ms` dans `[theme]` : 0 à 600 ms, défaut 250 ms (ouverture des fenêtres, spec
+d'enrichissement § 2). `0` désactive toute animation, y compris le volet du menu et la
+magnification du dock, qui gardent sinon leur durée propre de 150 ms (§ 4 et § 3).
 
 | Valeur | Effet |
 |---|---|
 | `0` | Aucune animation (accessibilité, QA) |
-| `150` | Défaut : ouverture des fenêtres |
+| `250` | Défaut : ouverture des fenêtres (fade-scale) |
 | `> 300` | Déconseillé : perçu comme lent |
 
 ## 3. Animations définies
 
 | Animation | Durée | Courbe | État |
 |---|---|---|---|
-| Ouverture d'une fenêtre | `anim_ms` | sortie douce | Livrée |
-| Fermeture d'une fenêtre | — | — | Non livrée (limitation v0.7) |
+| Ouverture d'une fenêtre | `anim_ms` (250) | sortie douce | Livrée : fondu + échelle 0.95 → 1.0 |
+| Fermeture d'une fenêtre | — | — | Non livrée : exige un instantané hors écran de la surface (le client détruit son contenu à la fermeture) |
+| Ouverture du volet menu | 150 ms | sortie douce | Livrée : glissement 10 px + fondu |
+| Magnification du dock | 150 ms | sortie douce | Livrée : tuile 1.0 → 1.2, ancrée en bas |
 | Ouverture d'un outil | — | — | Non animée (carte immédiate) |
 | Bascule de profil | — | — | Immédiate (rechargement) |
 
-Aucune animation de fermeture n'est promise tant qu'elle n'est pas implémentée.
+Aucune animation de fermeture n'est promise tant qu'elle n'est pas implémentée. La
+mécanique d'échelle de l'ouverture est réutilisable pour la fermeture dès qu'un instantané
+sera disponible.
 
 ## 4. Accessibilité
 

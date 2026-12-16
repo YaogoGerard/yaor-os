@@ -74,7 +74,10 @@ fn glass(
         glass_saturation: 1.40,
         glass_highlight: 0.55,
         glass_grain: 0.03,
-        anim_ms: 150,
+        // Ouverture des fenêtres : 250 ms (spec d'enrichissement § 2,
+        // « fade-scale »). Le volet du menu et la magnification du dock
+        // gardent leur durée propre (150 ms) ; `0` coupe tout.
+        anim_ms: 250,
     }
 }
 
@@ -396,6 +399,6 @@ mod tests {
         assert!(cfg.theme.is_glass(), "clé style absente : défaut v0.7");
         assert_eq!(cfg.theme.accent, "#00AAFF");
         assert_eq!(cfg.theme.panel_bg, "#0B0B0F");
-        assert_eq!(cfg.theme.anim_ms, 150);
+        assert_eq!(cfg.theme.anim_ms, 250);
     }
 }

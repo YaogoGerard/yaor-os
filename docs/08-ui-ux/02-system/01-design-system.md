@@ -127,9 +127,11 @@ sert plus que de repli.
 
 ## 9. Mouvement
 
-`anim_ms` (0..600, défaut 150) règle l'animation d'ouverture des fenêtres. `0` désactive
-toute animation (QA et accessibilité). Aucune animation ne doit bloquer une action ni
-retarder une fermeture. Détail : `08-ui-ux/03-components/02-motion.md`.
+`anim_ms` (0..600, défaut 250) règle l'animation d'ouverture des fenêtres (« fade-scale »
+0.95 → 1.0, spec d'enrichissement § 2). Le volet du menu et la magnification du dock
+gardent 150 ms (spec § 4 et § 3) ; `0` désactive toute animation (QA et accessibilité).
+Aucune animation ne doit bloquer une action ni retarder une fermeture.
+Détail : `08-ui-ux/03-components/02-motion.md`.
 
 ## 10. Vérification
 

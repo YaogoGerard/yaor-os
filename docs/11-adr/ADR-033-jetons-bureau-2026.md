@@ -71,3 +71,12 @@ design UI/UX** : les maquettes 2026 deviennent la source de vérité du bureau.
 - La revalidation de bout en bout sous QEMU (trois profils, captures par
   profil) reste due — étape A de la feuille de route ; aucun « wow » ni
   release sans revue visuelle humaine du porteur.
+## Note du 16/12/2026 — animations de fenêtre
+
+Le défaut `[theme] anim_ms` passe de 150 à 250 ms : c'est la durée de
+l'ouverture « fade-scale » de la spec d'enrichissement § 2 (fondu + échelle
+0.95 → 1.0, sortie douce). Le volet du menu et la magnification du dock
+gardent 150 ms (§ 4 et § 3) ; `anim_ms = 0` coupe les trois. La fermeture
+animée reste ouverte : elle exige un instantané hors écran de la surface,
+détruit par le client à la fermeture (écart E-12 du rapport de test).
+Aucune décision de cet ADR n'est modifiée.

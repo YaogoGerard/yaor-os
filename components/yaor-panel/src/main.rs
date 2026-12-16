@@ -247,8 +247,10 @@ fn th() -> Theme {
     *THEME.read().expect("thème verrouillé")
 }
 
-/// Durée (ms) de l'animation d'ouverture du volet — `[theme] anim_ms`,
-/// rechargée au SIGHUP (0 = animations coupées).
+/// Durée (ms) de l'animation d'ouverture du volet — 150 ms (spec
+/// d'enrichissement § 4), coupée par `[theme] anim_ms = 0` (rechargé au
+/// SIGHUP). `anim_ms` règle la durée des fenêtres (250 ms, § 2) ; le volet
+/// garde la sienne.
 static MENU_ANIM_MS: std::sync::RwLock<u32> = std::sync::RwLock::new(150);
 
 /// Progression d'une animation : ease-out cubique partagé (`yaor-ui`).
@@ -379,7 +381,11 @@ fn init_assets() -> yaor_config::DesktopConfig {
 fn init_theme(cfg: &yaor_config::DesktopConfig, src: Option<&std::path::Path>) {
     let theme = Theme::from_config(&cfg.theme);
     *THEME.write().expect("thème verrouillé") = theme;
-    *MENU_ANIM_MS.write().expect("anim verrouillée") = cfg.theme.anim_ms.min(600);
+    *MENU_ANIM_MS.write().expect("anim verrouillée") = if cfg.theme.anim_ms == 0 {
+        0
+    } else {
+        150 // spec § 4 : ouverture du volet, indépendante de la fenêtre
+    };
     GLASS.configure(
         &cfg.theme,
         &cfg.wallpaper.path,

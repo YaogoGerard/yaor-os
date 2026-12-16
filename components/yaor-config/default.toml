@@ -113,7 +113,7 @@ glass_tint = "#0E0E12"
 glass_border = "#FFFFFF1A"
 glass_highlight = 0.55
 glass_grain = 0.03
-anim_ms = 150
+anim_ms = 250
 
 # --- v0.7 « Verre » (matière des surfaces) -----------------------------------
 # Identité v0.7 « Braise » : verre par défaut. `style = "flat"` + le préset

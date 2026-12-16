@@ -213,6 +213,9 @@ struct Dock {
     hovered: Option<usize>,
     /// Départ de la magnification de survol (spec § 3) ; None = au repos.
     mag_t0: Option<std::time::Instant>,
+    /// Animations autorisées (`[theme] anim_ms > 0`) : faux = magnification
+    /// instantanée (accessibilité, QA).
+    anim_on: bool,
     /// Handle de dispatch (clone) : `draw` enchaîne ses frame callbacks
     /// sans changer la signature de ses appelants.
     qh: QueueHandle<Self>,
@@ -614,6 +617,7 @@ impl Dock {
     fn reload_config(&mut self) {
         let (cfg, src) = yaor_config::DesktopConfig::load();
         self.theme = Theme::from_config(&cfg.theme);
+        self.anim_on = cfg.theme.anim_ms > 0;
         GLASS.configure(
             &cfg.theme,
             &cfg.wallpaper.path,
@@ -906,8 +910,13 @@ impl PointerHandler for Dock {
                     if hovered != self.hovered {
                         self.hovered = hovered;
                         // La magnification repart de zéro pour la tuile
-                        // survolée (spec §3 : 150 ms ease-out).
-                        self.mag_t0 = hovered.map(|_| std::time::Instant::now());
+                        // survolée (spec §3 : 150 ms ease-out) ; animations
+                        // coupées : elle s'applique d'emblée.
+                        self.mag_t0 = if self.anim_on {
+                            hovered.map(|_| std::time::Instant::now())
+                        } else {
+                            None
+                        };
                         self.draw();
                     }
                 }
@@ -1248,6 +1257,7 @@ fn main() -> std::process::ExitCode {
         seat_object: None,
         hovered: None,
         mag_t0: None,
+        anim_on: cfg.theme.anim_ms > 0,
         qh: qh.clone(),
         visible,
         pool,

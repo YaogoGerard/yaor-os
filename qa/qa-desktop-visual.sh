@@ -1,0 +1,63 @@
+#!/bin/sh
+# QA v0.8 « Maquettes 2026 » — à lancer DANS l'invité (session desktop
+# démarrée). Vérifie les jetons d'usine, la bascule des trois profils et
+# les durées d'animation sur le journal. Les captures d'écran se prennent
+# côté hôte au moniteur QEMU (`screendump`) : la liste est imprimée à la
+# fin pour la revue visuelle humaine.
+# Jetons CALCULÉS à l'exécution (règle QA du brief) ; sortie 0 = tout passe.
+fail=0
+ok()  { echo "PASS $1"; }
+ko()  { echo "FAIL $1"; fail=1; }
+chk() { if [ "$2" = "$3" ]; then ok "$1"; else ko "$1 (attendu '$3', lu '$2')"; fi; }
+tok() { journalctl --no-pager 2>/dev/null | tail -n 600 | grep -c "$1"; }
+has() { n=$(tok "$2"); [ "$n" -ge 1 ] && ok "$1" || ko "$1 (« $2 » absent du journal)"; }
+
+# --- 1. Jetons d'usine sur les maquettes 2026 (ADR-033)
+yaor-ctl theme set glass-braise 2>/tmp/qa-visual.err
+chk "préset glass-braise relu" "$(yaor-ctl theme get name)" "glass-braise"
+chk "accent d'usine #E8862E" "$(yaor-ctl theme get accent)" "#E8862E"
+chk "surface panneau #0B0B0F" "$(yaor-ctl theme get panel_bg)" "#0B0B0F"
+chk "rayon des coins 14" "$(yaor-ctl theme get corner_radius)" "14"
+chk "anim_ms d'usine 250 (spec § 2)" "$(yaor-ctl theme get anim_ms)" "250"
+chk "accent clair #FFB259" "$(yaor-ctl theme get accent_light)" "#FFB259"
+chk "accent profond #7A3E10" "$(yaor-ctl theme get accent_deep)" "#7A3E10"
+sleep 2   # laisser le compositor relayer SIGHUP et les clients redessiner
+
+# --- 2. Trois profils : la barre et le dock suivent à chaud
+yaor-ctl profile set classic 2>/dev/null; sleep 2
+has "classic : barre masquée" "barre : masquée (profil classic)"
+has "classic : dock masqué" "rechargement : profil classic - dock masqué"
+has "classic : taskbar affichée" "taskbar : affichée (profil classic)"
+
+yaor-ctl profile set tiling 2>/dev/null; sleep 2
+has "tiling : barre affichée" "barre : affichée (profil tiling)"
+has "tiling : dock masqué" "rechargement : profil tiling - dock masqué"
+has "tiling : taskbar affichée" "taskbar : affichée (profil tiling)"
+
+yaor-ctl profile set macos 2>/dev/null; sleep 2
+# (la barre reste affichée depuis tiling : aucun nouveau jeton attendu)
+has "macos : dock affiché" "rechargement : profil macos - dock affiché"
+has "macos : taskbar masquée" "taskbar : masquée (profil macos)"
+
+# --- 3. Géométrie du dock (maquettes 2026) : 74 / 46 / 12
+has "dock : tuile 46, pas 12 (géométrie 74)" "tuile 46 pas 12"
+
+# --- 4. Mouvement : anim_ms = 0 coupe les animations
+yaor-ctl theme tune anim_ms=0 2>/dev/null; sleep 1
+chk "anim_ms = 0 accepté" "$(yaor-ctl theme get anim_ms)" "0"
+yaor-ctl theme tune anim_ms=250 2>/dev/null; sleep 1
+chk "anim_ms restauré à 250" "$(yaor-ctl theme get anim_ms)" "250"
+
+# --- 5. Captures à prendre côté hôte (revue visuelle humaine)
+cat <<'CAP'
+CAPTURES (moniteur QEMU, `screendump`) : une par profil —
+  classic : barre supérieure pleine, taskbar basse, fenêtres flottantes ;
+  tiling  : maître 58 %, gaps 8, barre 30 px, pas de dock ;
+  macos   : barre 26 px translucide, dock centré (tuiles 46, écart 12),
+            volet du menu ouvert (glissement + fondu, 150 ms).
+Comparer aux PNG de maquettes/ui-ux/screens/ (les exports font foi) et
+consigner les écarts dans docs/06-testing/03-test-report.md.
+CAP
+
+[ $fail -eq 0 ] && echo "QA-VISUAL: TOUT PASSE" || echo "QA-VISUAL: ECHECS"
+exit $fail

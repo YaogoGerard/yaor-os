@@ -450,12 +450,14 @@ mod tests {
         // direct dans le tampon) : la couture ne doit changer aucun pixel.
         // Recapturées le 16/12/2026 : (1) alignement de la palette sur les
         // maquettes 2026 (`yaor-desktop-tokens.md`), (2) adoption du curseur
-        // du socle (`yaor-ui::widgets::slider`) dans la section Matière.
+        // du socle (`yaor-ui::widgets::slider`) dans la section Matière,
+        // (3) défaut `anim_ms` porté à 250 ms (spec § 2) — le curseur
+        // « Mouvement » se place 100 ms plus loin.
         // Changements de rendu VOLONTAIRES ; la couture Painter reste neutre.
         for (n, attendu) in [
-            ("glass-braise", 0xa3ad4dd8e7c0f73cu64),
-            ("flat", 0xee7f974be273499f),
-            ("glass-glacier", 0x2b365c03c75783ab),
+            ("glass-braise", 0xefe565e3d20007a8u64),
+            ("flat", 0x629ed24e06c70f4f),
+            ("glass-glacier", 0x426e6db7fe30af9e),
         ] {
             let m = model(n);
             let mut cv = vec![0u8; (PREF_W * PREF_H * 4) as usize];

@@ -70,6 +70,30 @@ pub fn open_progress(elapsed_ms: u64, anim_ms: u32) -> f32 {
     1.0 - (1.0 - t).powi(3)
 }
 
+/// Facteur d'échelle de l'animation « fade-scale » d'ouverture
+/// (spec d'enrichissement § 2) : 0.95 → 1.0, appliqué en même temps que le
+/// fondu. `k` est la progression ease-out 0..1 ; borné, jamais négatif.
+pub fn scale_from_progress(k: f32) -> f64 {
+    0.95 + 0.05 * k.clamp(0.0, 1.0) as f64
+}
+
+/// Une animation d'ouverture est-elle en cours quelque part ? Posé par le
+/// rendu des éléments, consommé par la boucle pour re-planifier une frame
+/// (sans timer dédié à l'animation).
+static ANIM_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Signale qu'au moins une fenêtre est encore en cours d'animation.
+pub fn note_animation(active: bool) {
+    if active {
+        ANIM_ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// Consomme l'indicateur : `true` = une frame supplémentaire est nécessaire.
+pub fn take_animation() -> bool {
+    ANIM_ACTIVE.swap(false, std::sync::atomic::Ordering::Relaxed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -87,5 +111,16 @@ mod tests {
             prev = v;
         }
         assert!(open_progress(75, 150) > 0.5, "ease-out : démarre vite");
+    }
+
+    #[test]
+    fn echelle_fade_scale_bornee() {
+        // Spec § 2 : Scale(0.95 → 1.0) en même temps que le fondu.
+        assert!((scale_from_progress(0.0) - 0.95).abs() < 1e-6);
+        assert!((scale_from_progress(1.0) - 1.0).abs() < 1e-6);
+        assert!((scale_from_progress(0.5) - 0.975).abs() < 1e-6);
+        // Bornes : une progression hors 0..1 ne sort pas de [0.95, 1.0].
+        assert!((scale_from_progress(-2.0) - 0.95).abs() < 1e-6);
+        assert!((scale_from_progress(3.0) - 1.0).abs() < 1e-6);
     }
 }

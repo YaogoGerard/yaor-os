@@ -1462,6 +1462,11 @@ impl Yaor {
             }
         };
 
+        // Animation en cours (fade-scale d'ouverture) : le rendu a posé
+        // l'indicateur, on re-planifie une frame — sans timer d'animation
+        // dédié ; le dernier passage le consomme et la chaîne s'arrête.
+        let reschedule = reschedule || crate::glass::take_animation();
+
         if reschedule {
             let output_refresh = match output.current_mode() {
                 Some(mode) => mode.refresh,

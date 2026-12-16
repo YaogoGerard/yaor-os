@@ -24,6 +24,7 @@ use smithay::{
             memory::MemoryRenderBufferRenderElement,
             solid::SolidColorRenderElement,
             surface::WaylandSurfaceRenderElement,
+            utils::RescaleRenderElement,
             AsRenderElements, Kind,
         },
         ImportAll, ImportMem, Renderer, Texture,
@@ -329,6 +330,14 @@ render_elements!(
     Window=WaylandSurfaceRenderElement<R>,
     Decoration=SolidColorRenderElement,
     Memory=smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement<R>,
+    // Variantes re-scalées de l'animation « fade-scale » (spec § 2). Une
+    // variante par type primitif : envelopper l'énumération elle-même
+    // serait récursif (borne cyclique Element/RenderElement).
+    ScaleWindow=RescaleRenderElement<WaylandSurfaceRenderElement<R>>,
+    ScaleDecoration=RescaleRenderElement<SolidColorRenderElement>,
+    ScaleMemory=RescaleRenderElement<
+        smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement<R>,
+    >,
 );
 
 impl<R: Renderer> std::fmt::Debug for WindowRenderElement<R> {
@@ -337,6 +346,9 @@ impl<R: Renderer> std::fmt::Debug for WindowRenderElement<R> {
             Self::Window(arg0) => f.debug_tuple("Window").field(arg0).finish(),
             Self::Decoration(arg0) => f.debug_tuple("Decoration").field(arg0).finish(),
             Self::Memory(arg0) => f.debug_tuple("Memory").field(arg0).finish(),
+            Self::ScaleWindow(arg0) => f.debug_tuple("ScaleWindow").field(arg0).finish(),
+            Self::ScaleDecoration(arg0) => f.debug_tuple("ScaleDecoration").field(arg0).finish(),
+            Self::ScaleMemory(arg0) => f.debug_tuple("ScaleMemory").field(arg0).finish(),
             Self::_GenericCatcher(arg0) => f.debug_tuple("_GenericCatcher").field(arg0).finish(),
         }
     }
@@ -358,22 +370,22 @@ where
     ) -> Vec<C> {
         let window_bbox = SpaceElement::bbox(&self.0);
 
-        // Animation d'ouverture (v0.7) : fondu + léger glissement vers le
-        // haut (10 px), ease-out cubique, durée `[theme] anim_ms` (0 =
-        // aucune). L'horloge démarre au premier rendu de la fenêtre.
-        let (anim, slide_px) = {
+        // Animation d'ouverture « fade-scale » (spec d'enrichissement § 2) :
+        // fondu + échelle 0.95 → 1.0 autour du centre, ease-out, durée
+        // `[theme] anim_ms` (0 = aucune). L'horloge démarre au premier rendu
+        // de la fenêtre ; la boucle de rendu re-planifie une frame tant que
+        // la progression n'est pas terminée.
+        let (anim, open_ms) = {
             let mut st = self.decoration_state();
             let t0 = *st.opened_at.get_or_insert_with(std::time::Instant::now);
-            let k = crate::glass::open_progress(
-                t0.elapsed().as_millis() as u64,
-                crate::config::anim_ms(),
-            );
-            (k, (1.0 - k) * 10.0)
+            let ms = crate::config::anim_ms();
+            let k = crate::glass::open_progress(t0.elapsed().as_millis() as u64, ms);
+            (k, ms)
         };
         let alpha = alpha * anim;
+        crate::glass::note_animation(open_ms > 0 && anim < 1.0);
 
         if self.decoration_state().is_ssd && !window_bbox.is_empty() {
-            location.y += (scale.y * slide_px as f64).round() as i32;
             let window_geo = SpaceElement::geometry(&self.0);
             let width = window_geo.size.w;
             let surface_h = window_bbox.size.h;
@@ -492,16 +504,61 @@ where
             // 5) surface cliente, décalée sous la barre de titre
             location.y += (scale.y * HEADER_H as f64) as i32;
             let window_elements =
-                AsRenderElements::render_elements(&self.0, renderer, location, scale, alpha);
+                AsRenderElements::render_elements::<WindowRenderElement<R>>(
+                    &self.0, renderer, location, scale, alpha,
+                );
             vec.extend(window_elements);
-            vec.into_iter().map(C::from).collect()
+
+            // Centre du cadre décoré (barre comprise), en pixels physiques.
+            let center = location
+                - Point::<i32, Physical>::from((0, (scale.y * HEADER_H as f64) as i32))
+                + Point::<i32, Logical>::from((width / 2, h_total / 2))
+                    .to_physical_precise_round(scale);
+            scale_elements(vec, center, anim).into_iter().map(C::from).collect()
         } else {
-            AsRenderElements::render_elements(&self.0, renderer, location, scale, alpha)
-                .into_iter()
-                .map(C::from)
-                .collect()
+            let elements =
+                AsRenderElements::render_elements::<WindowRenderElement<R>>(
+                    &self.0, renderer, location, scale, alpha,
+                );
+            let center = Point::<i32, Physical>::from((
+                window_bbox.loc.x + window_bbox.size.w / 2,
+                window_bbox.loc.y + window_bbox.size.h / 2,
+            ));
+            scale_elements(elements, center, anim).into_iter().map(C::from).collect()
         }
     }
+}
+
+/// Applique l'échelle de l'animation « fade-scale » à un lot d'éléments
+/// d'une même fenêtre : tous partagent le centre `center` pour rester
+/// solidaires (barre, bordures, ombre, surface).
+fn scale_elements<R: Renderer>(
+    elements: Vec<WindowRenderElement<R>>,
+    center: Point<i32, Physical>,
+    anim: f32,
+) -> Vec<WindowRenderElement<R>>
+where
+    R: ImportAll + ImportMem,
+{
+    let k = crate::glass::scale_from_progress(anim);
+    if k >= 1.0 || elements.is_empty() {
+        return elements;
+    }
+    elements
+        .into_iter()
+        .map(|e| match e {
+            WindowRenderElement::Window(w) => WindowRenderElement::ScaleWindow(
+                RescaleRenderElement::from_element(w, center, k),
+            ),
+            WindowRenderElement::Decoration(d) => WindowRenderElement::ScaleDecoration(
+                RescaleRenderElement::from_element(d, center, k),
+            ),
+            WindowRenderElement::Memory(m) => WindowRenderElement::ScaleMemory(
+                RescaleRenderElement::from_element(m, center, k),
+            ),
+            other => other,
+        })
+        .collect()
 }
 
 /// Met à jour l'état de focus décoré de chaque élément de l'espace :
