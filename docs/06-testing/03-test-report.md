@@ -1,6 +1,6 @@
-# Rapport de test : YAOR OS v0.7 (mise à jour 0.12)
+# Rapport de test : YAOR OS v0.7 (mise à jour 0.13)
 
-> **Version** 0.12 · **Statut** En relecture · **Dernière mise à jour** 11/12/2026
+> **Version** 0.13 · **Statut** En relecture · **Dernière mise à jour** 16/12/2026
 > **Responsable** mainteneur du dépôt · **Relecteurs** à désigner
 > **Vérifié le** 11/12/2026 (session QEMU, § 4d) · **Périmètre** build + session desktop + trois profils + outils superposés + clients tiers
 
@@ -281,6 +281,14 @@ session.
   mémoire au repos est mesurée (§ 4b et § 4d) et la cible est par composant résident
   (E-10 clos).
 - Restauration après sinistre (aucun essai chronométré).
+- **Revalidation visuelle v0.8 des trois profils** : l'ISO du 11/12/2026
+  est antérieure aux incréments du 16/12 (jetons, géométrie, animations,
+  primitives). Procédure prête et non exécutée faute de `sudo`
+  interactif : `sudo ./scripts/04_chroot_build.sh` puis
+  `sudo ./scripts/06_make_iso.sh`, démarrage par `qa/qemu-virgl.sh`,
+  exécution de `qa/qa-desktop-visual.sh` dans l'invité, captures
+  `screendump` par profil comparées aux PNG de
+  `maquettes/ui-ux/screens/`. Revue visuelle humaine requise.
 
 ## 7. Décision
 
@@ -292,6 +300,7 @@ session.
 
 ## 8. Historique
 
+- v0.13 (16/12/2026) : alignement sur les maquettes 2026 — jetons (ADR-033), géométrie des trois profils, primitives `yaor-ui::widgets`, animations (fade-scale 250 ms, volet 150, dock 150). Nouveaux écarts : E-12 (fermeture de fenêtre non animée) et E-13 (divergences internes des maquettes, dock et barre Tiling). Revalidation QEMU des trois profils en attente de reconstruction d'ISO (§ 6).
 - v0.12 (11/12/2026) : documentation E-02 clos — menu centré par le compositor, flou échantillonné à l'origine (`menu_origin()`), capture QEMU `e02-menu-ouvert.png` ; mesures de performance finalisées : démarrage 6,3 s (invité) / 14,7 s (QEMU), PSS panel 4,04 Mo, notifyd 2,17 Mo ; ISO reconstruite avec SHA-256 `8d7eea9245ae68b65b1bc66f888ae2e3fae87869e0c677878ce78c1a421848f3`.
 - v0.11 (11/12/2026) : arbitrage du lanceur — REQ-SW-030 révisée (applications seules),
   UX-003 retirée, écart n° 9 clos (ADR-031, amendement n° 11).
