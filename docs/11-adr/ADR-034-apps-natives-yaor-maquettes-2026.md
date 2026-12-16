@@ -141,3 +141,31 @@ Le même jour, le palier 2 du Spotlight est livré :
 
 Le rôle `terminal` (rio) reste tenu par un client tiers en attendant la version
 native. La revalidation QEMU du lot (ISO) reste requise.
+
+## Note du 16/12/2026 — palette de commandes (`yaor-palette`, planche `tiling/03`)
+
+Nouveau composant : ruban verre de 560 (rayon 12, ombre `0 24 60 #000000B3`)
+posé en haut, ouvert par le raccourci global `keys.palette` (défaut **Mod+K**,
+l'équivalent YAOR du « ⌘K » de la planche ; le compositor la lance comme les
+autres outils — `Tool::Palette`). « La palette se pilote sans souris » :
+saisie live, ↑↓ navigation, ←→ catégories (Tout / Espace / Application),
+↩ exécuter, Échap ou clic dehors fermer ; « se ferme dès qu'une commande
+s'exécute » (planche).
+
+**Palier 1 — uniquement les commandes exécutables aujourd'hui** (règle YAOR :
+une fonction indisponible est masquée, jamais simulée) :
+
+- **Espaces de travail** : « Aller à l'espace N » / « Envoyer la fenêtre à
+  l'espace N », via `yaor-ctl` (protocole privé yaor_workspace_v1 — mêmes
+  gardes que les raccourcis clavier). Le raccourci affiché à droite de chaque
+  ligne EST le vrai raccourci (`[keys] workspace` / `workspace_send`).
+- **Applications** : lancement du catalogue `.desktop` (yaor-assets).
+
+Masqués faute de mécanique YAOR (à rétablir quand elle existe) : dispositions
+(« Empiler trois panneaux », grille 2 × 2…), sous-commandes (⇥), historique
+des commandes, indexation, commandes « Fenêtre » (le protocole
+yaor_workspace_v1 ne porte que les espaces). Écart de géométrie consigné :
+la carte garde une hauteur fixe (8 commandes visibles) — la planche dit
+« hug », le redimensionnement à chaud n'existe pas encore dans yaor-overlay.
+L'invite de la planche « Essayez « espace », « div » ou « onglet ». » ne cite
+que l'exécutable (« div » et « onglet » désignent des commandes masquées).

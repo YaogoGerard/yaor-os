@@ -770,6 +770,7 @@ pub enum Tool {
     Overview,
     AltTab,
     AltTabPrev,
+    Palette,
 }
 
 impl Tool {
@@ -782,6 +783,7 @@ impl Tool {
             Tool::Launcher => ("", &[]),
             Tool::Center => ("yaor-center", &[]),
             Tool::Overview => ("yaor-switcher", &["--overview"]),
+            Tool::Palette => ("yaor-palette", &[]),
             Tool::AltTab => ("yaor-switcher", &["--alttab"]),
             Tool::AltTabPrev => ("yaor-switcher", &["--alttab-prev"]),
         }
@@ -811,6 +813,7 @@ pub fn find_action(mods: &ModifiersState, raw: Keysym, modified: Keysym) -> Opti
         (&cfg.keys.overview, Action::Tool(Tool::Overview)),
         (&cfg.keys.alt_tab, Action::Tool(Tool::AltTab)),
         (&cfg.keys.alt_tab_prev, Action::Tool(Tool::AltTabPrev)),
+        (&cfg.keys.palette, Action::Tool(Tool::Palette)),
     ];
     // Espaces de travail (étape 3) : bascule Mod+N, envoi Mod+Shift+N.
     // Indice hors bornes (config plus longue que WORKSPACE_COUNT) :
@@ -1157,6 +1160,7 @@ mod tests {
         assert_eq!(Tool::Overview.command(), ("yaor-switcher", &["--overview"][..]));
         assert_eq!(Tool::AltTabPrev.command().1, &["--alttab-prev"]);
         assert_eq!(Tool::Launcher.command(), ("", &[][..]), "lanceur résolu par [clients]");
+        assert_eq!(Tool::Palette.command(), ("yaor-palette", &[][..]), "palette de commandes (tiling/03)");
     }
 
 }

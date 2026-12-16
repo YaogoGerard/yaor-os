@@ -110,6 +110,9 @@ pub struct KeysConfig {
     pub overview: String,
     pub alt_tab: String,
     pub alt_tab_prev: String,
+    /// Palette de commandes (maquette `tiling/03` : « ⌘K », ici Mod+K) —
+    /// ribbon flottant de 560 au sommet, ouvert depuis n'importe où.
+    pub palette: String,
 }
 
 impl Default for KeysConfig {
@@ -138,6 +141,7 @@ impl Default for KeysConfig {
             overview: "Mod+o".to_string(),
             alt_tab: "Alt+Tab".to_string(),
             alt_tab_prev: "Alt+Shift+Tab".to_string(),
+            palette: "Mod+k".to_string(),
         }
     }
 }
@@ -886,6 +890,7 @@ mod tests {
         assert_eq!(cfg.keys.launcher, "Mod+Space");
         assert_eq!(cfg.keys.alt_tab, "Alt+Tab");
         assert_eq!(cfg.keys.alt_tab_prev, "Alt+Shift+Tab");
+        assert_eq!(cfg.keys.palette, "Mod+k", "palette de commandes (tiling/03)");
         let cfg = DesktopConfig::parse_str("[keys]\nlauncher = \"Ctrl+Space\"\n").unwrap();
         assert_eq!(cfg.keys.launcher, "Ctrl+Space");
         assert_eq!(cfg.keys.center, "Mod+n", "les autres gardent leur défaut");

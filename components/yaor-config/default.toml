@@ -62,6 +62,7 @@ center = "Mod+n"            # centre de contrôle : réseau, son, luminosité, n
 overview = "Mod+o"          # vue d'ensemble de toutes les fenêtres
 alt_tab = "Alt+Tab"         # sélecteur ; la sélection est validée au relâchement d'Alt
 alt_tab_prev = "Alt+Shift+Tab"
+palette = "Mod+k"           # palette de commandes : ruban 560 en haut (tiling/03)
 
 # Fond d'écran réel (1e.fond) : image fournie, couvre tout l'écran.
 # Chemin vide = dégradé procédural aux couleurs de l'accent.

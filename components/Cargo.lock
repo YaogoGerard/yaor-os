@@ -1876,6 +1876,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "yaor-palette"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "smithay-client-toolkit",
+ "wayland-client",
+ "wayland-protocols",
+ "yaor-assets",
+ "yaor-config",
+ "yaor-overlay",
+ "yaor-sys",
+ "yaor-ui",
+]
+
+[[package]]
 name = "yaor-panel"
 version = "0.2.0"
 dependencies = [

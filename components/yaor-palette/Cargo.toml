@@ -1,0 +1,53 @@
+# yaor-palette — palette de commandes du bureau YAOR (maquette
+# `tiling/03` : « Palette de commandes — ⌘K », ici Mod+K). Ruban
+# flottant de 560 posé en haut, champ 44, rangée de catégories 32,
+# commandes 32, raccourci affiché à droite ; « se ferme dès qu'une
+# commande s'exécute ». Raccourci global `keys.palette` (lanceur du
+# compositor, comme les autres outils).
+#
+# Palier 1 : commandes EXÉCUTABLES aujourd'hui — espaces de travail
+# (protocole yaor_workspace_v1 via yaor-ctl) et applications (catalogue
+# .desktop, yaor-assets). Les commandes de la planche sans mécanique
+# existante (dispositions, sous-commandes ⇥, historique, indexation)
+# sont MASQUÉES, jamais simulées (règle YAOR).
+#
+# Membre du workspace des composants internes (components/) — mêmes
+# dépendances que yaor-spotlight (Smithay 0.7.0 vendu, ADR-018).
+[package]
+name = "yaor-palette"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies.smithay-client-toolkit]
+version = "0.19.2"
+
+[dependencies.wayland-client]
+version = "0.31"
+
+# wp_viewporter : le bouchon yaor-overlay étire un tampon 1×1 (ADR-029).
+[dependencies.wayland-protocols]
+version = "0.32"
+features = ["client"]
+
+[dependencies.libc]
+version = "0.2"
+
+[dependencies.yaor-config]
+path = "../yaor-config"
+
+[dependencies.yaor-ui]
+path = "../yaor-ui"
+
+# Catalogue d'applications (.desktop) + icônes (rôle `applications`).
+[dependencies.yaor-assets]
+path = "../yaor-assets"
+
+# Instance unique (pas deux palettes empilées).
+[dependencies.yaor-sys]
+path = "../yaor-sys"
+
+# Bouchon + carte (squelette des outils superposés, ADR-029).
+[dependencies.yaor-overlay]
+path = "../yaor-overlay"
