@@ -46,6 +46,12 @@ historique : `#FF7A1A` (avec `#FFD08A` et `#C85A0B`). C'est un **graphisme**, pa
 jeton d'interface : il ne suit pas la bascule d'ambre du bureau. Harmoniser l'emblème
 avec `#E8862E` est un point ouvert à charge du référent marque (ré-export des SVG/PNG).
 
+Une **proposition** de déclinaison est disponible dans
+`maquettes/brand/exports/ambre-2026/` (SVG + six tailles 24 à 512) : mêmes tracés,
+dégradé recalé sur les jetons d'interface (`#FFB259` → `#E8862E` → `#7A3E10`). Elle
+n'est **pas** la marque en vigueur tant que le référent marque ne l'a pas arbitrée ;
+les exports racine restent la référence pour l'image et la documentation.
+
 ## 4. Palettes héritées
 
 - **v0.7 « Braise »** (ADR-028, remplacé par l'ADR-033 pour le bureau) : graphite nuit
