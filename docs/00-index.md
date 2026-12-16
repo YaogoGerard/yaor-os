@@ -132,17 +132,18 @@ maquettes/
     ├── interface.op         socle commun OpenPencil (17 pages) — source de vérité
     ├── interface.fig        instantané Figma du socle (périmé au 15/12/2026)
     ├── kit-classique.op     kit Classique OpenPencil (8 pages) — source de vérité
+    ├── kit-cupertino.op     kit Cupertino OpenPencil (8 pages) — source de vérité
+    ├── kit-tiling.op        kit Tiling OpenPencil (8 pages) — source de vérité
     ├── kit-classique.fig    instantanés Figma des kits de profils (périmés au 15/12/2026)
     ├── kit-cupertino.fig
-    ├── kit-tiling.fig
+    └── kit-tiling.fig
     └── screens/
         ├── README.md                 index des rendus
         ├── _gabarit.md               spécification de mise en page des planches
-        ├── _planches/                planches de contact
         ├── socle/                    17 planches du socle commun (PNG)
         ├── classique/                8 planches du profil Classique (PNG)
-        ├── cupertino/                6 planches du profil Cupertino (PNG)
-        ├── tiling/                   6 planches du profil Tiling (PNG)
+        ├── cupertino/                8 planches du profil Cupertino (PNG)
+        ├── tiling/                   8 planches du profil Tiling (PNG)
         └── yaor-desktop-tokens.md    jetons de bureau
 ```
 
