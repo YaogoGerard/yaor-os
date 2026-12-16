@@ -54,21 +54,45 @@ fn lighten(color: u32, amount: f64) -> u32 {
     (color & 0xFF00_0000) | ch(16) | ch(8) | ch(0)
 }
 
-/// Hauteur de la barre de titre (px logiques).
-pub const HEADER_H: i32 = 28;
-/// Largeur des boutons de légende Windows (zones de clic QA) ; les feux
-/// macOS utilisent des zones compactes de 24 px pour rester groupés.
-pub const BUTTON_W: u32 = 32;
+/// Hauteur de la barre de titre (px logiques), d'après les planches 2026 :
+/// Classique 38 (planche `classique/01` : barre d'onglets 38), macOS-like
+/// 28 (ADR-033, décision 3), Tiling 26 (barre de panneau).
+pub fn header_h() -> i32 {
+    if crate::config::is_macos() {
+        28
+    } else if crate::config::is_tiling() {
+        26
+    } else {
+        38
+    }
+}
+/// Largeur des boutons de légende (zones de clic QA) : feux macOS en zones
+/// compactes de 24 px ; boutons Classique 46 × 38 (planche `classique/01`).
+pub fn btn_w() -> u32 {
+    if crate::config::is_macos() {
+        24
+    } else {
+        46
+    }
+}
 /// Épaisseur de la bordure de focus (px logiques).
 pub const BORDER_W: i32 = 2;
 
 // --- 1d.ssd : coins arrondis, pastilles, ombre ------------------------------
 
-/// Rayon des coins arrondis (px logiques), du thème (1e.theme) — borné
-/// dans `config::palette()`. Lu au moment du rendu : géométrie des
+/// Rayon des coins arrondis (px logiques), d'après les planches 2026 :
+/// Classique 8 (`classique/01`), Tiling 10 (panneau), macOS-like le rayon
+/// du thème (réglable à l'unité). Lu au moment du rendu : géométrie des
 /// anneaux de coins et dessin du header restent cohérents.
 pub(crate) fn corner_r() -> i32 {
-    crate::config::palette().corner_radius
+    let p = crate::config::palette();
+    if crate::config::is_macos() {
+        p.corner_radius
+    } else if crate::config::is_tiling() {
+        10
+    } else {
+        8
+    }
 }
 /// Couleur de la bordure de fenêtre. Plat (v0.6) : liseré accent plein.
 /// Verre (v0.7) : bordure discrète et OPAQUE (accent assombri au focus,
@@ -242,7 +266,7 @@ fn header_buffer(
     material: Option<&(std::sync::Arc<yaor_ui::Backdrop>, yaor_ui::GlassParams)>,
 ) -> MemoryRenderBuffer {
     let w = width as i32;
-    let h = HEADER_H;
+    let h = header_h();
     let px = header_pixels(
         w, title, focused, min_hover, max_hover, close_hover, mac, origin, material,
     );
@@ -262,7 +286,7 @@ fn header_pixels(
     origin: (i32, i32),
     material: Option<&(std::sync::Arc<yaor_ui::Backdrop>, yaor_ui::GlassParams)>,
 ) -> Vec<u8> {
-    let h = HEADER_H;
+    let h = header_h();
     let mut px = vec![0u8; (4 * (w * h)) as usize];
 
     let p = crate::config::palette();
@@ -372,14 +396,17 @@ fn header_pixels(
         //     toujours visibles, fond de survol discret (rouge Windows
         //     pour fermer). Ordre de gauche à droite : − □ ×.
         let glyph = if focused { p.text_fg } else { p.text_gray };
+        let bw = btn_w() as i32;
         for i in 0..3 {
-            let x0 = w - (3 - i) * BUTTON_W as i32;
+            let x0 = w - (3 - i) * bw;
             let hover = [min_hover, max_hover, close_hover][i as usize];
-            let cx = x0 + BUTTON_W as i32 / 2;
+            let cx = x0 + bw / 2;
             if hover {
-                let bg = if i == 2 { 0xFF_C4_2B_1C } else { p.button_bg };
-                for y in 2..h - 2 {
-                    for x in x0 + 2..x0 + BUTTON_W as i32 - 2 {
+                // Planche `classique/01` : cellule pleine au survol ; le
+                // fermer prend le rouge danger des jetons (#E85C4A).
+                let bg = if i == 2 { 0xFF_E8_5C_4A } else { p.button_bg };
+                for y in 0..h {
+                    for x in x0..x0 + bw {
                         over_px(&mut px, w, h, x, y, bg, 1.0);
                     }
                 }
@@ -420,7 +447,7 @@ fn header_pixels(
         let max_w = if mac {
             w - 2 * (3 * 24 + 8)
         } else {
-            w - 3 * BUTTON_W as i32 - 24
+            w - 3 * btn_w() as i32 - 24
         };
         let tx = if mac { (w - tw) / 2 } else { 12 };
         if tw <= max_w && tx > 0 {
@@ -525,11 +552,11 @@ impl HeaderBar {
             Some(x) if mac && x < 48.0 => Some(SsdClick::Minimize),
             Some(x) if mac && x < 72.0 => Some(SsdClick::ToggleMaximize),
             // Classique : réduire, agrandir, fermer depuis la droite.
-            Some(x) if !mac && x >= w.saturating_sub(BUTTON_W) as f64 => Some(SsdClick::Close),
-            Some(x) if !mac && x >= w.saturating_sub(2 * BUTTON_W) as f64 => {
+            Some(x) if !mac && x >= w.saturating_sub(btn_w()) as f64 => Some(SsdClick::Close),
+            Some(x) if !mac && x >= w.saturating_sub(2 * btn_w()) as f64 => {
                 Some(SsdClick::ToggleMaximize)
             }
-            Some(x) if !mac && x >= w.saturating_sub(3 * BUTTON_W) as f64 => {
+            Some(x) if !mac && x >= w.saturating_sub(3 * btn_w()) as f64 => {
                 Some(SsdClick::Minimize)
             }
             // ailleurs dans la barre : déplacer la fenêtre
@@ -565,9 +592,9 @@ impl HeaderBar {
                 hover(&self.pointer_loc, 48, 72),
             )
         } else {
-            let r0 = width.saturating_sub(BUTTON_W);
-            let r1 = width.saturating_sub(2 * BUTTON_W);
-            let r2 = width.saturating_sub(3 * BUTTON_W);
+            let r0 = width.saturating_sub(btn_w());
+            let r1 = width.saturating_sub(2 * btn_w());
+            let r2 = width.saturating_sub(3 * btn_w());
             (
                 hover(&self.pointer_loc, r0, width),
                 hover(&self.pointer_loc, r1, r0),
@@ -893,7 +920,11 @@ mod tests {
     /// écrit les deux barres pour comparaison visuelle.
     #[test]
     fn decorations_suivent_le_profil() {
-        let (w, h) = (420, HEADER_H);
+        // Session de test sans profil élu : grammaire Classique par défaut.
+        // Planche `classique/01` : barre 38 px, contrôles 46 × 38.
+        assert_eq!(header_h(), 38);
+        assert_eq!(btn_w(), 46);
+        let (w, h) = (420, header_h());
         let pixels = |mac: bool| {
             header_pixels(
                 w,
@@ -949,10 +980,15 @@ mod tests {
         assert!(bright >= 5, "titre centré macOS : {bright} pixels clairs");
         // Classique : aucune pastille à gauche (haut de la barre sombre),
         // croix claire à droite.
-        let (r2, _g2, _b2) = at(&win, 3 * BUTTON_W as i32 / 2, 4);
+        let (r2, _g2, _b2) = at(&win, 3 * btn_w() as i32 / 2, 4);
         assert!(r2 < 180, "pas de pastille rouge à gauche en Classique");
-        let (r3, g3, b3) = at(&win, w - BUTTON_W as i32 / 2, h / 2);
+        let (r3, g3, b3) = at(&win, w - btn_w() as i32 / 2, h / 2);
         assert!(r3 > 150 && g3 > 150 && b3 > 150, "croix claire à droite");
+        // Survol « fermer » : cellule pleine en rouge danger (#E85C4A).
+        let close = header_pixels(w, "Fichiers", true, false, false, true, false, (0, 0), None);
+        let (r4, g4, b4) = at(&close, w - btn_w() as i32 / 2 + 12, h - 6);
+        assert!(r4 > 200 && g4 > 70 && g4 < 120 && b4 > 60 && b4 < 110,
+            "survol fermer rouge danger : {r4},{g4},{b4}");
 
         if let Ok(dir) = std::env::var("YAOR_PREVIEW_DIR") {
             std::fs::create_dir_all(&dir).unwrap();

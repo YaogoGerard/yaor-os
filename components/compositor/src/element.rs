@@ -10,7 +10,7 @@
 // (impossible avec des éléments de décoration globaux dessinés après
 // l'espace).
 //
-// La surface cliente est rendue décalée de HEADER_H vers le bas ; la
+// La surface cliente est rendue décalée de la hauteur de barre (ssd::header_h) vers le bas ; la
 // géométrie d'espace (SpaceElement) inclut la barre ; le pointeur est
 // routé vers la barre (crate::ssd::HeaderBar) quand il survole le
 // haut de l'élément.
@@ -57,7 +57,6 @@ use smithay::{
 use crate::{
     focus::FocusTarget,
     ssd,
-    ssd::HEADER_H,
     state::Yaor,
 };
 
@@ -73,14 +72,14 @@ impl WindowElement {
         window_type: WindowSurfaceType,
     ) -> Option<(FocusTarget, Point<i32, Logical>)> {
         let state = self.decoration_state();
-        if state.is_ssd && location.y < HEADER_H as f64 {
+        if state.is_ssd && location.y < ssd::header_h() as f64 {
             return Some((
                 FocusTarget::Ssd(crate::element::SSD(self.clone())),
                 Point::default(),
             ));
         }
         let offset = if state.is_ssd {
-            Point::from((0, HEADER_H))
+            Point::from((0, ssd::header_h()))
         } else {
             Point::default()
         };
@@ -286,23 +285,23 @@ impl SpaceElement for WindowElement {
     fn geometry(&self) -> Rectangle<i32, Logical> {
         let mut geo = SpaceElement::geometry(&self.0);
         if self.decoration_state().is_ssd {
-            geo.size.h += HEADER_H;
+            geo.size.h += ssd::header_h();
         }
         geo
     }
     fn bbox(&self) -> Rectangle<i32, Logical> {
         let mut bbox = SpaceElement::bbox(&self.0);
         if self.decoration_state().is_ssd {
-            bbox.size.h += HEADER_H;
+            bbox.size.h += ssd::header_h();
         }
         bbox
     }
     fn is_in_input_region(&self, point: &Point<f64, Logical>) -> bool {
         if self.decoration_state().is_ssd {
-            point.y < HEADER_H as f64
+            point.y < ssd::header_h() as f64
                 || SpaceElement::is_in_input_region(
                     &self.0,
-                    &(*point - Point::from((0.0, HEADER_H as f64))),
+                    &(*point - Point::from((0.0, ssd::header_h() as f64))),
                 )
         } else {
             SpaceElement::is_in_input_region(&self.0, point)
@@ -412,7 +411,7 @@ where
             state.header_bar.redraw(width as u32, &title, focused);
             state.border.redraw(width, surface_h, focused);
 
-            let h_total = HEADER_H + surface_h;
+            let h_total = ssd::header_h() + surface_h;
             // Rayon du thème (1e.theme) : la géométrie des anneaux de
             // coins suit le dessin du header (même source).
             let corner_r = crate::ssd::corner_r();
@@ -469,9 +468,9 @@ where
             // 3) bordure de focus : soulignement de barre (top), puis
             //    gauche/droite/bas autour de la surface
             for (buffer, x, y) in [
-                (&state.border.top, 0, HEADER_H - crate::ssd::BORDER_W),
-                (&state.border.left, -crate::ssd::BORDER_W, HEADER_H),
-                (&state.border.right, width, HEADER_H),
+                (&state.border.top, 0, ssd::header_h() - crate::ssd::BORDER_W),
+                (&state.border.left, -crate::ssd::BORDER_W, ssd::header_h()),
+                (&state.border.right, width, ssd::header_h()),
                 (&state.border.bottom, -crate::ssd::BORDER_W, h_total),
             ] {
                 vec.push(WindowRenderElement::Decoration(
@@ -502,7 +501,7 @@ where
             ));
 
             // 5) surface cliente, décalée sous la barre de titre
-            location.y += (scale.y * HEADER_H as f64) as i32;
+            location.y += (scale.y * ssd::header_h() as f64) as i32;
             let window_elements =
                 AsRenderElements::render_elements::<WindowRenderElement<R>>(
                     &self.0, renderer, location, scale, alpha,
@@ -511,7 +510,7 @@ where
 
             // Centre du cadre décoré (barre comprise), en pixels physiques.
             let center = location
-                - Point::<i32, Physical>::from((0, (scale.y * HEADER_H as f64) as i32))
+                - Point::<i32, Physical>::from((0, (scale.y * ssd::header_h() as f64) as i32))
                 + Point::<i32, Logical>::from((width / 2, h_total / 2))
                     .to_physical_precise_round(scale);
             scale_elements(vec, center, anim).into_iter().map(C::from).collect()

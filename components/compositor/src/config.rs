@@ -184,6 +184,12 @@ pub fn is_macos() -> bool {
     config_state().read().unwrap().profile.name == Some(Profile::Macos)
 }
 
+/// Vrai quand le profil élu est Tiling : les décorations serveur suivent
+/// alors leur grammaire (barre de panneau 26, coins 10 — planche Tiling).
+pub fn is_tiling() -> bool {
+    config_state().read().unwrap().profile.name == Some(Profile::Tiling)
+}
+
 /// Libellé d'un mode de disposition (journal).
 fn mode_label(mode: LayoutMode) -> &'static str {
     match mode {
