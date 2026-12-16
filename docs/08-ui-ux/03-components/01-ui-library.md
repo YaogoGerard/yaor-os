@@ -66,12 +66,16 @@ pures sur `Painter`, aux jetons de `yaor-desktop-tokens.md` :
 
 | Primitive | Planches socle | États / variantes |
 |---|---|---|
-| `button` | 05 · 13 | Primary / Secondary / Ghost / Danger ; repos, survol, focus, pressé, désactivé |
+| `button` | 05 · 13 | Primary / Secondary / Ghost / Danger ; repos, survol, focus, pressé (décalage 1 px, zone de clic stable), désactivé (opacité 40 %) ; ombre au repos `0 2 6` (hors Ghost) |
 | `field` | 07 · 13 | focus (anneau 3 px + bordure accent), placeholder, icône 14 |
 | `gauge` / `slider` | 06 | rail 4 px deux tons, poignée 14, fraction bornée 0..1 |
 | `status_label` | 06 | point 5 px + ton (Ok / Warn / Danger / Neutral) |
 | `menu` / `list_row` | 08 · 11 | sélection teintée accent, coches, séparateurs |
 | `dialog` | 09 | rounded 18, padding 24, ombre portée, rect de contenu |
+| `alert` | 09 | icône 32 dans carré `rounded 9` teinté (ton), titre, corps 10 (2 lignes max) |
+| `table_header` / `table_row` | 11 · 13 | colonnes triables (chevron ambre 10), en-tête 10/700, rangée dense 32, sélection ambre 10 % + barre 2 px, filet 1 px (jamais de zébrure), chiffres tabulaires pour les tailles |
+| `popover` | 10 | carte + flèche 12 × 6 (4 placements), en-tête 40 / corps (padding 14) / pied 48, ombre `0 18 44` |
+| `focus_ring` | 13 | halo accent 3 px `#E8862E33` + bordure accent — public, pour les éléments sur mesure |
 
 Aucune couleur locale : tout dérive du thème (`[theme]`) ou de teintes alpha
 de l'accent. Les clients adoptent ces primitives au lieu de dessiner leurs

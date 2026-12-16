@@ -13,7 +13,7 @@
 
 use crate::glass::Rect;
 use crate::icons::{self, Icon};
-use crate::paint::{fit_text, Painter};
+use crate::paint::{fit_text, wrap_text, Painter};
 use crate::text::{text_height, Weight};
 use crate::theme::{dim, Theme};
 
@@ -83,8 +83,12 @@ pub fn button_width(label: &str) -> i32 {
 }
 
 /// Bouton : aplat + filet + texte centré ; l'anneau de focus (socle 13 :
-/// `0 0 0 3` teinté + bordure accent) se dessine hors de la boîte. Renvoie
-/// le rect dessiné (largeur mesurée).
+/// `0 0 0 3` teinté + bordure accent) se dessine hors de la boîte.
+///
+/// États (planche 13) : le survol ne change JAMAIS la géométrie ;
+/// l'appui décale la boîte d'1 px vers le bas (la zone de clic reste la
+/// boîte d'origine — renvoyée inchangée) ; désactivé = opacité 40 %.
+/// Renvoie le rect dessiné (largeur mesurée) — zone de clic stable.
 pub fn button(
     p: &mut dyn Painter,
     t: &Theme,
@@ -96,6 +100,20 @@ pub fn button(
 ) -> Rect {
     let w = button_width(label);
     let r = Rect { x, y, w, h: BUTTON_H };
+    // Appui : décalage d'1 px (planche 13 « Décalage d'appui 1 px ») —
+    // seule la peinture bouge, pas la zone de clic.
+    let (dx, dy) = if state == ButtonState::Pressed {
+        (0, 1)
+    } else {
+        (0, 0)
+    };
+    let rp = Rect { x: x + dx, y: y + dy, w, h: BUTTON_H };
+    // Désactivé : opacité 40 % (planche 13 « Désactivé opacité 40 % »).
+    let fade = if state == ButtonState::Disabled {
+        Some(0x66u8)
+    } else {
+        None
+    };
     let (bg, fg, border) = match (kind, state) {
         (_, ButtonState::Disabled) => (t.surface_card, t.text_muted, hairline(0x0A)),
         (ButtonKind::Primary, ButtonState::Pressed) => (dim(t.accent, 0.90), t.panel_bg, 0),
@@ -114,22 +132,47 @@ pub fn button(
         ),
         (_, _) => (t.surface_card, t.text_fg, hairline(0x14)),
     };
+    let (bg, fg, border) = match fade {
+        // Les composants absents (0) restent absents — un `tint(0, a)`
+        // deviendrait une couleur noire translucide parasite.
+        Some(a) => (
+            if bg != 0 {
+                tint(bg, a)
+            } else {
+                0
+            },
+            tint(fg, a),
+            if border != 0 {
+                tint(border, a)
+            } else {
+                0
+            },
+        ),
+        None => (bg, fg, border),
+    };
+    // Ombre au repos (planche 13 : « 0 2 6 #00000040 ») — boutons pleins
+    // seulement : le Ghost est sans aplique, une ombre traherait sa
+    // transparence. Désactivé : l'ombre fondu avec le bouton (40 %).
+    if kind != ButtonKind::Ghost {
+        let sa = if fade.is_some() { 0x1A } else { 0x40 };
+        p.shadow(r, BUTTON_RADIUS, 6, 2, tint(0x00_00_00, sa));
+    }
     if bg != 0 {
-        p.fill_rrect(r, BUTTON_RADIUS, bg);
+        p.fill_rrect(rp, BUTTON_RADIUS, bg);
     }
     if border != 0 {
-        p.stroke_rrect(r, BUTTON_RADIUS, 1, border);
+        p.stroke_rrect(rp, BUTTON_RADIUS, 1, border);
     }
     if state == ButtonState::Focus {
-        focus_ring(p, t, r, BUTTON_RADIUS);
+        focus_ring(p, t, rp, BUTTON_RADIUS);
     }
     let avail = (w - 2 * BUTTON_PAD_X).max(1);
     let text = fit_text(p, label, avail, BUTTON_TEXT, Weight::Bold);
-    let tx = x + (w - p.text_width(&text, BUTTON_TEXT, Weight::Bold)) / 2;
+    let tx = x + dx + (w - p.text_width(&text, BUTTON_TEXT, Weight::Bold)) / 2;
     p.text(
         &text,
         tx,
-        y + centered_y(BUTTON_H, BUTTON_TEXT),
+        y + dy + centered_y(BUTTON_H, BUTTON_TEXT),
         BUTTON_TEXT,
         Weight::Bold,
         fg,
@@ -137,8 +180,11 @@ pub fn button(
     r
 }
 
-/// Anneau de focus commun (socle 13) : halo accent 3 px + bordure 1 px.
-fn focus_ring(p: &mut dyn Painter, t: &Theme, r: Rect, radius: i32) {
+/// Anneau de focus commun (socle 13, jeton « Anneau de focus | 0 0 0 3
+/// #E8862E33 + bordure #E8862E ») : halo accent 3 px + bordure 1 px,
+/// dessinés AUTOUR de la boîte — laisser 3 px de marge. Public : les
+/// éléments sur mesure (rangées d'arbre, cartes) portent le même anneau.
+pub fn focus_ring(p: &mut dyn Painter, t: &Theme, r: Rect, radius: i32) {
     let outer = Rect {
         x: r.x - 3,
         y: r.y - 3,
@@ -414,6 +460,406 @@ pub fn dialog(p: &mut dyn Painter, t: &Theme, x: i32, y: i32, w: i32, h: i32, ti
         w: (w - 2 * DIALOG_PAD).max(1),
         h: (h - 2 * DIALOG_PAD - text_height(DIALOG_TITLE) - 12).max(1),
     }
+}
+
+// --- Alerte (socle 09 · jeton « Alerte ») ------------------------------------------
+
+/// Côté du carré à icône — jeton : « icône 32 dans un carré `rounded 9`
+/// teinté ».
+pub const ALERT_ICON: i32 = 32;
+const ALERT_ICON_RADIUS: i32 = 9;
+/// Icône dans le carré (marge 7 par côté : 32 − 2 × 7 = 18).
+const ALERT_GLYPH: i32 = 18;
+const ALERT_GLYPH_PAD: i32 = 7;
+const ALERT_TITLE: u32 = 12;
+/// Corps — jeton : 10.5 → 10 au plus proche (deux faces incorporées).
+const ALERT_BODY: u32 = 10;
+const ALERT_GAP: i32 = 12;
+/// Corps : deux lignes au maximum (règle notifications/alertes, planche 10).
+const ALERT_BODY_LINES: usize = 2;
+
+/// Alerte : icône dans un carré teinté (`tone`) + titre + corps (deux
+/// lignes maximum, troncature par [`fit_text`]/[`wrap_text`]). L'état est
+/// porté par la forme (carré teinté + icône) autant que par la couleur.
+/// Renvoie le rect dessiné.
+pub fn alert(
+    p: &mut dyn Painter,
+    t: &Theme,
+    x: i32,
+    y: i32,
+    w: i32,
+    tone: Tone,
+    icon: Icon,
+    title: &str,
+    body: &str,
+) -> Rect {
+    let c = tone.color(t);
+    let sq = Rect {
+        x,
+        y,
+        w: ALERT_ICON,
+        h: ALERT_ICON,
+    };
+    p.fill_rrect(sq, ALERT_ICON_RADIUS, tint(c, 0x18));
+    p.icon(
+        icon,
+        x + ALERT_GLYPH_PAD,
+        y + ALERT_GLYPH_PAD,
+        ALERT_GLYPH,
+        c,
+    );
+    let tx = x + ALERT_ICON + ALERT_GAP;
+    let tw = (w - ALERT_ICON - ALERT_GAP).max(1);
+    let title = fit_text(p, title, tw, ALERT_TITLE, Weight::Bold);
+    p.text(&title, tx, y, ALERT_TITLE, Weight::Bold, t.text_fg);
+    let body_y = y + text_height(ALERT_TITLE) + 4;
+    let body_h = text_height(ALERT_BODY);
+    let lines = wrap_text(p, body, tw, ALERT_BODY, Weight::Regular, ALERT_BODY_LINES);
+    for (i, line) in lines.iter().enumerate() {
+        p.text(line, tx, body_y + i as i32 * (body_h + 2), ALERT_BODY, Weight::Regular, t.text_gray);
+    }
+    let h = (body_y - y + lines.len() as i32 * (body_h + 2)).max(ALERT_ICON);
+    Rect {
+        x,
+        y,
+        w: (ALERT_ICON + ALERT_GAP + tw).min(w),
+        h,
+    }
+}
+
+// --- Tableau (socle 11 · jeton « Tableau ») -------------------------------------------
+
+/// Rangée dense — planche 11 : « rangée dense 32 ».
+pub const TABLE_ROW_H: i32 = 32;
+/// En-tête — jeton « Ligne de liste | en-tête 34–38 » : 36.
+pub const TABLE_HEADER_H: i32 = 36;
+/// En-tête — jeton : « en-tête 9.5/700 » → 10 au plus proche.
+const TABLE_HEADER_TEXT: u32 = 10;
+/// Chevron de tri — planche 11 : « chevron de tri 10 ».
+const TABLE_CHEVRON: i32 = 10;
+const TABLE_CELL_TEXT: u32 = 12;
+const TABLE_CELL_PAD: i32 = 10;
+
+/// Colonne : libellé, largeur, numérique (alignée à droite — les chiffres
+/// d'Inter sont uniformes, les tailles s'alignent d'eux-mêmes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TableColumn<'a> {
+    pub label: &'a str,
+    pub w: i32,
+    pub numeric: bool,
+}
+
+/// Tri actif : une seule colonne à la fois (planche 11), chevron ambre.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TableSort {
+    pub column: usize,
+    pub ascending: bool,
+}
+
+/// Abscisses des colonnes (cumul depuis `x`) — les en-têtes et les rangées
+/// partagent la même source, l'alignement est garanti.
+pub fn table_col_x(x: i32, columns: &[TableColumn<'_>]) -> Vec<i32> {
+    let mut xs = Vec::with_capacity(columns.len());
+    let mut cx = x;
+    for c in columns {
+        xs.push(cx);
+        cx += c.w;
+    }
+    xs
+}
+
+/// Largeur d'un chiffre (chiffre tabulaire) : le plus large des dix. Les
+/// chiffres d'Inter sont PROPORTIONNELS (« 1 » plus étroit que « 0 ») —
+/// le jeton « Tableau | monospace pour les tailles » exige une chasse
+/// uniforme : c'est ce rendu tabulaire qui l'apporte, pas la police.
+fn digit_width(size: u32, weight: Weight) -> i32 {
+    (0..=9)
+        .map(|d| crate::text::text_width(&d.to_string(), size, weight))
+        .max()
+        .unwrap_or(0)
+}
+
+/// Largeur de `text` à chiffres tabulaires : chaque chiffre avance de
+/// [`digit_width`], les autres caractères de leur avance normale.
+fn tabular_width(p: &dyn Painter, text: &str, size: u32, weight: Weight) -> i32 {
+    let dw = digit_width(size, weight);
+    text.chars()
+        .map(|ch| {
+            if ch.is_ascii_digit() {
+                dw
+            } else {
+                p.text_width(&ch.to_string(), size, weight)
+            }
+        })
+        .sum()
+}
+
+/// Peint `text` à chiffres tabulaires (caractère par caractère, chasse
+/// uniforme pour les chiffres) — les colonnes de tailles s'alignent
+/// d'elles-mêmes verticalement.
+fn draw_tabular(
+    p: &mut dyn Painter,
+    text: &str,
+    x: i32,
+    y: i32,
+    size: u32,
+    weight: Weight,
+    color: u32,
+) {
+    let dw = digit_width(size, weight);
+    let mut pen = x;
+    for ch in text.chars() {
+        p.text(&ch.to_string(), pen, y, size, weight, color);
+        pen += if ch.is_ascii_digit() {
+            dw
+        } else {
+            p.text_width(&ch.to_string(), size, weight)
+        };
+    }
+}
+
+/// En-tête triable : libellés 10/700, colonne active en ambre + chevron
+/// (descendant = [Icon::ChevronDown], montant = [Icon::ChevronUp]). Les
+/// colonnes numériques alignent leur libellé à droite. Renvoie les rects
+/// des cellules (pour les hit-tests de tri).
+pub fn table_header(
+    p: &mut dyn Painter,
+    t: &Theme,
+    x: i32,
+    y: i32,
+    w: i32,
+    columns: &[TableColumn<'_>],
+    sort: Option<TableSort>,
+) -> Vec<Rect> {
+    let xs = table_col_x(x, columns);
+    let mut rects = Vec::with_capacity(columns.len());
+    for (i, c) in columns.iter().enumerate() {
+        let r = Rect {
+            x: xs[i],
+            y,
+            w: c.w,
+            h: TABLE_HEADER_H,
+        };
+        rects.push(r);
+        let active = sort.map(|s| s.column == i).unwrap_or(false);
+        let col = if active { t.accent } else { t.text_muted };
+        let ty = y + centered_y(TABLE_HEADER_H, TABLE_HEADER_TEXT);
+        let label = fit_text(p, c.label, (c.w - 2 * TABLE_CELL_PAD - TABLE_CHEVRON - 4).max(1), TABLE_HEADER_TEXT, Weight::Bold);
+        let lw = p.text_width(&label, TABLE_HEADER_TEXT, Weight::Bold);
+        if c.numeric {
+            // Libellé à droite, chevron à sa gauche.
+            let block = lw + if active { TABLE_CHEVRON + 4 } else { 0 };
+            let lx = r.x + r.w - TABLE_CELL_PAD - block;
+            p.text(&label, lx, ty, TABLE_HEADER_TEXT, Weight::Bold, col);
+            if active {
+                let chevron = if sort.map(|s| s.ascending).unwrap_or(true) {
+                    Icon::ChevronUp
+                } else {
+                    Icon::ChevronDown
+                };
+                p.icon(
+                    chevron,
+                    lx - TABLE_CHEVRON - 4,
+                    ty + (text_height(TABLE_HEADER_TEXT) - TABLE_CHEVRON) / 2,
+                    TABLE_CHEVRON,
+                    t.accent,
+                );
+            }
+        } else {
+            p.text(&label, r.x + TABLE_CELL_PAD, ty, TABLE_HEADER_TEXT, Weight::Bold, col);
+            if active {
+                let chevron = if sort.map(|s| s.ascending).unwrap_or(true) {
+                    Icon::ChevronUp
+                } else {
+                    Icon::ChevronDown
+                };
+                p.icon(
+                    chevron,
+                    r.x + TABLE_CELL_PAD + lw + 4,
+                    ty + (text_height(TABLE_HEADER_TEXT) - TABLE_CHEVRON) / 2,
+                    TABLE_CHEVRON,
+                    t.accent,
+                );
+            }
+        }
+    }
+    // Filet sous l'en-tête (séparation contenu/chrome).
+    p.fill_rect(Rect { x, y: y + TABLE_HEADER_H - 1, w, h: 1 }, hairline(0x14));
+    rects
+}
+
+/// Rangée de tableau : cellules alignées sur les colonnes (textes à gauche,
+/// numériques à droite), sélection ambre 10 % + barre 2 px (planche 13),
+/// filet 1 px dessous — jamais de zébrure (planche 11).
+pub fn table_row(
+    p: &mut dyn Painter,
+    t: &Theme,
+    x: i32,
+    y: i32,
+    w: i32,
+    columns: &[TableColumn<'_>],
+    cells: &[&str],
+    selected: bool,
+) {
+    let r = Rect {
+        x,
+        y,
+        w,
+        h: TABLE_ROW_H,
+    };
+    if selected {
+        p.fill_rrect(r, 6, tint(t.accent, 0x1A));
+        p.fill_rect(Rect { x, y: y + 4, w: 2, h: TABLE_ROW_H - 8 }, t.accent);
+    }
+    let xs = table_col_x(x, columns);
+    for (i, c) in columns.iter().enumerate() {
+        let Some(cell) = cells.get(i) else { continue };
+        let avail = (c.w - 2 * TABLE_CELL_PAD).max(1);
+        let text = fit_text(p, cell, avail, TABLE_CELL_TEXT, Weight::Regular);
+        let ty = y + centered_y(TABLE_ROW_H, TABLE_CELL_TEXT);
+        if c.numeric {
+            // Colonnes numériques : chiffres tabulaires, alignés à droite —
+            // les tailles s'alignent d'elles-mêmes (jeton « monospace »).
+            let tw = tabular_width(p, &text, TABLE_CELL_TEXT, Weight::Regular);
+            let tx = xs[i] + c.w - TABLE_CELL_PAD - tw;
+            draw_tabular(p, &text, tx, ty, TABLE_CELL_TEXT, Weight::Regular, t.text_fg);
+        } else {
+            p.text(&text, xs[i] + TABLE_CELL_PAD, ty, TABLE_CELL_TEXT, Weight::Regular, t.text_fg);
+        }
+    }
+    // Filet de séparation (1 px, jamais de zébrure).
+    p.fill_rect(
+        Rect {
+            x: x + TABLE_CELL_PAD,
+            y: y + TABLE_ROW_H - 1,
+            w: (w - 2 * TABLE_CELL_PAD).max(1),
+            h: 1,
+        },
+        hairline(0x0A),
+    );
+}
+
+// --- Popover (planche 10 · jeton « Menu / popover ») -----------------------------------
+
+/// Placement du popover — planche 10 : bas par défaut, les autres côtés
+/// basculent en bord d'écran (le retournement est métier : l'appelant
+/// choisit le placement après collision).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PopoverPlace {
+    #[default]
+    Bottom,
+    Top,
+    Left,
+    Right,
+}
+
+/// Carte, en-tête, pied — planche 10 : « en-tête 40 », « pied 48 »,
+/// « corps — padding 14 », carte 320 (largeur paramétrable), flèche
+/// 12 × 6, décalage au déclencheur 8 px (métier : position fournie par
+/// l'appelant), ombre « 0 18 44 ».
+pub const POPOVER_HEADER_H: i32 = 40;
+pub const POPOVER_FOOTER_H: i32 = 48;
+pub const POPOVER_BODY_PAD: i32 = 14;
+const POPOVER_RADIUS: i32 = 12;
+const POPOVER_ARROW_W: i32 = 12;
+const POPOVER_ARROW_H: i32 = 6;
+
+/// Popover : carte (surface élevée, ombre portée) + flèche solidaire
+/// (escalier de 2 px — 12 × 6) + filets d'en-tête/pied. Renvoie le rect
+/// de la carte ; les zones se déduisent : en-tête `y..y+40`, pied
+/// `y+h-48..y+h`, corps entre les deux (padding 14).
+pub fn popover(
+    p: &mut dyn Painter,
+    t: &Theme,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    place: PopoverPlace,
+    // Centre de la flèche le long du bord face au déclencheur.
+    arrow_at: i32,
+) -> Rect {
+    let r = Rect { x, y, w, h };
+    p.shadow(r, POPOVER_RADIUS, 44, 18, tint(0x00_00_00, 0xB3));
+    p.fill_rrect(r, POPOVER_RADIUS, t.surface_elevated);
+    p.stroke_rrect(r, POPOVER_RADIUS, 1, hairline(0x0A));
+    // Flèche solidaire de la carte, vers le déclencheur : trois marches de
+    // 2 px (12 large côté carte → 4 côté pointe), 12 × 6 (planche 10).
+    let surf = t.surface_elevated;
+    match place {
+        // Carte SOUS le déclencheur : flèche au-dessus de la carte, pointe
+        // vers le haut.
+        PopoverPlace::Bottom => {
+            for (i, aw) in [4, 8, POPOVER_ARROW_W].into_iter().enumerate() {
+                p.fill_rect(
+                    Rect {
+                        x: arrow_at - aw / 2,
+                        y: y - POPOVER_ARROW_H + i as i32 * 2,
+                        w: aw,
+                        h: 2,
+                    },
+                    surf,
+                );
+            }
+        }
+        // Carte AU-DESSUS du déclencheur : flèche dessous, pointe vers le bas.
+        PopoverPlace::Top => {
+            for (i, aw) in [POPOVER_ARROW_W, 8, 4].into_iter().enumerate() {
+                p.fill_rect(
+                    Rect {
+                        x: arrow_at - aw / 2,
+                        y: y + h + i as i32 * 2,
+                        w: aw,
+                        h: 2,
+                    },
+                    surf,
+                );
+            }
+        }
+        // Carte À GAUCHE du déclencheur : flèche à droite, pointe à droite
+        // (12 le long du bord vertical, 6 de saillie).
+        PopoverPlace::Left => {
+            for (i, aw) in [POPOVER_ARROW_W, 8, 4].into_iter().enumerate() {
+                p.fill_rect(
+                    Rect {
+                        x: x + w + i as i32 * 2,
+                        y: arrow_at - aw / 2,
+                        w: 2,
+                        h: aw,
+                    },
+                    surf,
+                );
+            }
+        }
+        // Carte À DROITE du déclencheur : flèche à gauche, pointe à gauche.
+        PopoverPlace::Right => {
+            for (i, aw) in [4, 8, POPOVER_ARROW_W].into_iter().enumerate() {
+                p.fill_rect(
+                    Rect {
+                        x: x - POPOVER_ARROW_H + i as i32 * 2,
+                        y: arrow_at - aw / 2,
+                        w: 2,
+                        h: aw,
+                    },
+                    surf,
+                );
+            }
+        }
+    }
+    // Filets d'en-tête et de pied (chrome du popover).
+    if h > POPOVER_HEADER_H + POPOVER_FOOTER_H {
+        p.fill_rect(Rect { x: x + 1, y: y + POPOVER_HEADER_H, w: w - 2, h: 1 }, hairline(0x0A));
+        p.fill_rect(
+            Rect {
+                x: x + 1,
+                y: y + h - POPOVER_FOOTER_H,
+                w: w - 2,
+                h: 1,
+            },
+            hairline(0x0A),
+        );
+    }
+    r
 }
 
 #[cfg(test)]
@@ -702,5 +1148,348 @@ mod tests {
         }
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(format!("{dir}/widgets-boutons.ppm"), out).unwrap();
+    }
+
+    // --- Alerte (socle 09) -----------------------------------------------------
+
+    /// La région contient-elle un pixel proche de `color` (tolérance par
+    /// canal) ? Robuste aux contours anti-aliasés des glyphes.
+    fn has_color_near(buf: &[u8], x0: i32, y0: i32, x1: i32, y1: i32, color: u32, tol: u8) -> bool {
+        let (tr, tg, tb) = (
+            ((color >> 16) & 0xFF) as i32,
+            ((color >> 8) & 0xFF) as i32,
+            (color & 0xFF) as i32,
+        );
+        for y in y0.max(0)..y1.min(H) {
+            for x in x0.max(0)..x1.min(W) {
+                let (r, g, b) = rgb(buf, x, y);
+                if (r as i32 - tr).abs() <= tol as i32
+                    && (g as i32 - tg).abs() <= tol as i32
+                    && (b as i32 - tb).abs() <= tol as i32
+                {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    #[test]
+    fn alerte_carre_teint_icone_et_corps() {
+        let t = Theme::CANONIQUE;
+        let mut buf = bg(&t);
+        let h_before = fnv(&buf);
+        let rect = {
+            let mut p = painter(&mut buf);
+            alert(
+                &mut p,
+                &t,
+                20,
+                20,
+                300,
+                Tone::Danger,
+                Icon::Close,
+                "Fichier introuvable",
+                "« interface.fig » a été déplacé ou renommé.",
+            )
+        };
+        assert_ne!(fnv(&buf), h_before, "quelque chose est peint");
+        // Glyphe danger (croix) au centre du carré 32 × 32 : rouge plein.
+        assert!(
+            has_color_near(&buf, 27, 27, 45, 45, t.danger, 24),
+            "glyphe danger peint dans le carré"
+        );
+        // Carré teinté : le rouge du carré (hors glyphe) dépasse le fond.
+        let (r, _, _) = rgb(&buf, 23, 36);
+        let (fr, _, _) = rgb(&bg(&t), 23, 36);
+        assert!(r > fr, "teinte du carré : {r} vs fond {fr}");
+        // Le corps tient dans la largeur demandée.
+        assert!(rect.w <= 300 && rect.h >= ALERT_ICON, "rect alerte : {:?}", rect);
+    }
+
+    // --- Tableau (socle 11) ------------------------------------------------------
+
+    fn colonnes() -> Vec<TableColumn<'static>> {
+        vec![
+            TableColumn {
+                label: "NOM",
+                w: 120,
+                numeric: false,
+            },
+            TableColumn {
+                label: "MODIFIÉ LE",
+                w: 110,
+                numeric: false,
+            },
+            TableColumn {
+                label: "TAILLE",
+                w: 70,
+                numeric: true,
+            },
+        ]
+    }
+
+    #[test]
+    fn tableau_colonnes_cumulees() {
+        let cols = colonnes();
+        assert_eq!(table_col_x(50, &cols), vec![50, 170, 280]);
+    }
+
+    #[test]
+    fn tableau_en_tete_tri_ambre_colonne_active() {
+        let t = Theme::CANONIQUE;
+        let cols = colonnes();
+        // Colonne TAILLE (numérique, active) : x 250..320.
+        let mut buf = bg(&t);
+        {
+            let mut p = painter(&mut buf);
+            table_header(&mut p, &t, 20, 20, 300, &cols, Some(TableSort { column: 2, ascending: false }));
+        }
+        assert!(
+            has_color_near(&buf, 250, 20, 320, 20 + TABLE_HEADER_H, t.accent, 24),
+            "colonne active : ambre (libellé + chevron)"
+        );
+        // Sans tri : aucune ambre dans la colonne.
+        let mut buf2 = bg(&t);
+        {
+            let mut p = painter(&mut buf2);
+            table_header(&mut p, &t, 20, 20, 300, &cols, None);
+        }
+        assert!(
+            !has_color_near(&buf2, 250, 20, 320, 20 + TABLE_HEADER_H, t.accent, 12),
+            "sans tri : pas d'ambre"
+        );
+    }
+
+    #[test]
+    fn tableau_ligne_selection_ambre_et_barre() {
+        let t = Theme::CANONIQUE;
+        let mut buf = bg(&t);
+        let cols = colonnes();
+        {
+            let mut p = painter(&mut buf);
+            table_row(
+                &mut p,
+                &t,
+                20,
+                60,
+                300,
+                &cols,
+                &["maquettes", "14/12/2026 11:02", "—"],
+                true,
+            );
+        }
+        // Barre ambre 2 px à gauche de la rangée sélectionnée.
+        assert!(
+            has_color_near(&buf, 20, 60, 22, 60 + TABLE_ROW_H, t.accent, 24),
+            "barre ambre 2 px"
+        );
+        // Fond de rangée teinté ambre 10 % : le rouge dépasse le fond nu.
+        let (r, _, _) = rgb(&buf, 20 + 60, 60 + 4);
+        let (fr, _, _) = rgb(&bg(&t), 20 + 60, 60 + 4);
+        assert!(r > fr, "teinte sélection : {r} vs fond {fr}");
+    }
+
+    #[test]
+    fn chiffres_tabulaires_alignent_les_tailles() {
+        // Les chiffres d'Inter sont PROPORTIONNELS (« 1 » plus étroit que
+        // « 8 ») — le jeton « Tableau | monospace pour les tailles » passe
+        // par le rendu tabulaire (chasse uniforme), pas par la police.
+        let t = Theme::CANONIQUE;
+        let mut buf = bg(&t);
+        let mut p = painter(&mut buf);
+        for size in [10u32, 12] {
+            let w1 = tabular_width(&p, "11111", size, Weight::Regular);
+            let w8 = tabular_width(&p, "88888", size, Weight::Regular);
+            assert_eq!(w1, w8, "chiffres tabulaires uniformes à {size} px");
+        }
+        // Sans tabulaire : proportionnels — « 1 » plus étroit que « 8 ».
+        let p1 = crate::text::text_width("11111", 12, Weight::Regular);
+        let p8 = crate::text::text_width("88888", 12, Weight::Regular);
+        assert!(p1 < p8, "Inter proportionnel : {p1} < {p8}");
+    }
+
+    // --- Popover (planche 10) -----------------------------------------------------
+
+    #[test]
+    fn popover_carte_et_fleche_haut() {
+        let t = Theme::CANONIQUE;
+        let mut buf = bg(&t);
+        let (x, y, w, h) = (60, 80, 320, 120);
+        {
+            let mut p = painter(&mut buf);
+            popover(&mut p, &t, x, y, w, h, PopoverPlace::Bottom, x + w / 2);
+        }
+        // Carte : surface élevée au centre.
+        let (r, g, b) = rgb(&buf, x + w / 2, y + h / 2);
+        let e = t.surface_elevated & 0x00FF_FFFF;
+        assert!(
+            (r as u32 & 0xFF) >= (e >> 16) - 2 && (b as u32) <= (e & 0xFF) + 2,
+            "carte élevée : {r},{g},{b}"
+        );
+        // Flèche au-dessus de la carte (placement Bottom), centrée sur
+        // arrow_at : pixel surface élevée à 2 px du bord haut.
+        let (ar, ag, ab) = rgb(&buf, x + w / 2, y - 3);
+        assert!(
+            (ar as u32 & 0xFF) >= (e >> 16) - 2 && (ab as u32) <= (e & 0xFF) + 2,
+            "flèche : {ar},{ag},{ab}"
+        );
+        // Hors flèche (loin du centre), au-dessus de la carte : fond nu.
+        let (hr, hg, hb) = rgb(&buf, x + 20, y - 3);
+        let f = t.surface_content & 0x00FF_FFFF;
+        assert!(
+            (hr as u32 & 0xFF) <= (f >> 16) + 2 && (hb as u32) <= (f & 0xFF) + 2,
+            "fond nu hors flèche : {hr},{hg},{hb}"
+        );
+    }
+
+    #[test]
+    fn popover_filets_en_tete_et_pied() {
+        let t = Theme::CANONIQUE;
+        let mut buf = bg(&t);
+        // Popover dans le canvas de test (320 × 200).
+        let (x, y, w, h) = (20, 30, 280, 120);
+        {
+            let mut p = painter(&mut buf);
+            popover(&mut p, &t, x, y, w, h, PopoverPlace::Top, x + w / 2);
+        }
+        // Filet d'en-tête à y+40, filet de pied à y+h-48 (chrome du
+        // popover) — plus clairs que la carte.
+        let (r1, _, _) = rgb(&buf, x + w / 2, y + POPOVER_HEADER_H);
+        let (r2, _, _) = rgb(&buf, x + w / 2, y + h - POPOVER_FOOTER_H);
+        let (rc, _, _) = rgb(&buf, x + w / 2, y + h / 2);
+        assert!(r1 > rc, "filet en-tête visible : {r1} vs {rc}");
+        assert!(r2 > rc, "filet pied visible : {r2} vs {rc}");
+    }
+
+    // --- États du bouton (planche 13) ----------------------------------------------
+
+    #[test]
+    fn bouton_appui_decale_d_un_pixel() {
+        let t = Theme::CANONIQUE;
+        // Bouton « Appliquer » à (20, 20) : échantillon au centre horizontal
+        // (hors arrondi de coin), sur la ligne haute.
+        let cx = 20 + button_width("Appliquer") / 2;
+        // Repos : l'ambre occupe la ligne y.
+        let mut buf_rest = bg(&t);
+        {
+            let mut p = painter(&mut buf_rest);
+            button(&mut p, &t, ButtonKind::Primary, ButtonState::Rest, "Appliquer", 20, 20);
+        }
+        // Appui : décalé d'1 px — la ligne y est redevenue le fond, la
+        // ligne y+1 porte l'ambre (dim 0.90 : reste franchement ambre).
+        let mut buf_pressed = bg(&t);
+        {
+            let mut p = painter(&mut buf_pressed);
+            button(&mut p, &t, ButtonKind::Primary, ButtonState::Pressed, "Appliquer", 20, 20);
+        }
+        let (rr, _, _) = rgb(&buf_rest, cx, 20);
+        let (pr, _, _) = rgb(&buf_pressed, cx, 20);
+        let (pp, _, _) = rgb(&buf_pressed, cx, 21);
+        assert!(rr > 0xA0, "repos ambre dès la ligne y : {rr}");
+        assert!(pr < 0x40, "appui : la ligne y est libre : {pr}");
+        assert!(pp > 0xA0, "appui : ambre décalé à y+1 : {pp}");
+    }
+
+    #[test]
+    fn bouton_ombre_au_repos_sous_la_boite() {
+        let t = Theme::CANONIQUE;
+        let cx = 20 + button_width("Appliquer") / 2;
+        // Ombre au repos (planche 13 « 0 2 6 #00000040 ») : sous le bouton
+        // (qui finit à y=54), la ligne 55 est dans l'ombre décalée — le
+        // fond y est assombri.
+        let mut buf = bg(&t);
+        {
+            let mut p = painter(&mut buf);
+            button(&mut p, &t, ButtonKind::Secondary, ButtonState::Rest, "Appliquer", 20, 20);
+        }
+        let (r, _, _) = rgb(&buf, cx, 55);
+        let (fr, _, _) = rgb(&bg(&t), cx, 55);
+        assert!(r < fr, "ombre assombrit le fond : {r} vs {fr}");
+        // Ghost : aucune ombre (sa transparence ne porterait pas).
+        let mut buf2 = bg(&t);
+        {
+            let mut p = painter(&mut buf2);
+            button(&mut p, &t, ButtonKind::Ghost, ButtonState::Rest, "Appliquer", 20, 20);
+        }
+        let (r2, _, _) = rgb(&buf2, cx, 55);
+        assert_eq!(r2, fr, "Ghost : fond nu");
+    }
+
+    #[test]
+    fn bouton_desactive_a_opacite_40() {
+        let t = Theme::CANONIQUE;
+        let mut buf = bg(&t);
+        {
+            let mut p = painter(&mut buf);
+            button(&mut p, &t, ButtonKind::Primary, ButtonState::Disabled, "Appliquer", 20, 20);
+        }
+        // Opacité 40 % : le pixel de remplissage est un MELANGE ambre /
+        // fond — ni l'ambre plein, ni le fond nu.
+        // Désactivé = rendu habituel (carte + texte gris) à 40 % : le
+        // mélange carte/fond dépasse le fond nu sur les trois canaux.
+        let (r, g, b) = rgb(&buf, 24, 20 + BUTTON_H / 2);
+        let (fr, fg, fb) = rgb(&bg(&t), 24, 20 + BUTTON_H / 2);
+        assert!(u32::from(r) > u32::from(fr), "rouge au-dessus du fond : {r} vs {fr}");
+        assert!(u32::from(g) > u32::from(fg), "vert au-dessus du fond : {g} vs {fg}");
+        assert!(u32::from(b) > u32::from(fb), "bleu au-dessus du fond : {b} vs {fb}");
+        // Mais très en deçà de la carte pleine (40 %).
+        let card = t.surface_card & 0x00FF_FFFF;
+        assert!(u32::from(r) < ((card >> 16) & 0xFF), "carte atténuée : {r}");
+    }
+
+    /// `YAOR_PREVIEW_DIR=/tmp/x cargo test -p yaor-widgetsocle apercu` :
+    /// alerte + tableau + popover, pour la revue visuelle hors QEMU.
+    #[test]
+    fn apercu_socle_alerte_tableau_popover() {
+        let Ok(dir) = std::env::var("YAOR_PREVIEW_DIR") else {
+            return;
+        };
+        let (pw, ph) = (480, 560);
+        let t = Theme::CANONIQUE;
+        let mut buf = vec![0u8; (pw * ph * 4) as usize];
+        {
+            let mut p = CpuPainter::new(&mut buf, pw, ph);
+            p.fill_rect(Rect { x: 0, y: 0, w: pw, h: ph }, t.surface_content);
+            alert(
+                &mut p,
+                &t,
+                20,
+                20,
+                360,
+                Tone::Warn,
+                Icon::Bell,
+                "Espace disque faible",
+                "Il reste 3,4 Go sur 64 Go. Archivez vos exports.",
+            );
+            let cols = vec![
+                TableColumn {
+                    label: "NOM",
+                    w: 150,
+                    numeric: false,
+                },
+                TableColumn {
+                    label: "MODIFIÉ LE",
+                    w: 120,
+                    numeric: false,
+                },
+                TableColumn {
+                    label: "TAILLE",
+                    w: 80,
+                    numeric: true,
+                },
+            ];
+            table_header(&mut p, &t, 20, 90, 350, &cols, Some(TableSort { column: 2, ascending: false }));
+            table_row(&mut p, &t, 20, 90 + TABLE_HEADER_H, 350, &cols, &["maquettes", "14/12/2026 11:02", "232 Ko"], false);
+            table_row(&mut p, &t, 20, 90 + TABLE_HEADER_H + TABLE_ROW_H, 350, &cols, &["docs", "13/12/2026 18:40", "1,2 Mo"], true);
+            table_row(&mut p, &t, 20, 90 + TABLE_HEADER_H + 2 * TABLE_ROW_H, 350, &cols, &["src", "13/12/2026 18:12", "980 Ko"], false);
+            popover(&mut p, &t, 60, 260, 320, 150, PopoverPlace::Bottom, 220);
+        }
+        let mut out = format!("P6\n{pw} {ph}\n255\n").into_bytes();
+        for px in buf.chunks_exact(4) {
+            out.extend_from_slice(&[px[2], px[1], px[0]]);
+        }
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(format!("{dir}/widgets-socle.ppm"), out).unwrap();
     }
 }
