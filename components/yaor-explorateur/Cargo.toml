@@ -1,0 +1,40 @@
+# yaor-explorateur — explorateur de fichiers natif YAOR (ADR-034,
+# maquette `classique/06` : « L'explorateur YAOR applique le même principe
+# sur tous les modes de vue »). Client xdg-shell régulier (fenêtre décorée
+# par le SSD du compositor), rendu wl_shm au rastérisateur yaor-ui — même
+# pile légère que yaor-settings / yaor-panel (aucun kit GTK/Qt, contrainte
+# RAM de l'ADR-031 préservée).
+#
+# Géométrie de la planche : barre de commandes 44, fil d'Ariane 34
+# (recherche 300 × 26 à droite), volets 240 / 280, barre d'état 28, ligne
+# de liste 30. Les vues icônes/compacte, onglets, menu contextuel et
+# infobar suivent dans les paliers suivants (ADR-034, décision 4).
+#
+# Membre du workspace des composants internes (components/) — dépendances
+# externes : arbre vendu de Smithay 0.7.0 (ADR-018), comme yaor-settings.
+[package]
+name = "yaor-explorateur"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# Client toolkit épinglé : la version vendue dans l'arbre Smithay 0.7.0.
+[dependencies.smithay-client-toolkit]
+version = "0.19.2"
+
+# Types wayland directs (Connection, protocoles) — réexportés par sctk.
+[dependencies.wayland-client]
+version = "0.31"
+
+# horodatage monotone (jetons QA) — même usage que yaor-settings.
+[dependencies.libc]
+version = "0.2"
+
+# Thème du bureau ([theme] de desktop.toml) — rechargé au SIGHUP.
+[dependencies.yaor-config]
+path = "../yaor-config"
+
+# Primitives de rendu (table, champ, bouton, menu, icônes) et matériau.
+[dependencies.yaor-ui]
+path = "../yaor-ui"

@@ -40,9 +40,11 @@ livré : la capacité existe côté compositor, sans parcours utilisateur encore
 |---|---|---|
 | Panel | `yaor-panel` | Barre supérieure, menu, taskbar, tray ; point d'entrée des applications internes |
 | Dock | `yaor-dock` | Dock flottant centré du profil macOS-like, sans zone exclusive |
+| Widget système | `yaor-widget` | Carte du bureau (haut à droite, profil macOS-like) : jauges CPU / mémoire / disque en temps réel (jetons « Widget ») |
 | Notifications | `yaor-notifyd`, `yaor-notify` ; `mako` (rôle `notifications`) | Démon YN1 (socket, historique, DND) et CLI d'envoi ; `mako` est sélectionnable par `[clients]` mais n'alimente pas l'historique |
 | Centre de contrôle | `yaor-center` | Réseau, volume, luminosité, batterie, silence, bascule verre, historique, alimentation |
 | Lanceur | `fuzzel` (client tiers) | Recherche d'applications et exécution ; rôle `launcher` de `[clients]` (ADR-030). `yaor-launcher` retiré — calcul et `> commande` hors périmètre (REQ-SW-030 révisée, ADR-031) |
+| Explorateur | `yaor-explorateur` | Explorateur de fichiers natif YAOR (ADR-034, maquette `classique/06`) : navigation, liste détaillée, tri, recherche, aperçu — palier 1 ; rôle `files` encore tenu par `luciole` jusqu'à parité |
 | Sélecteur | `yaor-switcher` | Alt+Tab (validation au relâchement) et vue d'ensemble |
 | Réglages | `yaor-settings` | Application de réglage du thème et du bureau (mêmes fonctions que `yaor-ctl`) |
 | Surfaces superposées | `yaor-overlay` | Bouchon 1×1 + carte (ADR-029), sans tampon plein écran |

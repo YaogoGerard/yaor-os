@@ -335,7 +335,10 @@ pub enum MenuEntry<'a> {
 
 /// Hauteur d'un item — socle : 28 à 32.
 pub const MENU_ITEM_H: i32 = 30;
-const MENU_PAD: i32 = 6; // socle : padding 5 à 7
+/// Marge intérieure du menu — socle : padding 5 à 7. Public : les
+/// appelants testent les clics des lignes au même endroit où le menu
+/// les peint.
+pub const MENU_PAD: i32 = 6;
 const MENU_RADIUS: i32 = 6; // socle : item rounded 6
 const MENU_TEXT: u32 = 12;
 
@@ -580,8 +583,10 @@ fn digit_width(size: u32, weight: Weight) -> i32 {
 }
 
 /// Largeur de `text` à chiffres tabulaires : chaque chiffre avance de
-/// [`digit_width`], les autres caractères de leur avance normale.
-fn tabular_width(p: &dyn Painter, text: &str, size: u32, weight: Weight) -> i32 {
+/// [`digit_width`], les autres caractères de leur avance normale. Public :
+/// les listes à colonnes de tailles (Explorateur) alignent leurs chiffres
+/// avec la même règle que [`table_row`].
+pub fn tabular_width(p: &dyn Painter, text: &str, size: u32, weight: Weight) -> i32 {
     let dw = digit_width(size, weight);
     text.chars()
         .map(|ch| {
@@ -597,7 +602,7 @@ fn tabular_width(p: &dyn Painter, text: &str, size: u32, weight: Weight) -> i32 
 /// Peint `text` à chiffres tabulaires (caractère par caractère, chasse
 /// uniforme pour les chiffres) — les colonnes de tailles s'alignent
 /// d'elles-mêmes verticalement.
-fn draw_tabular(
+pub fn draw_tabular(
     p: &mut dyn Painter,
     text: &str,
     x: i32,
@@ -690,7 +695,11 @@ pub fn table_header(
 
 /// Rangée de tableau : cellules alignées sur les colonnes (textes à gauche,
 /// numériques à droite), sélection ambre 10 % + barre 2 px (planche 13),
-/// filet 1 px dessous — jamais de zébrure (planche 11).
+/// filet 1 px dessous — jamais de zébrure (planche 11). `row_h` : hauteur
+/// de la rangée — [`TABLE_ROW_H`] (32, socle dense) par défaut ; la liste
+/// de l'Explorateur (planche `classique/06` : « ligne de liste 30 ») passe
+/// sa propre hauteur.
+#[allow(clippy::too_many_arguments)]
 pub fn table_row(
     p: &mut dyn Painter,
     t: &Theme,
@@ -700,23 +709,25 @@ pub fn table_row(
     columns: &[TableColumn<'_>],
     cells: &[&str],
     selected: bool,
+    row_h: i32,
 ) {
+    let row_h = row_h.max(1);
     let r = Rect {
         x,
         y,
         w,
-        h: TABLE_ROW_H,
+        h: row_h,
     };
     if selected {
         p.fill_rrect(r, 6, tint(t.accent, 0x1A));
-        p.fill_rect(Rect { x, y: y + 4, w: 2, h: TABLE_ROW_H - 8 }, t.accent);
+        p.fill_rect(Rect { x, y: y + 4, w: 2, h: (row_h - 8).max(1) }, t.accent);
     }
     let xs = table_col_x(x, columns);
     for (i, c) in columns.iter().enumerate() {
         let Some(cell) = cells.get(i) else { continue };
         let avail = (c.w - 2 * TABLE_CELL_PAD).max(1);
         let text = fit_text(p, cell, avail, TABLE_CELL_TEXT, Weight::Regular);
-        let ty = y + centered_y(TABLE_ROW_H, TABLE_CELL_TEXT);
+        let ty = y + centered_y(row_h, TABLE_CELL_TEXT);
         if c.numeric {
             // Colonnes numériques : chiffres tabulaires, alignés à droite —
             // les tailles s'alignent d'elles-mêmes (jeton « monospace »).
@@ -731,7 +742,7 @@ pub fn table_row(
     p.fill_rect(
         Rect {
             x: x + TABLE_CELL_PAD,
-            y: y + TABLE_ROW_H - 1,
+            y: y + row_h - 1,
             w: (w - 2 * TABLE_CELL_PAD).max(1),
             h: 1,
         },
@@ -1277,6 +1288,7 @@ mod tests {
                 &cols,
                 &["maquettes", "14/12/2026 11:02", "—"],
                 true,
+                TABLE_ROW_H,
             );
         }
         // Barre ambre 2 px à gauche de la rangée sélectionnée.
@@ -1480,9 +1492,9 @@ mod tests {
                 },
             ];
             table_header(&mut p, &t, 20, 90, 350, &cols, Some(TableSort { column: 2, ascending: false }));
-            table_row(&mut p, &t, 20, 90 + TABLE_HEADER_H, 350, &cols, &["maquettes", "14/12/2026 11:02", "232 Ko"], false);
-            table_row(&mut p, &t, 20, 90 + TABLE_HEADER_H + TABLE_ROW_H, 350, &cols, &["docs", "13/12/2026 18:40", "1,2 Mo"], true);
-            table_row(&mut p, &t, 20, 90 + TABLE_HEADER_H + 2 * TABLE_ROW_H, 350, &cols, &["src", "13/12/2026 18:12", "980 Ko"], false);
+            table_row(&mut p, &t, 20, 90 + TABLE_HEADER_H, 350, &cols, &["maquettes", "14/12/2026 11:02", "232 Ko"], false, TABLE_ROW_H);
+            table_row(&mut p, &t, 20, 90 + TABLE_HEADER_H + TABLE_ROW_H, 350, &cols, &["docs", "13/12/2026 18:40", "1,2 Mo"], true, TABLE_ROW_H);
+            table_row(&mut p, &t, 20, 90 + TABLE_HEADER_H + 2 * TABLE_ROW_H, 350, &cols, &["src", "13/12/2026 18:12", "980 Ko"], false, TABLE_ROW_H);
             popover(&mut p, &t, 60, 260, 320, 150, PopoverPlace::Bottom, 220);
         }
         let mut out = format!("P6\n{pw} {ph}\n255\n").into_bytes();

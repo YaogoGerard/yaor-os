@@ -47,6 +47,14 @@ pub enum Icon {
     Home,
     Image,
     Refresh,
+    /// Flèche vers la gauche — navigation « précédent » (Explorateur).
+    ArrowLeft,
+    /// Flèche vers la droite — navigation « suivant » (Explorateur).
+    ArrowRight,
+    /// Flèche vers le haut — navigation « dossier parent » (Explorateur).
+    ArrowUp,
+    /// Flèches croisées haut/bas — tri (Explorateur, table).
+    ArrowUpDown,
 }
 
 #[derive(Clone, Copy)]
@@ -266,6 +274,30 @@ fn prims(icon: Icon) -> Vec<Prim> {
             arc(12.0, 12.0, 7.6, 40.0, 330.0),
             line(12.8, 2.8, 17.4, 5.6).w(2.1),
             line(12.8, 2.8, 15.0, 7.6).w(2.1),
+        ],
+        // Flèches de navigation (Explorateur) — shaft + pointe, espace 24.
+        Icon::ArrowLeft => vec![
+            line(19.0, 12.0, 5.0, 12.0),
+            line(5.0, 12.0, 11.0, 6.0),
+            line(5.0, 12.0, 11.0, 18.0),
+        ],
+        Icon::ArrowRight => vec![
+            line(5.0, 12.0, 19.0, 12.0),
+            line(19.0, 12.0, 13.0, 6.0),
+            line(19.0, 12.0, 13.0, 18.0),
+        ],
+        Icon::ArrowUp => vec![
+            line(12.0, 19.0, 12.0, 5.0),
+            line(12.0, 5.0, 6.0, 11.0),
+            line(12.0, 5.0, 18.0, 11.0),
+        ],
+        Icon::ArrowUpDown => vec![
+            line(8.0, 19.0, 8.0, 5.0),
+            line(8.0, 5.0, 4.5, 8.5),
+            line(8.0, 5.0, 11.5, 8.5),
+            line(16.0, 5.0, 16.0, 19.0),
+            line(16.0, 19.0, 12.5, 15.5),
+            line(16.0, 19.0, 19.5, 15.5),
         ],
         Icon::Image => vec![
             rect(3.4, 4.6, 17.2, 14.8, 2.8),
@@ -541,6 +573,7 @@ mod tests {
         Icon::Lock, Icon::Close, Icon::Plus, Icon::Check, Icon::ChevronRight, Icon::ChevronDown,
         Icon::ChevronUp,
         Icon::Grid, Icon::Window, Icon::Sliders, Icon::User, Icon::Home, Icon::Image, Icon::Refresh,
+        Icon::ArrowLeft, Icon::ArrowRight, Icon::ArrowUp, Icon::ArrowUpDown,
     ];
 
     #[test]

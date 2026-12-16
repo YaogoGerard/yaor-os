@@ -1825,6 +1825,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "yaor-explorateur"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "smithay-client-toolkit",
+ "wayland-client",
+ "yaor-config",
+ "yaor-ui",
+]
+
+[[package]]
 name = "yaor-gpu"
 version = "0.2.0"
 dependencies = [
