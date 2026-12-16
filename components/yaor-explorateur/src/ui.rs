@@ -26,6 +26,15 @@ pub const PREVIEW_W: i32 = 280;
 pub const STATUS_H: i32 = 28;
 /// Ligne de liste — planche : « Ligne de liste 30 ».
 pub const ROW_H: i32 = 30;
+/// Vue compacte — planche : « lignes 24, densité maximale ».
+pub const ROW_COMPACT: i32 = 24;
+/// Vue icônes — planche : « tuiles 96, icône 24, libellé sur deux lignes »,
+/// écart 18 (pas 114 × 130).
+pub const ICON_TILE_W: i32 = 96;
+pub const ICON_TILE_H: i32 = 112;
+pub const ICON_GLYPH: i32 = 24;
+pub const ICON_GAP: i32 = 18;
+pub const ICON_PAD: i32 = 12;
 /// Champ de recherche — planche : 300 × 26, à droite du fil d'Ariane.
 pub const SEARCH_W: i32 = 300;
 pub const SEARCH_H: i32 = 26;
@@ -34,6 +43,20 @@ pub const MIN_W: i32 = 720;
 pub const MIN_H: i32 = 480;
 pub const PREF_W: i32 = 1120;
 pub const PREF_H: i32 = 680;
+
+/// Mode de vue — planche 06 : « le même principe sur tous les modes de
+/// vue ». La vue change la peinture et la géométrie des rangées, jamais
+/// la navigation, le tri, la sélection ni les opérations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ViewMode {
+    /// Liste détaillée : NOM / MODIFIÉ LE / TAILLE, ligne 30.
+    #[default]
+    List,
+    /// Icônes : grille de tuiles 96 × 112, icône 24, libellé deux lignes.
+    Icons,
+    /// Compacte : lignes 24, densité maximale (icône + nom + date).
+    Compact,
+}
 
 // --- Modèle ------------------------------------------------------------------------
 
@@ -89,12 +112,13 @@ pub enum NewKind {
     Document,
 }
 
-/// Item de menu (tri, contextuel, nouveau) — cible de clic unifiée.
+/// Item de menu (tri, contextuel, nouveau, vue) — cible de clic unifiée.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuItem {
     Sort(SortAction),
     Ctx(CtxAction),
     New(NewKind),
+    View(ViewMode),
 }
 
 /// Bouton d'un dialogue : Annuler, l'action propre (Valider/Supprimer/
@@ -120,6 +144,7 @@ pub enum MenuKind {
     Sort,
     Ctx(usize),
     New,
+    View,
 }
 
 /// Dialogue modal (voile 60 % noir — planche 09) : renommage, création,
@@ -144,6 +169,7 @@ pub enum Hit {
     Search,
     SortBtn,
     NewBtn,
+    ViewBtn,
     MenuItem(MenuItem),
     DialogBtn(DialogAction),
     Open,
@@ -182,8 +208,12 @@ pub struct Model {
     pub notice: Option<String>,
     /// Majuscules maintenues (Maj+F10 : menu contextuel clavier).
     pub shift: bool,
-    /// Défilement par rangées (palier 1 : pas de défilement libre).
-    pub scroll_row: usize,
+    /// Mode de vue (liste / icônes / compacte) — bouton Affichage.
+    pub view: ViewMode,
+    /// Première entrée visible (défilement par entrées, uniforme aux
+    /// trois vues : une « rangée » = une entrée en liste/compacte, une
+    /// case de tuile en icônes).
+    pub scroll_top: usize,
     hits: Vec<(Rect, Hit)>,
 }
 
@@ -204,7 +234,8 @@ impl Model {
             dialog: None,
             notice: None,
             shift: false,
-            scroll_row: 0,
+            view: ViewMode::default(),
+            scroll_top: 0,
             hits: Vec::new(),
         };
         m.load();
@@ -217,7 +248,7 @@ impl Model {
     pub fn load(&mut self) {
         self.entries.clear();
         self.selected = None;
-        self.scroll_row = 0;
+        self.scroll_top = 0;
         match std::fs::read_dir(&self.path) {
             Ok(rd) => {
                 self.error = None;
@@ -322,15 +353,17 @@ impl Model {
         self.selected = i.filter(|&i| i < self.entries.len());
     }
 
-    /// Déplace la sélection au clavier (±1) ; garde la rangée visible.
-    pub fn move_sel(&mut self, delta: i32, visible_rows: usize) {
+    /// Déplace la sélection au clavier (±1 entrée) ; garde l'entrée dans
+    /// la fenêtre visible `[scroll_top, scroll_top + visible)`. Uniforme
+    /// aux trois vues (le défilement compte des entrées).
+    pub fn move_sel(&mut self, delta: i32, visible: usize) {
         if self.entries.is_empty() {
             self.selected = None;
             return;
         }
         let n = self.entries.len() as i32;
-        // Sans sélection : vers le bas → avant la première rangée, vers
-        // le haut → après la dernière.
+        // Sans sélection : vers le bas → avant la première, vers le haut
+        // → après la dernière.
         let cur = match self.selected {
             Some(i) => i as i32,
             None => {
@@ -345,11 +378,21 @@ impl Model {
         self.selected = Some(next as usize);
         // (parenthèses : `as usize <` serait lu comme des arguments
         // génériques — particularité d'analyse du Rust.)
-        if (next as usize) < self.scroll_row {
-            self.scroll_row = next as usize;
+        if (next as usize) < self.scroll_top {
+            self.scroll_top = next as usize;
         }
-        if visible_rows > 0 && (next as usize) >= self.scroll_row + visible_rows {
-            self.scroll_row = next as usize + 1 - visible_rows;
+        if visible > 0 && (next as usize) >= self.scroll_top + visible {
+            self.scroll_top = next as usize + 1 - visible;
+        }
+    }
+
+    /// Change le mode de vue : le défilement repart de zéro (la géométrie
+    /// des rangées change), le menu se ferme.
+    pub fn set_view(&mut self, v: ViewMode) {
+        if self.view != v {
+            self.view = v;
+            self.scroll_top = 0;
+            self.menu = None;
         }
     }
 
@@ -359,7 +402,7 @@ impl Model {
         self.filter.push(c);
         self.menu = None;
         self.apply_sort_filter();
-        self.scroll_row = 0;
+        self.scroll_top = 0;
     }
 
     /// Retour arrière : efface un caractère du filtre, sinon remonte d'un
@@ -368,7 +411,7 @@ impl Model {
         if !self.filter.is_empty() {
             self.filter.pop();
             self.apply_sort_filter();
-            self.scroll_row = 0;
+            self.scroll_top = 0;
         } else {
             self.up();
         }
@@ -378,7 +421,7 @@ impl Model {
         if !self.filter.is_empty() {
             self.filter.clear();
             self.apply_sort_filter();
-            self.scroll_row = 0;
+            self.scroll_top = 0;
         }
     }
 
@@ -391,27 +434,55 @@ impl Model {
             SortAction::Desc => self.asc = false,
         }
         self.apply_sort_filter();
-        self.scroll_row = 0;
+        self.scroll_top = 0;
     }
 
-    pub fn scroll_by(&mut self, rows: i32, visible_rows: usize) {
-        let max = self.max_scroll(visible_rows);
-        self.scroll_row = (self.scroll_row as i32 + rows).clamp(0, max) as usize;
+    /// Défile de `entries` entrées (borné à `[0, max_scroll]`).
+    pub fn scroll_by(&mut self, entries: i32, visible: usize) {
+        let max = self.max_scroll(visible);
+        self.scroll_top = (self.scroll_top as i32 + entries).clamp(0, max) as usize;
     }
 
-    pub fn max_scroll(&self, visible_rows: usize) -> i32 {
-        if visible_rows == 0 || self.entries.len() <= visible_rows {
+    pub fn max_scroll(&self, visible: usize) -> i32 {
+        if visible == 0 || self.entries.len() <= visible {
             0
         } else {
-            (self.entries.len() - visible_rows) as i32
+            (self.entries.len() - visible) as i32
         }
     }
 
-    /// Rangées de la liste visibles à la taille (w, h) courante — le
-    /// câblage la passe à [`Model::move_sel`] (garde la sélection visible).
-    pub fn visible_rows(&self, w: i32, h: i32) -> usize {
-        let l = layout(w, h);
-        ((l.list.h - widgets::TABLE_HEADER_H) / ROW_H).max(0) as usize
+    /// Entrées visibles à la taille (w, h) courante — le câblage la passe
+    /// à [`Model::move_sel`] / [`Model::scroll_by`]. Dépend du mode de
+    /// vue : lignes (liste/compacte) ou cases de tuiles (icônes).
+    pub fn visible_count(&self, w: i32, h: i32) -> usize {
+        self.visible_count_l(layout(w, h).list)
+    }
+
+    /// Entrées visibles pour un rect de liste donné (peinture).
+    fn visible_count_l(&self, list: Rect) -> usize {
+        match self.view {
+            ViewMode::List => ((list.h - widgets::TABLE_HEADER_H) / ROW_H).max(0) as usize,
+            ViewMode::Compact => (list.h / ROW_COMPACT).max(0) as usize,
+            ViewMode::Icons => {
+                let cols = self.icon_cols_l(list.w);
+                let rows = ((list.h - 2 * ICON_PAD + ICON_GAP) / (ICON_TILE_H + ICON_GAP)).max(0) as usize;
+                rows * cols
+            }
+        }
+    }
+
+    /// Colonne de la grille d'icônes pour une largeur de liste donnée.
+    fn icon_cols_l(&self, list_w: i32) -> usize {
+        ((list_w - 2 * ICON_PAD + ICON_GAP) / (ICON_TILE_W + ICON_GAP)).max(1) as usize
+    }
+
+    /// Entrées par cran de molette (une rangée : une entrée en
+    /// liste/compacte, une ligne de tuiles en icônes).
+    pub fn scroll_step(&self, w: i32) -> i32 {
+        match self.view {
+            ViewMode::Icons => self.icon_cols_l(layout(w, 0).list.w) as i32,
+            _ => 1,
+        }
     }
 
     /// Segments du fil d'Ariane : « Ce PC » puis chaque composant.
@@ -471,15 +542,30 @@ impl Model {
         }
     }
 
-    /// Menu contextuel au CLAVIER (Maj+F10) : sur la rangée sélectionnée.
+    /// Menu contextuel au CLAVIER (Maj+F10) : au centre de l'élément
+    /// sélectionné, quelle que soit la vue.
     pub fn context_menu_selected(&mut self, w: i32, h: i32) {
         let Some(i) = self.selected else { return };
         let l = layout(w, h);
-        let y = l.list.y
-            + widgets::TABLE_HEADER_H
-            + (i.saturating_sub(self.scroll_row) as i32) * ROW_H
-            + ROW_H / 2;
-        self.open_menu(MenuKind::Ctx(i), l.list.x + 40, y);
+        let slot = i.saturating_sub(self.scroll_top);
+        let (x, y) = match self.view {
+            ViewMode::List => (
+                l.list.x + 40,
+                l.list.y + widgets::TABLE_HEADER_H + slot as i32 * ROW_H + ROW_H / 2,
+            ),
+            ViewMode::Compact => (
+                l.list.x + 40,
+                l.list.y + slot as i32 * ROW_COMPACT + ROW_COMPACT / 2,
+            ),
+            ViewMode::Icons => {
+                let cols = self.icon_cols_l(l.list.w);
+                (
+                    l.list.x + ICON_PAD + (slot % cols) as i32 * (ICON_TILE_W + ICON_GAP) + ICON_TILE_W / 2,
+                    l.list.y + ICON_PAD + (slot / cols) as i32 * (ICON_TILE_H + ICON_GAP) + ICON_TILE_H / 2,
+                )
+            }
+        };
+        self.open_menu(MenuKind::Ctx(i), x, y);
     }
 
     // --- Dialogues (palier 2) ------------------------------------------------------
@@ -763,7 +849,10 @@ impl Model {
         // palier 3 — masqués tant qu'ils n'existent pas.
         widgets::button(p, th, widgets::ButtonKind::Secondary, widgets::ButtonState::Rest, "+ Nouveau", l.new_btn.x, l.new_btn.y);
         hits.push((l.new_btn, Hit::NewBtn));
-        // « Trier » à droite (icône flèches croisées + libellé).
+        // « Affichage » (modes de vue) à droite, « Trier » à sa gauche.
+        p.icon(Icon::Grid, l.view_btn.x, l.view_btn.y + (l.view_btn.h - 13) / 2, 13, th.text_gray);
+        p.text("Affichage", l.view_btn.x + 17, l.view_btn.y + (l.view_btn.h - 14) / 2, 12, Weight::Regular, th.text_fg);
+        hits.push((l.view_btn, Hit::ViewBtn));
         p.icon(Icon::ArrowUpDown, l.sort_btn.x, l.sort_btn.y + (l.sort_btn.h - 13) / 2, 13, th.text_gray);
         p.text("Trier", l.sort_btn.x + 17, l.sort_btn.y + (l.sort_btn.h - 14) / 2, 12, Weight::Regular, th.text_fg);
         hits.push((l.sort_btn, Hit::SortBtn));
@@ -862,9 +951,54 @@ impl Model {
         }
     }
 
+    /// Zone de la liste selon le mode de vue (palier 3 : « le même
+    /// principe sur tous les modes de vue »).
     fn paint_list(&self, p: &mut dyn Painter, l: &Layout, hits: &mut Vec<(Rect, Hit)>) {
+        match self.view {
+            ViewMode::List => self.paint_view_list(p, l, hits),
+            ViewMode::Icons => self.paint_view_icons(p, l, hits),
+            ViewMode::Compact => self.paint_view_compact(p, l, hits),
+        }
+    }
+
+    /// État vide / erreur (commun aux vues) : `true` si peint (la vue
+    /// s'arrête ici).
+    fn paint_empty_state(&self, p: &mut dyn Painter, l: &Layout) -> bool {
         let th = &self.theme;
-        // En-tête triable : NOM / MODIFIÉ LE / TAILLE.
+        let top = match self.view {
+            ViewMode::List => l.list.y + widgets::TABLE_HEADER_H + 12,
+            _ => l.list.y + 12,
+        };
+        if let Some(err) = &self.error {
+            let t = yaor_ui::fit_text(p, err, (l.list.w - 24).max(1), 11, Weight::Regular);
+            p.text(&t, l.list.x + 12, top, 11, Weight::Regular, th.text_muted);
+            return true;
+        }
+        if self.entries.is_empty() {
+            let msg = if self.filter.is_empty() { "Dossier vide" } else { "Aucun résultat" };
+            p.text(msg, l.list.x + 12, top, 11, Weight::Regular, th.text_muted);
+            return true;
+        }
+        false
+    }
+
+    /// Piste de défilement minimaliste (indicative) — `track` : zone de
+    /// la liste sous l'en-tête éventuel.
+    fn paint_scroll_thumb(&self, p: &mut dyn Painter, track: Rect, visible: usize) {
+        let max = self.max_scroll(visible);
+        if max <= 0 || self.entries.is_empty() {
+            return;
+        }
+        let th = &self.theme;
+        let thumb_h = ((visible as f64 / self.entries.len() as f64) * track.h as f64).max(24.0) as i32;
+        let thumb_y = track.y + (self.scroll_top as f64 / max as f64 * (track.h - thumb_h) as f64) as i32;
+        p.fill_rect(Rect { x: track.x + track.w - 5, y: thumb_y, w: 3, h: thumb_h }, widgets::tint(th.text_muted, 0x40));
+    }
+
+    /// Vue liste détaillée : en-tête triable NOM / MODIFIÉ LE / TAILLE,
+    /// ligne 30 (icône, nom, date, taille tabulaire), filet 1 px.
+    fn paint_view_list(&self, p: &mut dyn Painter, l: &Layout, hits: &mut Vec<(Rect, Hit)>) {
+        let th = &self.theme;
         let cols = list_columns(l.list.w);
         widgets::table_header(p, th, l.list.x, l.list.y, l.list.w, &cols, Some(widgets::TableSort {
             column: match self.sort {
@@ -874,58 +1008,100 @@ impl Model {
             },
             ascending: self.asc,
         }));
-
-        // Erreur de lecture : message au lieu de la liste.
-        if let Some(err) = &self.error {
-            let t = yaor_ui::fit_text(p, err, (l.list.w - 24).max(1), 11, Weight::Regular);
-            p.text(&t, l.list.x + 12, l.list.y + widgets::TABLE_HEADER_H + 12, 11, Weight::Regular, th.text_muted);
+        if self.paint_empty_state(p, l) {
             return;
         }
-        if self.entries.is_empty() {
-            let msg = if self.filter.is_empty() {
-                "Dossier vide"
-            } else {
-                "Aucun résultat"
-            };
-            p.text(msg, l.list.x + 12, l.list.y + widgets::TABLE_HEADER_H + 12, 11, Weight::Regular, th.text_muted);
-            return;
-        }
-
-        // Rangées (défilement par rangées — palier 1).
-        let vis = ((l.list.h - widgets::TABLE_HEADER_H) / ROW_H).max(0);
+        let vis = self.visible_count_l(l.list);
         let rows_y = l.list.y + widgets::TABLE_HEADER_H;
         let xs = widgets::table_col_x(l.list.x, &cols);
-        for (i, e) in self.entries.iter().enumerate().skip(self.scroll_row).take(vis as usize) {
-            let y = rows_y + (i - self.scroll_row) as i32 * ROW_H;
+        for (i, e) in self.entries.iter().enumerate().skip(self.scroll_top).take(vis) {
+            let y = rows_y + (i - self.scroll_top) as i32 * ROW_H;
             let selected = self.selected == Some(i);
             if selected {
                 p.fill_rect(Rect { x: l.list.x, y, w: l.list.w, h: ROW_H }, widgets::tint(th.accent, 0x1A));
                 p.fill_rect(Rect { x: l.list.x, y: y + 4, w: 2, h: ROW_H - 8 }, th.accent);
             }
-            // Icône dossier / fichier.
             p.icon(if e.is_dir { Icon::Folder } else { Icon::Document }, xs[0] + 10, y + (ROW_H - 14) / 2, 14, if e.is_dir { th.accent } else { th.text_gray });
             let name = yaor_ui::fit_text(p, &e.name, (cols[0].w - 34).max(1), 12, Weight::Regular);
             p.text(&name, xs[0] + 30, y + (ROW_H - 14) / 2, 12, Weight::Regular, th.text_fg);
-            // Date (texte).
             let date = fmt_datetime(e.mtime);
             p.text(&date, xs[1] + 10, y + (ROW_H - 14) / 2, 12, Weight::Regular, th.text_gray);
-            // Taille (chiffres tabulaires, alignés à droite).
             let size = fmt_size(e.size, e.is_dir);
             let sw = widgets::tabular_width(p, &size, 12, Weight::Regular);
             widgets::draw_tabular(p, &size, xs[2] + cols[2].w - 10 - sw, y + (ROW_H - 14) / 2, 12, Weight::Regular, th.text_gray);
-            // Filet de séparation.
             p.fill_rect(Rect { x: l.list.x + 10, y: y + ROW_H - 1, w: l.list.w - 20, h: 1 }, widgets::hairline(0x0A));
             hits.push((Rect { x: l.list.x, y, w: l.list.w, h: ROW_H }, Hit::Row(i)));
         }
+        self.paint_scroll_thumb(p, Rect { x: l.list.x, y: rows_y, w: l.list.w, h: (l.list.h - widgets::TABLE_HEADER_H).max(0) }, vis);
+    }
 
-        // Piste de défilement (minimaliste : indicatif — palier 1).
-        let max = self.max_scroll(vis as usize);
-        if max > 0 {
-            let track_h = l.list.h - widgets::TABLE_HEADER_H;
-            let thumb_h = ((vis as f64 / (self.entries.len() as f64)) * track_h as f64).max(24.0) as i32;
-            let thumb_y = l.list.y + widgets::TABLE_HEADER_H + (self.scroll_row as f64 / max as f64 * (track_h - thumb_h) as f64) as i32;
-            p.fill_rect(Rect { x: l.list.x + l.list.w - 5, y: thumb_y, w: 3, h: thumb_h }, widgets::tint(th.text_muted, 0x40));
+    /// Vue icônes : grille de tuiles 96 × 112 (icône 24, libellé deux
+    /// lignes centré), écart 18 ; sélection = tuile teintée.
+    fn paint_view_icons(&self, p: &mut dyn Painter, l: &Layout, hits: &mut Vec<(Rect, Hit)>) {
+        let th = &self.theme;
+        if self.paint_empty_state(p, l) {
+            return;
         }
+        let cols = self.icon_cols_l(l.list.w);
+        let vis = self.visible_count_l(l.list);
+        let pitch_x = ICON_TILE_W + ICON_GAP;
+        let pitch_y = ICON_TILE_H + ICON_GAP;
+        for (i, e) in self.entries.iter().enumerate().skip(self.scroll_top).take(vis) {
+            let slot = i - self.scroll_top;
+            let cx = l.list.x + ICON_PAD + (slot % cols) as i32 * pitch_x;
+            let cy = l.list.y + ICON_PAD + (slot / cols) as i32 * pitch_y;
+            let tile = Rect { x: cx, y: cy, w: ICON_TILE_W, h: ICON_TILE_H };
+            if self.selected == Some(i) {
+                p.fill_rrect(tile, 8, widgets::tint(th.accent, 0x1A));
+            }
+            p.icon(
+                if e.is_dir { Icon::Folder } else { Icon::Document },
+                cx + (ICON_TILE_W - ICON_GLYPH) / 2,
+                cy + 14,
+                ICON_GLYPH,
+                if e.is_dir { th.accent } else { th.text_gray },
+            );
+            // Libellé sur deux lignes, centré (planche 06).
+            let lines = yaor_ui::wrap_text(p, &e.name, ICON_TILE_W - 8, 10, Weight::Regular, 2);
+            let mut ly = cy + 14 + ICON_GLYPH + 8;
+            for line in &lines {
+                let lw = p.text_width(line, 10, Weight::Regular);
+                p.text(line, cx + (ICON_TILE_W - lw).max(0) / 2, ly, 10, Weight::Regular, th.text_fg);
+                ly += 13;
+            }
+            hits.push((tile, Hit::Row(i)));
+        }
+        self.paint_scroll_thumb(p, l.list, vis);
+    }
+
+    /// Vue compacte : lignes 24, densité maximale (icône + nom + date),
+    /// sans filet ni colonne de taille.
+    fn paint_view_compact(&self, p: &mut dyn Painter, l: &Layout, hits: &mut Vec<(Rect, Hit)>) {
+        let th = &self.theme;
+        if self.paint_empty_state(p, l) {
+            return;
+        }
+        let vis = self.visible_count_l(l.list);
+        for (i, e) in self.entries.iter().enumerate().skip(self.scroll_top).take(vis) {
+            let y = l.list.y + (i - self.scroll_top) as i32 * ROW_COMPACT;
+            if self.selected == Some(i) {
+                p.fill_rect(Rect { x: l.list.x, y, w: l.list.w, h: ROW_COMPACT }, widgets::tint(th.accent, 0x1A));
+            }
+            p.icon(
+                if e.is_dir { Icon::Folder } else { Icon::Document },
+                l.list.x + 8,
+                y + (ROW_COMPACT - 14) / 2,
+                14,
+                if e.is_dir { th.accent } else { th.text_gray },
+            );
+            let date = fmt_datetime(e.mtime);
+            let dw = p.text_width(&date, 10, Weight::Regular);
+            let name = yaor_ui::fit_text(p, &e.name, (l.list.w - 40 - dw).max(1), 12, Weight::Regular);
+            p.text(&name, l.list.x + 28, y + (ROW_COMPACT - 14) / 2, 12, Weight::Regular, th.text_fg);
+            p.text(&date, l.list.x + l.list.w - 10 - dw, y + (ROW_COMPACT - 12) / 2, 10, Weight::Regular, th.text_muted);
+            hits.push((Rect { x: l.list.x, y, w: l.list.w, h: ROW_COMPACT }, Hit::Row(i)));
+        }
+        self.paint_scroll_thumb(p, l.list, vis);
     }
 
     fn paint_preview(&self, p: &mut dyn Painter, l: &Layout, hits: &mut Vec<(Rect, Hit)>) {
@@ -1029,6 +1205,19 @@ impl Model {
                 ],
                 vec![MenuItem::New(NewKind::Folder), MenuItem::New(NewKind::Document)],
                 190,
+            ),
+            MenuKind::View => (
+                vec![
+                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Liste détaillée", shortcut: "", checked: self.view == ViewMode::List }),
+                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Icônes", shortcut: "", checked: self.view == ViewMode::Icons }),
+                    widgets::MenuEntry::Row(widgets::MenuRow { label: "Compacte", shortcut: "", checked: self.view == ViewMode::Compact }),
+                ],
+                vec![
+                    MenuItem::View(ViewMode::List),
+                    MenuItem::View(ViewMode::Icons),
+                    MenuItem::View(ViewMode::Compact),
+                ],
+                180,
             ),
         };
         let seps = entries.iter().filter(|e| matches!(e, widgets::MenuEntry::Sep)).count();
@@ -1182,6 +1371,8 @@ pub struct Layout {
     /// Bouton « Nouveau » (barre de commandes, à gauche — planche 06).
     pub new_btn: Rect,
     pub sort_btn: Rect,
+    /// Bouton « Affichage » (modes de vue — planche 06, à droite de Trier).
+    pub view_btn: Rect,
     pub nav: Rect,
     pub list: Rect,
     pub preview: Rect,
@@ -1210,8 +1401,10 @@ pub fn layout(w: i32, h: i32) -> Layout {
     // « Nouveau » à gauche (planche 06 : 96 × 30 à (12,7)) ; la primitive
     // du socle porte sa hauteur (34) centrée dans la barre de 44.
     let new_btn = Rect { x: 12, y: (CMD_H - widgets::BUTTON_H) / 2, w: 96, h: widgets::BUTTON_H };
-    let sort_btn = Rect { x: w - 12 - 80, y: (CMD_H - 30) / 2, w: 80, h: 30 };
-    Layout { crumb, back, fwd, up, search, new_btn, sort_btn, nav, list, preview, status }
+    // « Affichage » à droite (planche 06), « Trier » à sa gauche.
+    let view_btn = Rect { x: w - 12 - 90, y: (CMD_H - 30) / 2, w: 90, h: 30 };
+    let sort_btn = Rect { x: view_btn.x - 8 - 80, y: (CMD_H - 30) / 2, w: 80, h: 30 };
+    Layout { crumb, back, fwd, up, search, new_btn, sort_btn, view_btn, nav, list, preview, status }
 }
 
 /// Colonnes de la liste : NOM (flexible), MODIFIÉ LE, TAILLE.
@@ -1465,8 +1658,8 @@ mod tests {
     }
 
     /// `YAOR_PREVIEW_DIR=/tmp/x cargo test -p yaor-explorateur apercu` :
-    /// l'explorateur sur un dossier échantillon, pour la revue visuelle
-    /// hors QEMU (même convention que yaor-dock / yaor-ui).
+    /// l'explorateur sur un dossier échantillon, dans les TROIS vues
+    /// (liste / icônes / compacte), pour la revue visuelle hors QEMU.
     #[test]
     fn apercu_explorateur() {
         let Ok(dir) = std::env::var("YAOR_PREVIEW_DIR") else {
@@ -1487,21 +1680,96 @@ mod tests {
         assert!(m.entries[0].is_dir, "tri : dossiers d'abord");
 
         let (w, h) = (PREF_W, PREF_H);
+        std::fs::create_dir_all(&dir).unwrap();
+        for (view, name) in [
+            (ViewMode::List, "explorateur-liste"),
+            (ViewMode::Icons, "explorateur-icones"),
+            (ViewMode::Compact, "explorateur-compacte"),
+        ] {
+            m.set_view(view);
+            let mut buf = vec![0u8; (w * h * 4) as usize];
+            m.draw(&mut buf, w, h);
+            // Fenêtre opaque : volet de navigation et contenu peints.
+            let mid = ((h / 2) * w) as usize * 4;
+            assert_eq!(buf[mid + 100 * 4 + 3], 255, "{name} : volet peint");
+            assert_eq!(buf[mid + (w / 2) as usize * 4 + 3], 255, "{name} : contenu peint");
+            let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
+            for px in buf.chunks_exact(4) {
+                out.extend_from_slice(&[px[2], px[1], px[0]]);
+            }
+            std::fs::write(format!("{dir}/{name}.ppm"), out).unwrap();
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn geometrie_des_trois_vues() {
+        let (w, h) = (PREF_W, PREF_H);
+        let l = layout(w, h);
+        let root = dossier_test("vues");
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        // Assez d'entrées pour défiler (30 fichiers).
+        for i in 0..30 {
+            std::fs::write(root.join(format!("f{i:02}.txt")), b"x").unwrap();
+        }
+        m.load();
+        assert!(m.entries.len() >= 30);
+
+        // Liste : lignes de 30 sous l'en-tête.
+        m.set_view(ViewMode::List);
+        assert_eq!(m.visible_count(w, h), ((l.list.h - widgets::TABLE_HEADER_H) / ROW_H) as usize);
+        // Compacte : lignes de 24, sans en-tête.
+        m.set_view(ViewMode::Compact);
+        assert_eq!(m.visible_count(w, h), (l.list.h / ROW_COMPACT) as usize);
+        // Icônes : grille de tuiles (colonnes déduites de la largeur).
+        m.set_view(ViewMode::Icons);
+        let cols = ((l.list.w - 2 * ICON_PAD + ICON_GAP) / (ICON_TILE_W + ICON_GAP)) as usize;
+        let rows = ((l.list.h - 2 * ICON_PAD + ICON_GAP) / (ICON_TILE_H + ICON_GAP)) as usize;
+        assert_eq!(m.visible_count(w, h), rows * cols);
+        assert!(cols >= 2, "la grille tient au moins deux colonnes");
+
+        // Défilement : maximum = entrées - visibles, borné à 0.
+        m.set_view(ViewMode::List);
+        let vis = m.visible_count(w, h);
+        assert_eq!(m.max_scroll(vis) as usize, m.entries.len() - vis);
+        m.scroll_by(5, vis);
+        assert_eq!(m.scroll_top, 5);
+        m.scroll_by(-100, vis);
+        assert_eq!(m.scroll_top, 0, "borné à zéro");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn set_view_reinitialise_le_defilement() {
+        let root = dossier_test("vue-scroll");
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        m.scroll_top = 7;
+        m.set_view(ViewMode::Icons);
+        assert_eq!(m.scroll_top, 0, "le changement de vue repart de zéro");
+        m.scroll_top = 3;
+        m.set_view(ViewMode::Icons); // même vue : inchangé
+        assert_eq!(m.scroll_top, 3);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn vue_icones_menu_contextuel_sur_tuile() {
+        let root = dossier_test("vue-ic");
+        let mut m = Model::new(Theme::CANONIQUE, root.clone());
+        let (w, h) = (PREF_W, PREF_H);
+        m.set_view(ViewMode::Icons);
         let mut buf = vec![0u8; (w * h * 4) as usize];
         m.draw(&mut buf, w, h);
-
-        // Zones peintes (fenêtre opaque) : volet de navigation à gauche,
-        // contenu de liste au centre — les deux portent un alpha plein.
-        let mid = ((h / 2) * w) as usize * 4;
-        assert_eq!(buf[mid + 100 * 4 + 3], 255, "volet de navigation peint");
-        assert_eq!(buf[mid + (w / 2) as usize * 4 + 3], 255, "liste peinte");
-
-        let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
-        for px in buf.chunks_exact(4) {
-            out.extend_from_slice(&[px[2], px[1], px[0]]);
+        // Clic droit au centre de la première tuile → menu sur l'entrée 0.
+        let l = layout(w, h);
+        let x = l.list.x + ICON_PAD + ICON_TILE_W / 2;
+        let y = l.list.y + ICON_PAD + ICON_TILE_H / 2;
+        m.context_menu_at(x, y);
+        match m.menu {
+            Some(MenuState { kind: MenuKind::Ctx(0), .. }) => {}
+            other => panic!("menu contextuel sur la tuile 0 : {other:?}"),
         }
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(format!("{dir}/explorateur.ppm"), out).unwrap();
         let _ = std::fs::remove_dir_all(&root);
     }
 

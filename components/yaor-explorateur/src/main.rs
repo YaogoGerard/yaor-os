@@ -224,6 +224,10 @@ impl App {
                 let l = ui::layout(w, h);
                 self.model.open_menu(ui::MenuKind::Sort, l.sort_btn.x + l.sort_btn.w - 180, l.sort_btn.y + l.sort_btn.h + 4);
             }
+            ui::Hit::ViewBtn => {
+                let l = ui::layout(w, h);
+                self.model.open_menu(ui::MenuKind::View, l.view_btn.x + l.view_btn.w - 180, l.view_btn.y + l.view_btn.h + 4);
+            }
             ui::Hit::Open => {
                 self.model.open_selected();
                 self.sync_title();
@@ -257,6 +261,10 @@ impl App {
                 ui::CtxAction::Delete => self.model.open_delete(),
             },
             ui::MenuItem::New(kind) => self.model.open_new(kind),
+            ui::MenuItem::View(view) => {
+                self.model.set_view(view);
+                eprintln!("{PROG}: [{:.3}] vue : {:?}", uptime(), view);
+            }
         }
     }
 
@@ -320,16 +328,19 @@ impl PointerHandler for App {
                     // Pas de survol au palier 1 (sélection seulement).
                 }
                 PointerEventKind::Axis { vertical, .. } => {
-                    // Défilement par rangées (palier 1) : pas discret,
-                    // sinon signe du pas absolu (sources continues).
+                    // Défilement : un cran = une rangée (une entrée en
+                    // liste/compacte, une ligne de tuiles en icônes) ; pas
+                    // discret, sinon signe du pas absolu (sources continues).
                     let rows = if vertical.discrete != 0 {
                         vertical.discrete
                     } else {
                         vertical.absolute.signum() as i32
                     };
                     if rows != 0 {
-                        let vis = self.model.visible_rows(self.width as i32, self.height as i32);
-                        self.model.scroll_by(rows, vis);
+                        let w = self.width as i32;
+                        let vis = self.model.visible_count(w, self.height as i32);
+                        let step = self.model.scroll_step(w);
+                        self.model.scroll_by(rows * step, vis);
                         self.draw();
                     }
                 }
@@ -403,7 +414,7 @@ impl KeyboardHandler for App {
         }
         let w = self.width as i32;
         let h = self.height as i32;
-        let vis = self.model.visible_rows(w, h);
+        let vis = self.model.visible_count(w, h);
         match event.keysym {
             Keysym::Up => self.model.move_sel(-1, vis),
             Keysym::Down => self.model.move_sel(1, vis),
