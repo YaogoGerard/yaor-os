@@ -10,7 +10,8 @@
 // applications épinglées (toujours visibles, même fermées) et les
 // applications ouvertes non épinglées — une tuile par app_id, comme macOS.
 // Clic sur une application fermée = lancement ; ouverte = restauration si
-// minimisée puis activation ; l'emblème ouvre le lanceur fuzzel. Un point
+// minimisée puis activation ; l'emblème ouvre le lanceur (rôle `launcher`,
+// défaut yaor-spotlight — ADR-034). Un point
 // ambre sous la tuile marque l'application focusée. Rendu logiciel wl_shm
 // Argb8888 **prémultiplié** : la barre est arrondie sur fond transparent
 // (yaor-ui, étape 2).
@@ -201,6 +202,9 @@ struct Dock {
 
     /// Palette `[theme]` et emblème `logo.path` (assets chargés une fois).
     theme: Theme,
+    /// Binaire du rôle `launcher` (`[clients]`, défaut yaor-spotlight) :
+    /// l'emblème du dock l'ouvre au clic (ADR-034).
+    launcher: String,
     emblem: Option<Vec<u8>>,
     emblem_px: u32,
 
@@ -323,7 +327,7 @@ fn paint_dock(
                     tx,
                     ty,
                     size,
-                    yaor_ui::app_style("fuzzel"),
+                    yaor_ui::app_style("yaor-spotlight"),
                     0xFFFFFFFF,
                 ),
             }
@@ -669,6 +673,7 @@ impl Dock {
     fn reload_config(&mut self) {
         let (cfg, src) = yaor_config::DesktopConfig::load();
         self.theme = Theme::from_config(&cfg.theme);
+        self.launcher = cfg.clients.for_profile(cfg.profile.name).launcher.clone();
         self.anim_on = cfg.theme.anim_ms > 0;
         GLASS.configure(
             &cfg.theme,
@@ -706,9 +711,10 @@ impl Dock {
         tiles(&self.entries).len()
     }
 
-    /// Clic sur une tuile : emblème = lanceur d'applications (fuzzel, rôle
-    /// « Spotlight/Launchpad »), application ouverte = restauration si
-    /// minimisée puis activation, application épinglée fermée = lancement.
+    /// Clic sur une tuile : emblème = lanceur d'applications (rôle
+    /// `launcher`, défaut yaor-spotlight — ADR-034), application ouverte =
+    /// restauration si minimisée puis activation, application épinglée
+    /// fermée = lancement.
     fn click(&mut self, x: f64) {
         let apps = tiles(&self.entries);
         let Some(idx) = self.geom.hit(apps.len(), x) else {
@@ -716,7 +722,11 @@ impl Dock {
             return;
         };
         if idx == 0 {
-            self.launch("fuzzel");
+            if self.launcher.is_empty() {
+                eprintln!("{PROG}: [{:.3}] dock : rôle launcher désactivé", uptime());
+            } else {
+                self.launch(&self.launcher);
+            }
             return;
         }
         let Some(tile) = apps.get(idx - 1) else {
@@ -1312,6 +1322,7 @@ fn main() -> std::process::ExitCode {
         active_app: None,
         ind_t0: None,
         anim_on: cfg.theme.anim_ms > 0,
+        launcher: cfg.clients.for_profile(cfg.profile.name).launcher.clone(),
         qh: qh.clone(),
         visible,
         pool,

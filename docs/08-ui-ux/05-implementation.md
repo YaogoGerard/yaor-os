@@ -13,8 +13,9 @@ Ce document relie la conception d'interface au code. Il ne remplace ni
 desktop.toml ([theme])
   -> yaor-config (lecture, bornes, défauts)
   -> yaor-ui (Painter, icônes, verre, typographie)
-  -> composants (panel, dock, notifications, centre, sélecteur, réglages) ;
-     lanceur = `fuzzel`, client tiers hors `yaor-ui` (ADR-030)
+  -> composants (panel, dock, notifications, centre, sélecteur, réglages,
+     lanceur) ; lanceur = `yaor-spotlight` (natif, ADR-034 — `fuzzel` en
+     surcharge, ADR-030)
   -> Wayland (wl_shm, layer-shell, wp_viewporter)
 ```
 
@@ -50,8 +51,8 @@ Aucune de ces valeurs n'est dupliquée dans un composant.
 - Un client lit la configuration à son démarrage et à chaque SIGHUP.
 - Un outil superposé crée un bouchon 1×1 + une carte ; jamais un tampon plein écran.
 - Une fonction indisponible est masquée ou signalée ; aucun repli silencieux.
-- Le centre et le sélecteur refusent une seconde instance (`yaor_sys::single_instance`) ;
-  `fuzzel` applique sa propre unicité ; les autres outils n'ont pas de garde locale.
+- Le centre, le sélecteur et le lanceur (`yaor-spotlight`) refusent une seconde
+  instance (`yaor_sys::single_instance`) ; les autres outils n'ont pas de garde locale.
 - Le compositor lance les surfaces du profil (panel, dock) ; les clients ne se lancent pas
   entre eux.
 

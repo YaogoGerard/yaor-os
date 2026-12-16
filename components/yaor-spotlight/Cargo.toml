@@ -1,0 +1,47 @@
+# yaor-spotlight — lanceur d'applications natif YAOR (ADR-034, maquette
+# `cupertino/05` : « Spotlight 640 × 400, rayon 16, rangée 44 · rayon 8 »).
+# Remplace le rôle `launcher` (fuzzel) : recherche d'applications (.desktop)
+# au clavier, lancement sur Entrée. Carte verre posée au centre via
+# yaor-overlay (bouchon 1×1 + carte, ADR-029). Modèle et rendu purs
+# (`ui.rs`, testés) ; `main.rs` = Wayland.
+#
+# Membre du workspace des composants internes (components/) — dépendances
+# externes : arbre vendu de Smithay 0.7.0 (ADR-018), comme yaor-switcher.
+[package]
+name = "yaor-spotlight"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies.smithay-client-toolkit]
+version = "0.19.2"
+
+[dependencies.wayland-client]
+version = "0.31"
+
+# wp_viewporter : le bouchon yaor-overlay étire un tampon 1×1 (ADR-029).
+[dependencies.wayland-protocols]
+version = "0.32"
+features = ["client"]
+
+[dependencies.libc]
+version = "0.2"
+
+[dependencies.yaor-config]
+path = "../yaor-config"
+
+[dependencies.yaor-ui]
+path = "../yaor-ui"
+
+# Catalogue d'applications (.desktop) + icônes réelles (rôle `applications`).
+[dependencies.yaor-assets]
+path = "../yaor-assets"
+
+# Instance unique (pas deux Spotlight empilés).
+[dependencies.yaor-sys]
+path = "../yaor-sys"
+
+# Bouchon + carte (squelette des outils superposés, ADR-029).
+[dependencies.yaor-overlay]
+path = "../yaor-overlay"

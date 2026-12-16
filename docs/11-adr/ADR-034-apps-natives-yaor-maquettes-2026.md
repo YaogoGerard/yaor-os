@@ -98,3 +98,22 @@ tiers **en attendant leurs versions natives** (Spotlight — planche `cupertino/
 — et terminal) : les supprimer dejarait ces rôles vides. La bascule suivra à
 parité, comme pour `files`. La revalidation QEMU de l'explorateur (reconstruction
 d'ISO) reste requise avant production.
+
+## Note du 16/12/2026 — bascule du rôle `launcher`
+
+Le Spotlight natif (`yaor-spotlight`, planche `cupertino/05`) tient le palier 1
+du rôle `launcher` : carte verre 640 × 400 (rayon 16, ombre `0 24 60`), recherche
+d'applications dans le catalogue `.desktop` (yaor-assets), navigation clavier
+(↑/↓, Entrée lance, Échap ferme), clic dehors = fermeture, instance unique.
+Comme fuzzel, il est lancé par le compositor via le rôle `[clients] launcher`
+(`keys.launcher`, Mod+Space) — le compositor n'a pas changé de mécanique.
+
+**`[clients] launcher` bascule de `fuzzel` à `yaor-spotlight`** (défaut compilé
+et `default.toml` ; surcharge `fuzzel`/`anyrun` toujours possible, chaîne vide =
+raccourci désactivé). Le dock ouvre désormais le rôle (plus de « fuzzel » en dur
+sur l'emblème). Le style d'icône du socle couvre `yaor-spotlight` (même famille
+que fuzzel).
+
+Hors périmètre (paliers suivants, comme convenu) : recherche de fichiers et
+actions (« ouvrir un terminal ici ») dans Spotlight. Le rôle `terminal` (rio)
+reste à basculer. La revalidation QEMU du lot (ISO) reste requise.

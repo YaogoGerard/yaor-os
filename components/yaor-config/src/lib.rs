@@ -277,7 +277,9 @@ impl Default for ClientsConfig {
             notifications: "yaor-notifyd".to_string(),
             dock: "yaor-dock".to_string(),
             widget: "yaor-widget".to_string(),
-            launcher: "fuzzel".to_string(),
+            // Lanceur YAOR natif (ADR-034 — maquette cupertino/05) ;
+            // fuzzel/anyrun restent disponibles en surcharge.
+            launcher: "yaor-spotlight".to_string(),
             terminal: "rio".to_string(),
             // Explorateur YAOR natif (ADR-034 — apps natives d'après les
             // maquettes 2026) ; Luciole reste disponible en surcharge.
@@ -943,10 +945,11 @@ mod tests {
 
     #[test]
     fn clients_lanceur_defaut_et_surcharge() {
-        // Défaut : fuzzel (client tiers, rôle launcher) ; surcharge possible,
-        // chaîne vide = raccourci désactivé.
+        // Défaut : yaor-spotlight (natif YAOR, ADR-034 — maquette
+        // cupertino/05) ; surcharge possible (fuzzel/anyrun), chaîne vide
+        // = raccourci désactivé.
         let cfg = DesktopConfig::parse_str("").unwrap();
-        assert_eq!(cfg.clients.for_profile(None).launcher, "fuzzel");
+        assert_eq!(cfg.clients.for_profile(None).launcher, "yaor-spotlight");
         let cfg = DesktopConfig::parse_str("[clients]\nlauncher = \"anyrun\"\n").unwrap();
         assert_eq!(cfg.clients.for_profile(None).launcher, "anyrun");
         let cfg = DesktopConfig::parse_str("[clients]\nlauncher = \"\"\n").unwrap();

@@ -167,10 +167,11 @@ dock = "yaor-dock"
 # carte posée sur le bureau en haut à droite (jetons « Widget » : 340 de
 # large, rounded 16). La géométrie vient des jetons — pas de champ ici.
 widget = "yaor-widget"
-# Lanceur d'applications (Mod+Space) : fuzzel (codeberg/dnkl, MIT) tient le
-# rôle — Wayland natif, lit les .desktop, rendu cairo/pango. Chaîne vide
+# Lanceur d'applications (Mod+Space) : yaor-spotlight tient le rôle —
+# carte verre « Spotlight » de la maquette cupertino/05, recherche dans
+# le catalogue .desktop (yaor-assets), instance unique. Chaîne vide
 # désactive le raccourci.
-launcher = "fuzzel"
+launcher = "yaor-spotlight"
 # Émulateur de terminal (tuile « Terminal » du menu) : Rio (MIT, Rust) tient
 # le rôle — émulateur GPU complet, Wayland natif. Chaîne vide laisse la
 # tuile inerte.

@@ -777,7 +777,8 @@ impl Tool {
     pub fn command(self) -> (&'static str, &'static [&'static str]) {
         match self {
             // Le lanceur est un rôle de [clients] : run_action le résout dans
-            // la configuration (fuzzel par défaut). Aucun binaire en dur ici.
+            // la configuration (yaor-spotlight par défaut — ADR-034).
+            // Aucun binaire en dur ici.
             Tool::Launcher => ("", &[]),
             Tool::Center => ("yaor-center", &[]),
             Tool::Overview => ("yaor-switcher", &["--overview"]),
@@ -914,8 +915,9 @@ pub fn run_action(state: &mut Yaor, action: Action) {
     match action {
         Action::Tool(tool) => {
             let socket = state.socket_name.clone();
-            // Le lanceur est un rôle de [clients] : un client open source
-            // (fuzzel…) peut le tenir sans recompiler le compositor. Les
+            // Le lanceur est un rôle de [clients] : un client (yaor-spotlight
+            // par défaut, fuzzel… en surcharge) peut le tenir sans
+            // recompiler le compositor. Les
             // autres outils (centre, sélecteur) restent les clients YAOR —
             // ils consomment les protocoles privés du bureau.
             if tool == Tool::Launcher {
