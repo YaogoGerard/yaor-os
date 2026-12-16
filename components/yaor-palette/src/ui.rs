@@ -36,7 +36,8 @@ const FOOT_H: i32 = 22;
 /// yaor-overlay — écart consigné).
 pub const MAX_VISIBLE: usize = 8;
 /// Hauteur de la carte : champ + catégories + 8 commandes + pied.
-pub const CARD_H: i32 = PAD + FIELD_H + 4 + CAT_H + 4 + MAX_VISIBLE as i32 * CMD_H + 4 + FOOT_H + PAD;
+pub const CARD_H: i32 =
+    PAD + FIELD_H + 4 + CAT_H + 4 + MAX_VISIBLE as i32 * CMD_H + 4 + FOOT_H + PAD;
 /// Ombre — planche : `0 24 60 #000000B3`.
 const SHADOW_BLUR: i32 = 60;
 const SHADOW_OFFSET: i32 = 24;
@@ -115,7 +116,13 @@ pub enum Outcome {
 
 impl Palette {
     pub fn new(workspaces: Vec<String>, apps: Vec<AppEntry>) -> Palette {
-        Palette { query: String::new(), category: Category::Tout, selected: 0, workspaces, apps }
+        Palette {
+            query: String::new(),
+            category: Category::Tout,
+            selected: 0,
+            workspaces,
+            apps,
+        }
     }
 
     /// Lignes affichées : catégorie (filtre) + requête (sous-chaîne
@@ -133,10 +140,18 @@ impl Palette {
                 // Alias « espace ws bureau » : la requête « espace »
                 // trouve toutes les lignes (planche : « Alias et mots… »).
                 if hit(&bascule, "espace ws bureau", &needle) {
-                    v.push(Item { cmd: Cmd::Workspace(i), label: bascule, shortcut: spec.clone() });
+                    v.push(Item {
+                        cmd: Cmd::Workspace(i),
+                        label: bascule,
+                        shortcut: spec.clone(),
+                    });
                 }
                 if hit(&envoi, "espace ws envoyer fenetre", &needle) {
-                    v.push(Item { cmd: Cmd::Send(i), label: envoi, shortcut: spec.clone() });
+                    v.push(Item {
+                        cmd: Cmd::Send(i),
+                        label: envoi,
+                        shortcut: spec.clone(),
+                    });
                 }
             }
         }
@@ -205,15 +220,33 @@ impl Palette {
         if count <= MAX_VISIBLE {
             return (0, count);
         }
-        let start = self.selected.saturating_sub(MAX_VISIBLE / 2).min(count - MAX_VISIBLE);
+        let start = self
+            .selected
+            .saturating_sub(MAX_VISIBLE / 2)
+            .min(count - MAX_VISIBLE);
         (start, start + MAX_VISIBLE)
     }
 
     /// (carte, champ, catégorie, rangées, pied) — coordonnées écran.
     pub fn layout(&self, sw: i32) -> (Rect, Rect, Rect, Vec<(usize, Rect)>, Rect) {
-        let card = Rect { x: (sw - CARD_W) / 2, y: TOP, w: CARD_W, h: CARD_H };
-        let field = Rect { x: card.x + PAD, y: card.y + PAD, w: card.w - 2 * PAD, h: FIELD_H };
-        let cats = Rect { x: card.x + PAD, y: field.y + field.h + 4, w: card.w - 2 * PAD, h: CAT_H };
+        let card = Rect {
+            x: (sw - CARD_W) / 2,
+            y: TOP,
+            w: CARD_W,
+            h: CARD_H,
+        };
+        let field = Rect {
+            x: card.x + PAD,
+            y: card.y + PAD,
+            w: card.w - 2 * PAD,
+            h: FIELD_H,
+        };
+        let cats = Rect {
+            x: card.x + PAD,
+            y: field.y + field.h + 4,
+            w: card.w - 2 * PAD,
+            h: CAT_H,
+        };
         let n = self.results().len();
         let (a, b) = self.visible_window(n);
         let rows_y = cats.y + cats.h + 4;
@@ -244,7 +277,12 @@ impl Palette {
         let (_, _, cats, _, _) = self.layout(sw);
         let w = cats.w / Category::ALL.len() as i32;
         let i = Category::ALL.iter().position(|x| *x == c).unwrap_or(0);
-        Rect { x: cats.x + i as i32 * w, y: cats.y, w, h: CAT_H }
+        Rect {
+            x: cats.x + i as i32 * w,
+            y: cats.y,
+            w,
+            h: CAT_H,
+        }
     }
 
     /// Ce que le pointeur a touché : catégorie ou ligne (Err(true) :
@@ -281,12 +319,32 @@ impl Palette {
         // l'invite ne cite que l'exécutable.
         p.fill_rrect(field, RADIUS - 4, th.surface_content);
         p.stroke_rrect(field, RADIUS - 4, 1, hairline(0x14));
-        p.icon(Icon::Search, field.x + 12, field.y + (FIELD_H - 16) / 2, 16, th.text_muted);
+        p.icon(
+            Icon::Search,
+            field.x + 12,
+            field.y + (FIELD_H - 16) / 2,
+            16,
+            th.text_muted,
+        );
         if self.query.is_empty() {
-            p.text("Essayez « espace » ou « firefox »…", field.x + 36, field.y + (FIELD_H - 14) / 2, 12, Weight::Regular, th.text_muted);
+            p.text(
+                "Essayez « espace » ou « firefox »…",
+                field.x + 36,
+                field.y + (FIELD_H - 14) / 2,
+                12,
+                Weight::Regular,
+                th.text_muted,
+            );
         } else {
             let q = fit_text(p, &self.query, (field.w - 44).max(1), 13, Weight::Regular);
-            p.text(&q, field.x + 36, field.y + (FIELD_H - 14) / 2, 13, Weight::Regular, th.text_fg);
+            p.text(
+                &q,
+                field.x + 36,
+                field.y + (FIELD_H - 14) / 2,
+                13,
+                Weight::Regular,
+                th.text_fg,
+            );
         }
 
         // Rangée de catégories (32) : active = accent.
@@ -294,12 +352,39 @@ impl Palette {
             let r = self.category_rect(sw, c);
             let active = c == self.category;
             let lab = c.label();
-            let w = p.text_width(lab, 11, if active { Weight::Bold } else { Weight::Regular });
+            let w = p.text_width(
+                lab,
+                11,
+                if active {
+                    Weight::Bold
+                } else {
+                    Weight::Regular
+                },
+            );
             let cx = r.x + (r.w - w) / 2;
-            p.text(lab, cx, r.y + (CAT_H - 12) / 2, 11, if active { Weight::Bold } else { Weight::Regular }, if active { th.accent } else { th.text_muted });
+            p.text(
+                lab,
+                cx,
+                r.y + (CAT_H - 12) / 2,
+                11,
+                if active {
+                    Weight::Bold
+                } else {
+                    Weight::Regular
+                },
+                if active { th.accent } else { th.text_muted },
+            );
             if active {
                 // Filet sous la catégorie active.
-                p.fill_rect(Rect { x: r.x + 8, y: r.y + CAT_H - 2, w: r.w - 16, h: 2 }, th.accent);
+                p.fill_rect(
+                    Rect {
+                        x: r.x + 8,
+                        y: r.y + CAT_H - 2,
+                        w: r.w - 16,
+                        h: 2,
+                    },
+                    th.accent,
+                );
             }
         }
 
@@ -314,10 +399,19 @@ impl Palette {
             let w = p.text_width(&msg, 12, Weight::Regular);
             let top = cats.y + cats.h + 4;
             let bottom = foot.y;
-            p.text(&msg, card.x + (card.w - w) / 2, top + (bottom - top) / 2, 12, Weight::Regular, th.text_gray);
+            p.text(
+                &msg,
+                card.x + (card.w - w) / 2,
+                top + (bottom - top) / 2,
+                12,
+                Weight::Regular,
+                th.text_gray,
+            );
         }
         for (i, r) in &rows {
-            let Some(item) = results.get(*i) else { continue };
+            let Some(item) = results.get(*i) else {
+                continue;
+            };
             let sel = *i == self.selected;
             if sel {
                 // Sélection clavier : teinte accent + filet (convention
@@ -329,19 +423,46 @@ impl Palette {
                 Cmd::Workspace(_) | Cmd::Send(_) => Icon::Window,
                 Cmd::Launch(app) => app_style(&app.name).icon,
             };
-            p.icon(icon, r.x + 8, r.y + (CMD_H - 14) / 2, 14, if sel { th.accent } else { th.text_muted });
+            p.icon(
+                icon,
+                r.x + 8,
+                r.y + (CMD_H - 14) / 2,
+                14,
+                if sel { th.accent } else { th.text_muted },
+            );
             let name = fit_text(p, &item.label, (r.w - 130).max(1), 12, Weight::Regular);
-            p.text(&name, r.x + 30, r.y + (CMD_H - 12) / 2, 12, Weight::Regular, if sel { th.text_fg } else { th.text_gray });
+            p.text(
+                &name,
+                r.x + 30,
+                r.y + (CMD_H - 12) / 2,
+                12,
+                Weight::Regular,
+                if sel { th.text_fg } else { th.text_gray },
+            );
             if !item.shortcut.is_empty() {
                 let s = fit_text(p, &item.shortcut, 90, 10, Weight::Regular);
                 let w = p.text_width(&s, 10, Weight::Regular);
-                p.text(&s, r.x + r.w - 8 - w, r.y + (CMD_H - 10) / 2, 10, Weight::Regular, th.text_muted);
+                p.text(
+                    &s,
+                    r.x + r.w - 8 - w,
+                    r.y + (CMD_H - 10) / 2,
+                    10,
+                    Weight::Regular,
+                    th.text_muted,
+                );
             }
         }
 
         // Pied : navigation clavier (planche ; « ⇥ sous-commande » omis —
         // pas de sous-commandes au palier 1).
-        p.text("↑↓ naviguer · ←→ catégorie · ↩ exécuter · Échap fermer", foot.x, foot.y + (FOOT_H - 11) / 2, 10, Weight::Regular, th.text_muted);
+        p.text(
+            "↑↓ naviguer · ←→ catégorie · ↩ exécuter · Échap fermer",
+            foot.x,
+            foot.y + (FOOT_H - 11) / 2,
+            10,
+            Weight::Regular,
+            th.text_muted,
+        );
     }
 }
 
@@ -364,16 +485,25 @@ fn hit(label: &str, aliases: &str, needle_lower: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use yaor_ui::Recorder;
+    use yaor_ui::{CpuPainter, Recorder, Translated};
 
     fn app(id: &str, name: &str) -> AppEntry {
-        AppEntry { id: id.into(), name: name.into(), exec: format!("{id} --flag"), icon: None }
+        AppEntry {
+            id: id.into(),
+            name: name.into(),
+            exec: format!("{id} --flag"),
+            icon: None,
+        }
     }
 
     fn palette() -> Palette {
         Palette::new(
             vec!["Mod+1".into(), "Mod+2".into(), "Mod+3".into()],
-            vec![app("firefox", "Firefox"), app("yaor-settings", "Réglages"), app("rio", "Rio")],
+            vec![
+                app("firefox", "Firefox"),
+                app("yaor-settings", "Réglages"),
+                app("rio", "Rio"),
+            ],
         )
     }
 
@@ -384,7 +514,11 @@ mod tests {
         // 3 espaces × 2 (bascule + envoi) + 3 apps.
         assert_eq!(p.results().len(), 9);
         assert_eq!(p.results()[0].label, "Aller à l'espace 1");
-        assert_eq!(p.results()[0].shortcut, "Mod+1", "le raccourci affiché est le vrai");
+        assert_eq!(
+            p.results()[0].shortcut,
+            "Mod+1",
+            "le raccourci affiché est le vrai"
+        );
         assert_eq!(p.results()[1].label, "Envoyer la fenêtre à l'espace 1");
     }
 
@@ -416,7 +550,10 @@ mod tests {
         p.category_next();
         p.category_next();
         assert_eq!(p.category, Category::Application);
-        assert_eq!(p.commit(), Outcome::Run(Cmd::Launch(app("firefox", "Firefox"))));
+        assert_eq!(
+            p.commit(),
+            Outcome::Run(Cmd::Launch(app("firefox", "Firefox")))
+        );
         // ←/→ parcourent les catégories, la sélection repart à zéro.
         p.selected = 2;
         p.category_next();
@@ -445,7 +582,10 @@ mod tests {
         let (card, _, _, rows, _) = p.layout(1280);
         assert_eq!(p.hit(1280, 720, 5, 5), Err(true), "hors carte");
         let r = p.category_rect(1280, Category::Application);
-        assert_eq!(p.hit(1280, 720, r.x + 5, r.y + 5), Ok(Hit::Category(Category::Application)));
+        assert_eq!(
+            p.hit(1280, 720, r.x + 5, r.y + 5),
+            Ok(Hit::Category(Category::Application))
+        );
         let row = rows[0].1;
         assert_eq!(p.hit(1280, 720, row.x + 5, row.y + 5), Ok(Hit::Row(0)));
         // Dans la carte mais hors des zones : rien.
@@ -460,16 +600,60 @@ mod tests {
         let mut rec = Recorder::new(560, CARD_H);
         p.paint(&mut rec, &th, 1280, 720);
         let texts = rec.texts();
-        assert!(texts.contains(&"Essayez « espace » ou « firefox »…"), "invite");
-        assert!(texts.contains(&"Tout") && texts.contains(&"Espace") && texts.contains(&"Application"), "catégories");
+        assert!(
+            texts.contains(&"Essayez « espace » ou « firefox »…"),
+            "invite"
+        );
+        assert!(
+            texts.contains(&"Tout") && texts.contains(&"Espace") && texts.contains(&"Application"),
+            "catégories"
+        );
         assert!(texts.contains(&"Aller à l'espace 1"), "première commande");
         assert!(texts.contains(&"Mod+1"), "raccourci à droite");
-        assert!(!texts.iter().any(|t| t.contains("Aucune commande")), "pas d'état vide");
+        assert!(
+            !texts.iter().any(|t| t.contains("Aucune commande")),
+            "pas d'état vide"
+        );
         // Sans résultat : message de la planche.
         let mut p2 = palette();
         p2.query = "xyz".into();
         let mut rec2 = Recorder::new(560, CARD_H);
         p2.paint(&mut rec2, &th, 1280, 720);
-        assert!(rec2.texts().contains(&"Aucune commande pour « xyz »"), "état vide (planche)");
+        assert!(
+            rec2.texts().contains(&"Aucune commande pour « xyz »"),
+            "état vide (planche)"
+        );
+    }
+
+    /// `YAOR_PREVIEW_DIR=/tmp/x cargo test -p yaor-palette apercu` :
+    /// ruban rendu (requête vide puis alias « espace ») pour la revue
+    /// visuelle hors QEMU — même pattern que les autres clients YAOR.
+    #[test]
+    fn apercu_palette() {
+        let Ok(dir) = std::env::var("YAOR_PREVIEW_DIR") else {
+            return;
+        };
+        let (sw, sh) = (1280, 800);
+        let th = Theme::CANONIQUE;
+        for (query, name) in [("", "palette"), ("espace", "palette-espace")] {
+            let mut p = palette();
+            p.query = query.to_string();
+            let (card, _, _, _, _) = p.layout(sw);
+            let surf = yaor_overlay::surface_for(card, (sw, sh));
+            let mut buf = vec![0u8; (surf.w * surf.h * 4) as usize];
+            {
+                let mut cpu = CpuPainter::new_premul(&mut buf, surf.w, surf.h);
+                let mut tp = Translated::new(&mut cpu, -surf.x, -surf.y);
+                p.paint(&mut tp, &th, sw, sh);
+            }
+            let mid = (((surf.h / 2) as usize) * surf.w as usize + surf.w as usize / 2) * 4;
+            assert_eq!(buf[mid + 3], 255, "{name} : ruban peint");
+            std::fs::create_dir_all(&dir).unwrap();
+            let mut out = format!("P6\n{} {}\n255\n", surf.w, surf.h).into_bytes();
+            for px in buf.chunks_exact(4) {
+                out.extend_from_slice(&[px[2], px[1], px[0]]);
+            }
+            std::fs::write(format!("{dir}/yaor-{name}.ppm"), out).unwrap();
+        }
     }
 }

@@ -784,9 +784,11 @@ mod tests {
         };
         let (w, h) = (640, 400);
         let mut term = Vt::new(80, 24);
-        term.feed(b"\x1b[32myaor@bureau\x1b[0m:\x1b[94m~\x1b[0m$ ls\n");
-        term.feed(b"\x1b[1;34mmaquettes\x1b[0m  \x1b[1;34msources\x1b[0m  README.md\n");
-        term.feed(b"\x1b[31merreur\x1b[0m_test \x1b[7mselection\x1b[0m\n");
+        // CRLF comme un vrai shell (LF seul = descente sans retour au
+        // début : escalier trompeur dans l'aperçu — revue 16/12/2026).
+        term.feed(b"\x1b[32myaor@bureau\x1b[0m:\x1b[94m~\x1b[0m$ ls\r\n");
+        term.feed(b"\x1b[1;34mmaquettes\x1b[0m  \x1b[1;34msources\x1b[0m  README.md\r\n");
+        term.feed(b"\x1b[31merreur\x1b[0m_test \x1b[7mselection\x1b[0m\r\n");
         term.feed(" accents éàü — tracés │\r\n".as_bytes());
         let mut mono = font::MonoFont::load(
             "/usr/share/fonts/jetbrains-mono/JetBrainsMonoVariable.ttf",

@@ -43,7 +43,9 @@ use wayland_client::{
     protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_surface},
     Connection, QueueHandle,
 };
-use wayland_protocols::wp::viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter};
+use wayland_protocols::wp::viewporter::client::{
+    wp_viewport::WpViewport, wp_viewporter::WpViewporter,
+};
 use yaor_overlay::{surface_for, Overlay};
 use yaor_ui::{CpuPainter, Rect, Theme, Translated};
 
@@ -56,7 +58,10 @@ const BTN_LEFT: u32 = 0x110;
 static GLASS: yaor_ui::GlassState = yaor_ui::GlassState::new(yaor_assets::wallpaper_argb);
 
 fn uptime() -> f64 {
-    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
     // SAFETY : clock_gettime écrit dans `ts`, valide.
     unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
     ts.tv_sec as f64 + ts.tv_nsec as f64 / 1e9
@@ -80,7 +85,9 @@ struct App {
 
 impl App {
     fn draw(&mut self) {
-        let Some(ov) = self.overlay.as_mut() else { return };
+        let Some(ov) = self.overlay.as_mut() else {
+            return;
+        };
         let surf = ov.surf();
         if surf.w <= 0 || surf.h <= 0 {
             return;
@@ -89,7 +96,8 @@ impl App {
         let kit = GLASS.kit();
         let (palette, theme) = (&self.palette, &self.theme);
         ov.draw_card(|canvas, w, h| {
-            let mut cpu = CpuPainter::new_premul(canvas, w, h).with_glass(kit.as_deref(), (surf.x, surf.y));
+            let mut cpu =
+                CpuPainter::new_premul(canvas, w, h).with_glass(kit.as_deref(), (surf.x, surf.y));
             let mut p = Translated::new(&mut cpu, -surf.x, -surf.y);
             palette.paint(&mut p, theme, sw, 0);
         });
@@ -110,7 +118,10 @@ impl App {
                     if let Some(prog) = parts.next() {
                         match Command::new(prog).args(parts).spawn() {
                             Ok(_) => eprintln!("{PROG}: [{:.3}] lancement : {prog}", uptime()),
-                            Err(e) => eprintln!("{PROG}: [{:.3}] lancement impossible ({prog}) : {e}", uptime()),
+                            Err(e) => eprintln!(
+                                "{PROG}: [{:.3}] lancement impossible ({prog}) : {e}",
+                                uptime()
+                            ),
                         }
                     } else {
                         eprintln!("{PROG}: [{:.3}] Exec vide ({})", uptime(), app.id);
@@ -136,11 +147,39 @@ fn ctl(args: &[&str]) {
 // --------------------------------------------------------------------- sctk
 
 impl CompositorHandler for App {
-    fn scale_factor_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: i32) {}
-    fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: wl_output::Transform) {}
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: i32,
+    ) {
+    }
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
     fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
-    fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
-    fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
 }
 
 impl OutputHandler for App {
@@ -163,8 +202,17 @@ impl LayerShellHandler for App {
         self.exit = true;
     }
 
-    fn configure(&mut self, _: &Connection, qh: &QueueHandle<Self>, layer: &LayerSurface, configure: LayerSurfaceConfigure, _: u32) {
-        let Some(ov) = self.overlay.as_mut() else { return };
+    fn configure(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        layer: &LayerSurface,
+        configure: LayerSurfaceConfigure,
+        _: u32,
+    ) {
+        let Some(ov) = self.overlay.as_mut() else {
+            return;
+        };
         if ov.is_catcher(layer.wl_surface()) {
             let size = (configure.new_size.0 as i32, configure.new_size.1 as i32);
             if size.0 <= 0 || size.1 <= 0 {
@@ -176,8 +224,20 @@ impl LayerShellHandler for App {
                 // centré — planche tiling/03).
                 let (card, _, _, _, _) = self.palette.layout(size.0);
                 let surf = surface_for(card, size);
-                ov.open_card(qh, &self.compositor, &self.layer_shell, &self.shm, surf, PROG);
-                let local = Rect { x: card.x - surf.x, y: card.y - surf.y, w: card.w, h: card.h };
+                ov.open_card(
+                    qh,
+                    &self.compositor,
+                    &self.layer_shell,
+                    &self.shm,
+                    surf,
+                    PROG,
+                );
+                let local = Rect {
+                    x: card.x - surf.x,
+                    y: card.y - surf.y,
+                    w: card.w,
+                    h: card.h,
+                };
                 ov.set_input_rects(&self.compositor, &[local]);
                 eprintln!(
                     "{PROG}: [{:.3}] configuré {}x{} (ruban {}x{}, {} espaces, {} applications, verre : {})",
@@ -198,9 +258,17 @@ impl LayerShellHandler for App {
 }
 
 impl PointerHandler for App {
-    fn pointer_frame(&mut self, conn: &Connection, _: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[PointerEvent]) {
+    fn pointer_frame(
+        &mut self,
+        conn: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_pointer::WlPointer,
+        events: &[PointerEvent],
+    ) {
         for ev in events {
-            let Some(ov) = self.overlay.as_ref() else { return };
+            let Some(ov) = self.overlay.as_ref() else {
+                return;
+            };
             if ov.is_catcher(&ev.surface) {
                 // Clic dehors : fermer (la souris n'est jamais nécessaire,
                 // mais un clic ailleurs referme — comme le Spotlight).
@@ -248,10 +316,35 @@ impl PointerHandler for App {
 }
 
 impl KeyboardHandler for App {
-    fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32, _: &[u32], _: &[Keysym]) {}
-    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32) {}
+    fn enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: &wl_surface::WlSurface,
+        _: u32,
+        _: &[u32],
+        _: &[Keysym],
+    ) {
+    }
+    fn leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: &wl_surface::WlSurface,
+        _: u32,
+    ) {
+    }
 
-    fn press_key(&mut self, conn: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, event: KeyEvent) {
+    fn press_key(
+        &mut self,
+        conn: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        event: KeyEvent,
+    ) {
         match event.keysym {
             Keysym::Escape => {
                 self.exit = true;
@@ -298,9 +391,26 @@ impl KeyboardHandler for App {
         self.draw();
     }
 
-    fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: KeyEvent) {}
+    fn release_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        _: KeyEvent,
+    ) {
+    }
 
-    fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: Modifiers, _: u32) {}
+    fn update_modifiers(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        _: Modifiers,
+        _: u32,
+    ) {
+    }
 }
 
 impl SeatHandler for App {
@@ -312,7 +422,13 @@ impl SeatHandler for App {
             self.seat_object = Some(seat);
         }
     }
-    fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat, cap: Capability) {
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
         if cap == Capability::Pointer && self.pointer.is_none() {
             self.pointer = self.seat_state.get_pointer(qh, &seat).ok();
         }
@@ -320,7 +436,13 @@ impl SeatHandler for App {
             self.keyboard = self.seat_state.get_keyboard(qh, &seat, None).ok();
         }
     }
-    fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat, cap: Capability) {
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
         if cap == Capability::Pointer {
             if let Some(p) = self.pointer.take() {
                 p.release();
@@ -385,10 +507,19 @@ fn main() -> std::process::ExitCode {
     let shm = Shm::bind(&globals, &qh).expect("wl_shm");
     let layer_shell = LayerShell::bind(&globals, &qh).expect("zwlr_layer_shell_v1");
     let (cfg, _) = yaor_config::DesktopConfig::load();
-    GLASS.configure(&cfg.theme, &cfg.wallpaper.path, cfg.wallpaper.fit == yaor_config::ImageFit::Cover);
+    GLASS.configure(
+        &cfg.theme,
+        &cfg.wallpaper.path,
+        cfg.wallpaper.fit == yaor_config::ImageFit::Cover,
+    );
 
     let apps = yaor_assets::applications();
-    eprintln!("{PROG}: [{:.3}] {} applications, {} espaces au catalogue", uptime(), apps.len(), cfg.keys.workspace.len());
+    eprintln!(
+        "{PROG}: [{:.3}] {} applications, {} espaces au catalogue",
+        uptime(),
+        apps.len(),
+        cfg.keys.workspace.len()
+    );
 
     let mut app = App {
         registry_state: RegistryState::new(&globals),
@@ -409,8 +540,24 @@ fn main() -> std::process::ExitCode {
     // Bouchon plein écran (tampon 1×1 étiré, ADR-029) ; voile nul — le
     // ruban porte sa propre ombre (planche tiling/03).
     let viewporter = globals.bind::<WpViewporter, App, ()>(&qh, 1..=1, ()).ok();
-    app.overlay = Some(Overlay::new(&qh, &app.compositor, &app.layer_shell, &app.shm, viewporter.as_ref(), "yaor-palette-catcher", 0));
-    eprintln!("{PROG}: [{:.3}] viewporter : {}", uptime(), if viewporter.is_some() { "oui" } else { "non (repli)" });
+    app.overlay = Some(Overlay::new(
+        &qh,
+        &app.compositor,
+        &app.layer_shell,
+        &app.shm,
+        viewporter.as_ref(),
+        "yaor-palette-catcher",
+        0,
+    ));
+    eprintln!(
+        "{PROG}: [{:.3}] viewporter : {}",
+        uptime(),
+        if viewporter.is_some() {
+            "oui"
+        } else {
+            "non (repli)"
+        }
+    );
 
     let _ = conn.flush();
     while !app.exit {

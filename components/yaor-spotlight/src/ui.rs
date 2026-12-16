@@ -483,7 +483,7 @@ fn paint_app_icon(p: &mut dyn Painter, app_id: &str, x: i32, y: i32, size: i32) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use yaor_ui::Recorder;
+    use yaor_ui::{CpuPainter, Recorder, Translated};
 
     fn app(id: &str, name: &str) -> AppEntry {
         AppEntry {
@@ -505,6 +505,39 @@ mod tests {
             app("nautilus", "Nautilus"),
             app("thunderbird", "Thunderbird"),
         ]
+    }
+
+    /// `YAOR_PREVIEW_DIR=/tmp/x cargo test -p yaor-spotlight apercu` :
+    /// carte Spotlight rendue (requête vide puis requête filtrée) pour la
+    /// revue visuelle hors QEMU — même pattern que les autres clients
+    /// YAOR (spotlight/palette étaient les seuls sans aperçu).
+    #[test]
+    fn apercu_spotlight() {
+        let Ok(dir) = std::env::var("YAOR_PREVIEW_DIR") else {
+            return;
+        };
+        let (sw, sh) = (1280, 800);
+        let th = Theme::CANONIQUE;
+        for (query, name) in [("", "spotlight"), ("ma", "spotlight-requete")] {
+            let mut s = Spotlight::new(catalog());
+            s.query = query.to_string();
+            let (card, _, _, _) = s.layout(sw, sh);
+            let surf = yaor_overlay::surface_for(card, (sw, sh));
+            let mut buf = vec![0u8; (surf.w * surf.h * 4) as usize];
+            {
+                let mut cpu = CpuPainter::new_premul(&mut buf, surf.w, surf.h);
+                let mut p = Translated::new(&mut cpu, -surf.x, -surf.y);
+                s.paint(&mut p, &th, sw, sh);
+            }
+            let mid = (((surf.h / 2) as usize) * surf.w as usize + surf.w as usize / 2) * 4;
+            assert_eq!(buf[mid + 3], 255, "{name} : carte peinte");
+            std::fs::create_dir_all(&dir).unwrap();
+            let mut out = format!("P6\n{} {}\n255\n", surf.w, surf.h).into_bytes();
+            for px in buf.chunks_exact(4) {
+                out.extend_from_slice(&[px[2], px[1], px[0]]);
+            }
+            std::fs::write(format!("{dir}/yaor-{name}.ppm"), out).unwrap();
+        }
     }
 
     /// Arbre temporaire de test (nettoyé à la fin) :
