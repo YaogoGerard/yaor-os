@@ -266,9 +266,8 @@ Ctrl+Maj+V, `.desktop` natifs, renommage `yaor-explorer`) :
   ADR-007 ouverte).
 - SHA-256 : live `d8c1911679cddebfb0eca7462cc567bd6b5451d6f7b40848424724029e348a42`,
   desktop `c8bec47a7d7cdf3fd7a70da9ef7a13f9e1b8bd9a0b257f9d111bf48e2323b36a`.
-- **Session QEMU non faite** (porteur) : `qa/qa-components.sh` /
-  `qa/qa-desktop-visual.sh` + check-liste `09` à réaliser ; résultats à
-  consigner ici.
+- **Session QEMU** : rejouée le 17/12 après reconstruction 04→05→06 avec
+  le correctif scan-out — voir § 4g.
 
 ## 4f. Pré-revalidation par hot-swap du compositor patché (17/12/2026)
 
@@ -299,8 +298,38 @@ d'écran + taskbar, comparaison pixel à pixel ci-dessus) ; sans le correctif
 smithay, seule la première frame est commitée et l'écran reste figé
 (`skipping primary plane, no damage`). Le correctif reste donc nécessaire
 et est validé par ce hot-swap ; la reconstruction ISO 04→05→06 (qui
-l'embarque) et la revue visuelle des trois profils par le porteur restent
-à faire.
+l'embarque) a été faite le 17/12 et revalidée en QEMU (§ 4g). La revue
+visuelle des trois profils par le porteur reste à faire.
+
+## 4g. Reconstruction ISO du 17/12/2026 et session QEMU
+
+Reconstruction après correction du correctif smithay (compteur d'éléments
+rendus relevé avant `states.states.into_iter()`) et alignement des jetons
+QA :
+
+- 04 : `configure-system` puis `yaor-components` rejoués (compilation du
+  workspace avec smithay patché) ; binaire embarqué
+  `build/rootfs/usr/bin/yaor-compositor` porteur du marqueur
+  `YAOR: aucune damage` (recherche binaire : 1).
+- 05 : initramfs régénéré ; 06 : ISO desktop + live reconstruites.
+- SHA-256 desktop :
+  `940b0f2630033449ac98169b2708a1067b1f2121e399452e4b8c25f4cdfc2e59`.
+- Session QEMU **sans hot-swap** (ISO desktop seule, `-display none -vga
+  virtio`, série + moniteur), 17/12 03:38 :
+
+| Contrôle | Résultat |
+|---|---|
+| Session | **PASS** — `yaor-session` active, `barre : masquée (profil classique)`, `taskbar : rendu 0 bouton(s)` |
+| Fond d'écran | **PASS** — 93,8 % de pixels identiques à `fond_ecran_sombre.png` en Classique, 95,3 % en Tiling |
+| Classique | **PASS** — taskbar y 752–799 (48 px, pleine largeur), pas de barre haute, 0 px ambre |
+| Tiling | **PASS** — barre haute y 0–35 (36 px), pas de taskbar basse, 432 px ambre |
+| macOS-like | **PASS** — pas de taskbar basse, widget + dock présents, 181 px ambre |
+| Bascule à chaud | **PASS** — classic → tiling 5,61 %, tiling → macos 5,78 %, macos → classic 9,77 % ; retour Classique identique (93,8 %, taskbar 48 px) |
+| `qa/qa-desktop-visual.sh` | **PASS 24/24** — `QA-VISUAL: TOUT PASSE` dans l'invité |
+
+Le correctif scan-out est donc embarqué dans l'ISO et vérifié au boot
+normal (sans média hotfix). Reste la revue visuelle des trois profils par
+le porteur (check-liste `09`).
 
 ## 5. Écarts connus
 

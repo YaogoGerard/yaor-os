@@ -356,3 +356,10 @@ aux planches (taskbar 48 px, barre Tiling 36 px, dock 242×85, widget 340).
 n'existent plus (le dock est arrêté/désactivé par le launcher), et Tiling
 n'a pas de taskbar basse (design `07-desktop-modes.md`). Détail : rapport
 de test § 4f.
+
+Reconstruction ISO du 17/12 : `04` (`configure-system` + `yaor-components`
+avec smithay patché) → `05` → `06` ; SHA-256 desktop
+`940b0f26…cdfc2e59`. Session QEMU sans hot-swap : les trois profils
+s'affichent et basculent à chaud (5,6 à 9,8 % de pixels changés), 24/24
+sur `qa-desktop-visual.sh` (rapport § 4g). Reste la revue visuelle du
+porteur (check-liste `09`).
