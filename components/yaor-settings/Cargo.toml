@@ -26,3 +26,9 @@ path = "../yaor-config"
 
 [dependencies.yaor-ui]
 path = "../yaor-ui"
+
+[dependencies.yaor-sys]
+path = "../yaor-sys"
+
+[dependencies.yaor-assets]
+path = "../yaor-assets"

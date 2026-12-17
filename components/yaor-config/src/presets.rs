@@ -13,12 +13,14 @@ pub const NAMES: &[&str] = &[
     "glass-amethyste",
     "glass-emeraude",
     "flat",
+    "papier",
 ];
 
 /// Libellé affichable d'un préset.
 pub fn label(name: &str) -> &'static str {
     match name {
         "flat" => "Classique",
+        "papier" => "Papier",
         "glass-braise" => "Braise",
         "glass-glacier" => "Glacier",
         "glass-amethyste" => "Améthyste",
@@ -87,10 +89,56 @@ fn glass(
 /// sur noir, surfaces et hiérarchie texte du rendu.
 pub fn glass_braise() -> ThemeConfig {
     glass(
-        "glass-braise", "#E8862E", "#B96A1F", "#0B0B0F", "#1A1A21", "#F2E8DC",
-        "#B8B2A8", "#26262C", "#0E0E12", "#FFFFFF1A",
-        "#FFB259", "#7A3E10",
+        "glass-braise",
+        "#E8862E",
+        "#B96A1F",
+        "#0B0B0F",
+        "#1A1A21",
+        "#F2E8DC",
+        "#B8B2A8",
+        "#26262C",
+        "#0E0E12",
+        "#FFFFFF1A",
+        "#FFB259",
+        "#7A3E10",
     )
+}
+
+/// Thème clair « Papier » (maquette `interface/16`, paires sombre/clair) :
+/// surfaces franches sans verre, texte `#1B1712`, accent `#C2651C`, filet
+/// `#E3DACD`.
+pub fn papier() -> ThemeConfig {
+    ThemeConfig {
+        name: "papier".to_string(),
+        style: "flat".to_string(),
+        accent: "#C2651C".to_string(),
+        accent_dark: "#A85416".to_string(),
+        panel_bg: "#F6F2EC".to_string(),
+        button_bg: "#EDE5DA".to_string(),
+        text_fg: "#1B1712".to_string(),
+        text_gray: "#6B6357".to_string(),
+        separator: "#E3DACD".to_string(),
+        glass_tint: String::new(),
+        glass_border: "#CDBFAC".to_string(),
+        ok: "#3E7A3C".to_string(),
+        warn: "#B8860B".to_string(),
+        danger: "#B03A2E".to_string(),
+        accent_light: "#E08A45".to_string(),
+        accent_deep: "#8A4510".to_string(),
+        surface: "#FBF8F3".to_string(),
+        surface_content: "#FFFFFF".to_string(),
+        surface_elevated: "#FFFFFF".to_string(),
+        surface_card: "#FBF8F3".to_string(),
+        text_muted: "#8A8174".to_string(),
+        corner_radius: 10,
+        shadow: 0.25,
+        glass_blur: 0,
+        glass_opacity: 0.95,
+        glass_saturation: 1.0,
+        glass_highlight: 0.0,
+        glass_grain: 0.0,
+        anim_ms: 250,
+    }
 }
 
 /// Palette v0.6 « ambre sur noir », verre coupé : le rendu historique.
@@ -115,21 +163,49 @@ pub fn flat() -> ThemeConfig {
 pub fn preset(name: &str) -> Option<ThemeConfig> {
     match name.trim().to_ascii_lowercase().as_str() {
         "flat" => Some(flat()),
+        "papier" => Some(papier()),
         "glass-braise" => Some(glass_braise()),
         "glass-glacier" => Some(glass(
-            "glass-glacier", "#5AB8FF", "#2F7FBF", "#0A0F18", "#1A2433",
-            "#E8F2FB", "#8797A8", "#1F2D42", "#09131F", "#D6EBFF3A",
-            "#9BD1FF", "#2A6E9E",
+            "glass-glacier",
+            "#5AB8FF",
+            "#2F7FBF",
+            "#0A0F18",
+            "#1A2433",
+            "#E8F2FB",
+            "#8797A8",
+            "#1F2D42",
+            "#09131F",
+            "#D6EBFF3A",
+            "#9BD1FF",
+            "#2A6E9E",
         )),
         "glass-amethyste" => Some(glass(
-            "glass-amethyste", "#B48CFF", "#7F58C9", "#110D19", "#241D34",
-            "#F0E8FB", "#9890A8", "#2C2440", "#120E1D", "#E8DAFF3A",
-            "#D9C2FF", "#6A46B8",
+            "glass-amethyste",
+            "#B48CFF",
+            "#7F58C9",
+            "#110D19",
+            "#241D34",
+            "#F0E8FB",
+            "#9890A8",
+            "#2C2440",
+            "#120E1D",
+            "#E8DAFF3A",
+            "#D9C2FF",
+            "#6A46B8",
         )),
         "glass-emeraude" => Some(glass(
-            "glass-emeraude", "#3DDC97", "#1F9C6A", "#09130F", "#15251E",
-            "#E6F6EE", "#85A094", "#1D3128", "#08150F", "#CCFFE83A",
-            "#8FEFC5", "#177A52",
+            "glass-emeraude",
+            "#3DDC97",
+            "#1F9C6A",
+            "#09130F",
+            "#15251E",
+            "#E6F6EE",
+            "#85A094",
+            "#1D3128",
+            "#08150F",
+            "#CCFFE83A",
+            "#8FEFC5",
+            "#177A52",
         )),
         _ => None,
     }
@@ -138,7 +214,11 @@ pub fn preset(name: &str) -> Option<ThemeConfig> {
 fn f(v: f64) -> String {
     // 0.5 → « 0.5 », 1.0 → « 1.0 » : toujours un flottant TOML valide.
     let s = format!("{v}");
-    if s.contains('.') || s.contains('e') { s } else { format!("{s}.0") }
+    if s.contains('.') || s.contains('e') {
+        s
+    } else {
+        format!("{s}.0")
+    }
 }
 
 /// Toutes les clés `[theme]` d'un thème, prêtes pour `edit::set_keys`.
@@ -197,16 +277,42 @@ pub fn clamp_theme(t: &mut ThemeConfig) {
 
 /// Clés réglables à l'unité (ordre d'affichage de `theme get`).
 pub const TUNABLE: &[&str] = &[
-    "style", "accent", "accent_dark", "accent_light", "accent_deep", "panel_bg", "button_bg",
-    "text_fg", "text_gray", "text_muted", "separator", "ok", "warn", "danger", "surface",
-    "surface_content", "surface_elevated", "surface_card", "corner_radius", "shadow",
-    "glass_blur", "glass_opacity", "glass_saturation", "glass_tint", "glass_border",
-    "glass_highlight", "glass_grain", "anim_ms",
+    "style",
+    "accent",
+    "accent_dark",
+    "accent_light",
+    "accent_deep",
+    "panel_bg",
+    "button_bg",
+    "text_fg",
+    "text_gray",
+    "text_muted",
+    "separator",
+    "ok",
+    "warn",
+    "danger",
+    "surface",
+    "surface_content",
+    "surface_elevated",
+    "surface_card",
+    "corner_radius",
+    "shadow",
+    "glass_blur",
+    "glass_opacity",
+    "glass_saturation",
+    "glass_tint",
+    "glass_border",
+    "glass_highlight",
+    "glass_grain",
+    "anim_ms",
 ];
 
 /// Valeur d'une clé sous forme d'un texte lisible (sans guillemets).
 pub fn get_key(t: &ThemeConfig, k: &str) -> Option<String> {
-    keys(t).into_iter().find(|(name, _)| *name == k).map(|(_, v)| v.trim_matches('"').to_string())
+    keys(t)
+        .into_iter()
+        .find(|(name, _)| *name == k)
+        .map(|(_, v)| v.trim_matches('"').to_string())
 }
 
 /// Pose une clé depuis du texte (script, CLI). Validation stricte : un
@@ -219,10 +325,15 @@ pub fn set_key(t: &mut ThemeConfig, k: &str, v: &str) -> Result<(), String> {
         if crate::parse_color(v).is_some() {
             Ok(v.to_string())
         } else {
-            Err(format!("couleur invalide : {v} (attendu #RRGGBB ou #RRGGBBAA)"))
+            Err(format!(
+                "couleur invalide : {v} (attendu #RRGGBB ou #RRGGBBAA)"
+            ))
         }
     };
-    let uint = |v: &str| v.parse::<u32>().map_err(|_| format!("entier attendu : {v}"));
+    let uint = |v: &str| {
+        v.parse::<u32>()
+            .map_err(|_| format!("entier attendu : {v}"))
+    };
     let float = |v: &str| {
         v.parse::<f64>()
             .ok()
@@ -251,7 +362,13 @@ pub fn set_key(t: &mut ThemeConfig, k: &str, v: &str) -> Result<(), String> {
         "surface_elevated" => t.surface_elevated = color(v)?,
         "surface_card" => t.surface_card = color(v)?,
         "text_muted" => t.text_muted = color(v)?,
-        "glass_tint" => t.glass_tint = if v.is_empty() { String::new() } else { color(v)? },
+        "glass_tint" => {
+            t.glass_tint = if v.is_empty() {
+                String::new()
+            } else {
+                color(v)?
+            }
+        }
         "glass_border" => t.glass_border = color(v)?,
         "corner_radius" => t.corner_radius = uint(v)?,
         "glass_blur" => t.glass_blur = uint(v)?,
@@ -270,7 +387,8 @@ pub fn set_key(t: &mut ThemeConfig, k: &str, v: &str) -> Result<(), String> {
 /// valide, borne, passe le nom à « custom » et n'écrit QUE les clés
 /// touchées (le reste du fichier et du thème est conservé).
 pub fn tune_text(text: &str, changes: &[(&str, &str)]) -> Result<String, String> {
-    let cfg = crate::DesktopConfig::parse_str(text).map_err(|e| format!("desktop.toml illisible : {e}"))?;
+    let cfg = crate::DesktopConfig::parse_str(text)
+        .map_err(|e| format!("desktop.toml illisible : {e}"))?;
     let mut t = cfg.theme;
     let mut touched: Vec<&str> = Vec::new();
     for (k, v) in changes {
@@ -299,7 +417,26 @@ mod tests {
         for n in NAMES {
             let t = preset(n).unwrap_or_else(|| panic!("préset {n}"));
             assert_eq!(&t.name, n);
-            for c in [&t.accent, &t.accent_dark, &t.panel_bg, &t.button_bg, &t.text_fg, &t.text_gray, &t.separator, &t.glass_border, &t.accent_light, &t.accent_deep, &t.surface, &t.surface_content, &t.surface_elevated, &t.surface_card, &t.text_muted, &t.ok, &t.warn, &t.danger] {
+            for c in [
+                &t.accent,
+                &t.accent_dark,
+                &t.panel_bg,
+                &t.button_bg,
+                &t.text_fg,
+                &t.text_gray,
+                &t.separator,
+                &t.glass_border,
+                &t.accent_light,
+                &t.accent_deep,
+                &t.surface,
+                &t.surface_content,
+                &t.surface_elevated,
+                &t.surface_card,
+                &t.text_muted,
+                &t.ok,
+                &t.warn,
+                &t.danger,
+            ] {
                 assert!(parse_color(c).is_some(), "{n}: couleur {c}");
             }
             if !t.glass_tint.is_empty() {
@@ -313,7 +450,10 @@ mod tests {
     fn flat_est_la_palette_v06_et_le_defaut_est_braise() {
         let t = preset("flat").unwrap();
         assert!(!t.is_glass());
-        assert_eq!((t.accent.as_str(), t.panel_bg.as_str()), ("#E8862E", "#101014"));
+        assert_eq!(
+            (t.accent.as_str(), t.panel_bg.as_str()),
+            ("#E8862E", "#101014")
+        );
         assert_eq!(t.corner_radius, 10);
         let d = ThemeConfig::default();
         assert_eq!(d, preset("glass-braise").unwrap());
@@ -353,7 +493,12 @@ mod tests {
 
     #[test]
     fn clamp_borne_les_curseurs() {
-        let mut t = ThemeConfig { glass_blur: 999, glass_opacity: 5.0, corner_radius: 99, ..Default::default() };
+        let mut t = ThemeConfig {
+            glass_blur: 999,
+            glass_opacity: 5.0,
+            corner_radius: 99,
+            ..Default::default()
+        };
         clamp_theme(&mut t);
         assert_eq!((t.glass_blur, t.corner_radius), (48, 24));
         assert_eq!(t.glass_opacity, 0.95);
@@ -367,7 +512,11 @@ mod tests {
         assert_eq!(cfg.theme.glass_blur, 48, "borné");
         assert_eq!(cfg.theme.accent, "#112233");
         assert_eq!(cfg.theme.name, "custom");
-        assert_eq!(cfg.theme.glass_opacity, preset("glass-braise").unwrap().glass_opacity, "intact");
+        assert_eq!(
+            cfg.theme.glass_opacity,
+            preset("glass-braise").unwrap().glass_opacity,
+            "intact"
+        );
         assert!(o.contains("# garde"));
     }
 
@@ -377,8 +526,15 @@ mod tests {
         assert!(tune_text("", &[("style", "liquide")]).is_err());
         assert!(tune_text("", &[("glass_blur", "-3")]).is_err());
         assert!(tune_text("", &[("inconnue", "1")]).is_err());
-        assert!(tune_text("[theme
-", &[("glass_blur", "3")]).is_err(), "fichier illisible");
+        assert!(
+            tune_text(
+                "[theme
+",
+                &[("glass_blur", "3")]
+            )
+            .is_err(),
+            "fichier illisible"
+        );
     }
 
     #[test]

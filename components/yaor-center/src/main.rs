@@ -31,10 +31,7 @@ use smithay_client_toolkit::{
         Capability, SeatHandler, SeatState,
     },
     shell::{
-        wlr_layer::{
-            LayerShell, LayerShellHandler, LayerSurface,
-            LayerSurfaceConfigure,
-        },
+        wlr_layer::{LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure},
         WaylandSurface,
     },
     shm::{Shm, ShmHandler},
@@ -45,9 +42,11 @@ use wayland_client::{
     protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_surface},
     Connection, QueueHandle,
 };
-use wayland_protocols::wp::viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter};
-use yaor_overlay::{surface_for, Overlay};
+use wayland_protocols::wp::viewporter::client::{
+    wp_viewport::WpViewport, wp_viewporter::WpViewporter,
+};
 use yaor_config::{edit, hup, presets};
+use yaor_overlay::{surface_for, Overlay};
 use yaor_ui::{CpuPainter, Rect, Theme, Translated};
 
 use ui::{Action, Model};
@@ -59,11 +58,17 @@ const BTN_LEFT: u32 = 0x110;
 static GLASS: yaor_ui::GlassState = yaor_ui::GlassState::new(yaor_assets::wallpaper_argb);
 
 fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 fn uptime() -> f64 {
-    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
     // SAFETY : clock_gettime écrit dans `ts`, valide.
     unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
     ts.tv_sec as f64 + ts.tv_nsec as f64 / 1e9
@@ -100,7 +105,8 @@ impl App {
         // La scène est écrite en coordonnées ÉCRAN ; Translated la ramène dans
         // la petite surface, le verre garde l'origine écran du tampon.
         self.overlay.draw_card(|canvas, w, h| {
-            let mut cpu = CpuPainter::new_premul(canvas, w, h).with_glass(kit.as_deref(), (surf.x, surf.y));
+            let mut cpu =
+                CpuPainter::new_premul(canvas, w, h).with_glass(kit.as_deref(), (surf.x, surf.y));
             let mut p = Translated::new(&mut cpu, -surf.x, -surf.y);
             model.paint(&mut p, theme, sw);
         });
@@ -127,25 +133,39 @@ impl App {
             Action::ToggleDnd => {
                 let on = !self.model.snap.dnd;
                 match yaor_sys::set_dnd(&yaor_sys::runtime_dir(), on) {
-                    Ok(()) => eprintln!("{PROG}: [{:.3}] action : silence {}", uptime(), if on { "activé" } else { "désactivé" }),
+                    Ok(()) => eprintln!(
+                        "{PROG}: [{:.3}] action : silence {}",
+                        uptime(),
+                        if on { "activé" } else { "désactivé" }
+                    ),
                     Err(e) => eprintln!("{PROG}: silence impossible : {e}"),
                 }
                 self.refresh_snapshot();
             }
             Action::ToggleGlass => {
                 let want = if self.model.glass_on { "flat" } else { "glass" };
-                let res = edit::update_config(|t| presets::tune_text(t, &[("style", want)]).unwrap_or_else(|_| t.to_string()));
+                let res = edit::update_config(|t| {
+                    presets::tune_text(t, &[("style", want)]).unwrap_or_else(|_| t.to_string())
+                });
                 match res {
                     Ok((path, _)) => {
                         let hups = hup::notify_compositor();
-                        eprintln!("{PROG}: [{:.3}] action : style {want} (hup {hups}, {})", uptime(), path.display());
+                        eprintln!(
+                            "{PROG}: [{:.3}] action : style {want} (hup {hups}, {})",
+                            uptime(),
+                            path.display()
+                        );
                     }
                     Err(e) => eprintln!("{PROG}: style impossible : {e}"),
                 }
                 let (cfg, _) = yaor_config::DesktopConfig::load();
                 self.model.glass_on = cfg.theme.is_glass();
                 self.theme = Theme::from_config(&cfg.theme);
-                GLASS.configure(&cfg.theme, &cfg.wallpaper.path, cfg.wallpaper.fit == yaor_config::ImageFit::Cover);
+                GLASS.configure(
+                    &cfg.theme,
+                    &cfg.wallpaper.path,
+                    cfg.wallpaper.fit == yaor_config::ImageFit::Cover,
+                );
             }
             Action::OpenSettings => {
                 match std::process::Command::new("yaor-settings").spawn() {
@@ -180,18 +200,142 @@ impl App {
                 p.run();
                 self.exit = true;
             }
+            Action::ToggleWifi => {
+                self.model.wifi_open = !self.model.wifi_open;
+                self.model.wifi_pass = None;
+                self.model.wifi_error = None;
+                if self.model.wifi_open {
+                    if let Some(w) = &self.model.wifi {
+                        let dev = w.device.clone();
+                        match yaor_sys::wifi_scan(&dev) {
+                            Ok(()) => {
+                                eprintln!("{PROG}: [{:.3}] action : scan Wi-Fi {dev}", uptime())
+                            }
+                            Err(e) => eprintln!("{PROG}: [{:.3}] scan Wi-Fi : {e}", uptime()),
+                        }
+                        self.refresh_wifi();
+                    }
+                }
+                self.draw();
+            }
+            Action::WifiRow(i) => {
+                let Some(w) = self.model.wifi.as_ref() else {
+                    return;
+                };
+                let Some(net) = w.networks.get(i).cloned() else {
+                    return;
+                };
+                let dev = w.device.clone();
+                self.model.wifi_error = None;
+                if net.connected {
+                    match yaor_sys::wifi_disconnect(&dev) {
+                        Ok(()) => eprintln!(
+                            "{PROG}: [{:.3}] action : déconnexion Wi-Fi « {} »",
+                            uptime(),
+                            net.ssid
+                        ),
+                        Err(e) => eprintln!("{PROG}: [{:.3}] déconnexion Wi-Fi : {e}", uptime()),
+                    }
+                    self.model.wifi_pass = None;
+                    self.refresh_wifi();
+                } else if net.secured {
+                    self.model.wifi_pass = Some((net.ssid.clone(), String::new()));
+                } else {
+                    match yaor_sys::wifi_connect(&dev, &net.ssid, None) {
+                        Ok(()) => {
+                            eprintln!(
+                                "{PROG}: [{:.3}] action : connexion Wi-Fi « {} »",
+                                uptime(),
+                                net.ssid
+                            );
+                            self.refresh_wifi();
+                        }
+                        Err(e) => {
+                            eprintln!("{PROG}: [{:.3}] connexion Wi-Fi : {e}", uptime());
+                            self.model.wifi_error = Some(e);
+                        }
+                    }
+                }
+                self.draw();
+            }
         }
+    }
+
+    fn refresh_wifi(&mut self) {
+        self.model.wifi = yaor_sys::read_wifi();
+        if self.model.wifi.is_none() {
+            self.model.wifi_open = false;
+            self.model.wifi_pass = None;
+        }
+    }
+
+    fn submit_wifi_pass(&mut self) {
+        let Some((ssid, pass)) = self.model.wifi_pass.clone() else {
+            return;
+        };
+        let Some(dev) = self.model.wifi.as_ref().map(|w| w.device.clone()) else {
+            return;
+        };
+        let pass = if pass.is_empty() {
+            None
+        } else {
+            Some(pass.as_str())
+        };
+        match yaor_sys::wifi_connect(&dev, &ssid, pass) {
+            Ok(()) => {
+                eprintln!(
+                    "{PROG}: [{:.3}] action : connexion Wi-Fi « {ssid} »",
+                    uptime()
+                );
+                self.model.wifi_pass = None;
+                self.model.wifi_error = None;
+                self.refresh_wifi();
+            }
+            Err(e) => {
+                eprintln!("{PROG}: [{:.3}] connexion Wi-Fi « {ssid} » : {e}", uptime());
+                self.model.wifi_error = Some(e);
+            }
+        }
+        self.draw();
     }
 }
 
 // --------------------------------------------------------------------- sctk
 
 impl CompositorHandler for App {
-    fn scale_factor_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: i32) {}
-    fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: wl_output::Transform) {}
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: i32,
+    ) {
+    }
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
     fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
-    fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
-    fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
 }
 
 impl OutputHandler for App {
@@ -214,7 +358,14 @@ impl LayerShellHandler for App {
         self.exit = true;
     }
 
-    fn configure(&mut self, _: &Connection, qh: &QueueHandle<Self>, layer: &LayerSurface, configure: LayerSurfaceConfigure, _: u32) {
+    fn configure(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        layer: &LayerSurface,
+        configure: LayerSurfaceConfigure,
+        _: u32,
+    ) {
         if self.overlay.is_catcher(layer.wl_surface()) {
             let size = (configure.new_size.0 as i32, configure.new_size.1 as i32);
             if size.0 <= 0 || size.1 <= 0 {
@@ -223,12 +374,37 @@ impl LayerShellHandler for App {
             GLASS.set_screen(size.0, size.1);
             if self.overlay.on_catcher_configure(size, &self.shm) {
                 // première configuration : la carte s'ouvre, au pixel près
+                self.model.screen_h = size.1;
                 let card = self.model.layout(size.0).card;
                 let surf = surface_for(card, size);
-                self.overlay.open_card(qh, &self.compositor, &self.layer_shell, &self.shm, surf, "yaor-center");
-                let local = Rect { x: card.x - surf.x, y: card.y - surf.y, w: card.w, h: card.h };
+                self.overlay.open_card(
+                    qh,
+                    &self.compositor,
+                    &self.layer_shell,
+                    &self.shm,
+                    surf,
+                    "yaor-center",
+                );
+                let local = Rect {
+                    x: card.x - surf.x,
+                    y: card.y - surf.y,
+                    w: card.w,
+                    h: card.h,
+                };
                 self.overlay.set_input_rects(&self.compositor, &[local]);
-                eprintln!("{PROG}: [{:.3}] configuré {}x{} (carte {}x{}, verre : {})", uptime(), size.0, size.1, surf.w, surf.h, if GLASS.kit().is_some() { "actif" } else { "plat" });
+                eprintln!(
+                    "{PROG}: [{:.3}] configuré {}x{} (carte {}x{}, verre : {})",
+                    uptime(),
+                    size.0,
+                    size.1,
+                    surf.w,
+                    surf.h,
+                    if GLASS.kit().is_some() {
+                        "actif"
+                    } else {
+                        "plat"
+                    }
+                );
             }
         } else if self.overlay.is_card(layer.wl_surface()) {
             self.draw();
@@ -237,7 +413,13 @@ impl LayerShellHandler for App {
 }
 
 impl PointerHandler for App {
-    fn pointer_frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[PointerEvent]) {
+    fn pointer_frame(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_pointer::WlPointer,
+        events: &[PointerEvent],
+    ) {
         for ev in events {
             // clic sur le bouchon (hors de la carte) : ferme
             if self.overlay.is_catcher(&ev.surface) {
@@ -281,15 +463,86 @@ impl PointerHandler for App {
 }
 
 impl KeyboardHandler for App {
-    fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32, _: &[u32], _: &[Keysym]) {}
-    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32) {}
-    fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, event: KeyEvent) {
+    fn enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: &wl_surface::WlSurface,
+        _: u32,
+        _: &[u32],
+        _: &[Keysym],
+    ) {
+    }
+    fn leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: &wl_surface::WlSurface,
+        _: u32,
+    ) {
+    }
+    fn press_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        event: KeyEvent,
+    ) {
+        // Saisie de la phrase secrète Wi-Fi : clavier capté par le champ.
+        if self.model.wifi_pass.is_some() {
+            match event.keysym {
+                Keysym::Escape => {
+                    self.model.wifi_pass = None;
+                    self.model.wifi_error = None;
+                    self.draw();
+                }
+                Keysym::BackSpace => {
+                    if let Some((_, buf)) = self.model.wifi_pass.as_mut() {
+                        buf.pop();
+                    }
+                    self.draw();
+                }
+                Keysym::Return | Keysym::KP_Enter => self.submit_wifi_pass(),
+                _ => {
+                    if let Some(txt) = event.utf8.as_deref() {
+                        let printable: String = txt.chars().filter(|c| !c.is_control()).collect();
+                        if !printable.is_empty() {
+                            if let Some((_, buf)) = self.model.wifi_pass.as_mut() {
+                                buf.push_str(&printable);
+                            }
+                            self.draw();
+                        }
+                    }
+                }
+            }
+            return;
+        }
         if event.keysym == Keysym::Escape {
             self.exit = true;
         }
     }
-    fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: KeyEvent) {}
-    fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: Modifiers, _: u32) {}
+    fn release_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        _: KeyEvent,
+    ) {
+    }
+    fn update_modifiers(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        _: Modifiers,
+        _: u32,
+    ) {
+    }
 }
 
 impl SeatHandler for App {
@@ -297,7 +550,13 @@ impl SeatHandler for App {
         &mut self.seat_state
     }
     fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
-    fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat, cap: Capability) {
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
         if cap == Capability::Pointer && self.pointer.is_none() {
             self.pointer = self.seat_state.get_pointer(qh, &seat).ok();
         }
@@ -305,7 +564,13 @@ impl SeatHandler for App {
             self.keyboard = self.seat_state.get_keyboard(qh, &seat, None).ok();
         }
     }
-    fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat, cap: Capability) {
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
         if cap == Capability::Pointer {
             if let Some(p) = self.pointer.take() {
                 p.release();
@@ -359,18 +624,68 @@ fn main() -> std::process::ExitCode {
 
     // wp_viewporter : tampon de 1×1 pixel étiré pour le bouchon (facultatif).
     let viewporter = globals.bind::<WpViewporter, App, ()>(&qh, 1..=1, ()).ok();
-    let overlay = Overlay::new(&qh, &compositor, &layer_shell, &shm, viewporter.as_ref(), "yaor-center-catcher", 0);
-    eprintln!("{PROG}: [{:.3}] viewporter : {}", uptime(), if viewporter.is_some() { "oui" } else { "non (repli)" });
+    let overlay = Overlay::new(
+        &qh,
+        &compositor,
+        &layer_shell,
+        &shm,
+        viewporter.as_ref(),
+        "yaor-center-catcher",
+        0,
+    );
+    eprintln!(
+        "{PROG}: [{:.3}] viewporter : {}",
+        uptime(),
+        if viewporter.is_some() {
+            "oui"
+        } else {
+            "non (repli)"
+        }
+    );
 
     let dir = yaor_sys::runtime_dir();
     let (cfg, _) = yaor_config::DesktopConfig::load();
-    GLASS.configure(&cfg.theme, &cfg.wallpaper.path, cfg.wallpaper.fit == yaor_config::ImageFit::Cover);
+    GLASS.configure(
+        &cfg.theme,
+        &cfg.wallpaper.path,
+        cfg.wallpaper.fit == yaor_config::ImageFit::Cover,
+    );
 
     let history = yaor_notify::read_history(&dir, 4);
     let _ = yaor_notify::mark_seen(&dir);
-    let host = std::fs::read_to_string("/etc/hostname").map(|s| s.trim().to_string()).unwrap_or_default();
-    let host = if host.is_empty() { "yaor".to_string() } else { format!("yaor@{host}") };
-    let model = Model::new(yaor_sys::snapshot(), history, cfg.theme.is_glass(), host, now_ms());
+    let host = std::fs::read_to_string("/etc/hostname")
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+    let host = if host.is_empty() {
+        "yaor".to_string()
+    } else {
+        format!("yaor@{host}")
+    };
+    let mut model = Model::new(
+        yaor_sys::snapshot(),
+        history,
+        cfg.theme.is_glass(),
+        host,
+        now_ms(),
+    );
+    // Profil Classique : carte ancrée en bas à droite au-dessus de la taskbar.
+    model.classic = cfg.profile.name == Some(yaor_config::Profile::Classic);
+    model.wifi = yaor_sys::read_wifi();
+    eprintln!(
+        "{PROG}: [{:.3}] profil {} (carte {}), wifi : {}",
+        uptime(),
+        cfg.profile.name.map(|p| p.as_str()).unwrap_or("aucun"),
+        if model.classic {
+            "bas-droite 360"
+        } else {
+            "haut-droite 392"
+        },
+        model
+            .wifi
+            .as_ref()
+            .map(|w| w.device.as_str())
+            .unwrap_or("absent")
+    );
 
     let mut app = App {
         registry_state: RegistryState::new(&globals),

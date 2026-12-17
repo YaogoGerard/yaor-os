@@ -1949,7 +1949,9 @@ dependencies = [
  "libc",
  "smithay-client-toolkit",
  "wayland-client",
+ "yaor-assets",
  "yaor-config",
+ "yaor-sys",
  "yaor-ui",
 ]
 

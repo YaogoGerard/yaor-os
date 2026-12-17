@@ -5,14 +5,13 @@
 //! binaire exécute, et dessine via `Painter` (CPU aujourd'hui, GL demain).
 
 use yaor_notify::{ago, Notification};
-use yaor_sys::{NetKind, PowerAction, Snapshot};
+use yaor_sys::{NetKind, PowerAction, Snapshot, WifiState};
 use yaor_ui::icons::Icon;
 use yaor_ui::text::Weight;
 use yaor_ui::{fit_text, Painter, Rect, Theme};
 
 pub const CARD_W: i32 = 392;
 const PAD: i32 = 18;
-const INNER: i32 = CARD_W - 2 * PAD;
 const RADIUS: i32 = 22;
 const MAX_NOTIFS: usize = 4;
 
@@ -24,7 +23,7 @@ pub enum Slider {
 }
 
 /// Ce que l'utilisateur vient de demander (exécuté par le binaire).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     None,
     Close,
@@ -36,6 +35,10 @@ pub enum Action {
     SetBrightness(u8),
     ClearHistory,
     Power(PowerAction),
+    /// Ouvre/ferme la liste Wi-Fi réelle (seulement si un adaptateur existe).
+    ToggleWifi,
+    /// Clic sur un réseau listé : connexion (ou déconnexion si déjà connecté).
+    WifiRow(usize),
 }
 
 /// Zone cliquable.
@@ -52,6 +55,7 @@ pub enum Hit {
     Slider(Slider),
     Clear,
     Power(PowerAction),
+    WifiRow(usize),
 }
 
 /// État du centre : instantané système + historique + glisser en cours.
@@ -64,6 +68,17 @@ pub struct Model {
     pub host: String,
     pub now_ms: u64,
     pub drag: Option<Slider>,
+    /// État Wi-Fi réel (`None` = pas de matériel/iwctl : tuile information).
+    pub wifi: Option<WifiState>,
+    /// Liste Wi-Fi dépliée dans la carte.
+    pub wifi_open: bool,
+    /// Saisie de la phrase secrète : (SSID cible, texte saisi).
+    pub wifi_pass: Option<(String, String)>,
+    pub wifi_error: Option<String>,
+    /// Profil Classique : carte 360 px, rayon 8, ancrée en bas à droite.
+    pub classic: bool,
+    /// Hauteur d'écran (pour l'ancrage bas du profil Classique).
+    pub screen_h: i32,
 }
 
 /// Rectangles calculés (repère de la surface plein écran).
@@ -80,29 +95,128 @@ pub struct Layout {
     pub clear: Rect,
     pub notif_rows: Vec<Rect>,
     pub power: [Rect; 3],
+    pub wifi_rows: Vec<Rect>,
+    pub wifi_field: Option<Rect>,
 }
 
-const POWERS: [PowerAction; 3] = [PowerAction::Suspend, PowerAction::Reboot, PowerAction::PowerOff];
+const POWERS: [PowerAction; 3] = [
+    PowerAction::Suspend,
+    PowerAction::Reboot,
+    PowerAction::PowerOff,
+];
 
 impl Model {
-    pub fn new(snap: Snapshot, history: Vec<Notification>, glass_on: bool, host: String, now_ms: u64) -> Model {
-        Model { snap, history, glass_on, host, now_ms, drag: None }
+    pub fn new(
+        snap: Snapshot,
+        history: Vec<Notification>,
+        glass_on: bool,
+        host: String,
+        now_ms: u64,
+    ) -> Model {
+        Model {
+            snap,
+            history,
+            glass_on,
+            host,
+            now_ms,
+            drag: None,
+            wifi: None,
+            wifi_open: false,
+            wifi_pass: None,
+            wifi_error: None,
+            classic: false,
+            screen_h: 720,
+        }
     }
 
-    /// Calcule la mise en page ; `sw` = largeur d'écran (carte en haut à droite).
+    /// Largeur de la carte : 360 px en Classique (maquette `classique/05`,
+    /// panneaux ancrés 360 px), 392 px pour les autres profils.
+    pub fn card_w(&self) -> i32 {
+        if self.classic {
+            360
+        } else {
+            CARD_W
+        }
+    }
+
+    /// Calcule la mise en page ; `sw` = largeur d'écran. Carte en bas à
+    /// droite au-dessus de la taskbar en Classique, en haut à droite sinon.
     pub fn layout(&self, sw: i32) -> Layout {
-        let x0 = sw - CARD_W - 12;
-        let top = 40;
+        let probe = self.layout_at(sw, 0);
+        let top = if self.classic {
+            (self.screen_h - 48 - 12 - probe.card.h).max(28)
+        } else {
+            40
+        };
+        self.layout_at(sw, top)
+    }
+
+    fn layout_at(&self, sw: i32, top: i32) -> Layout {
+        let card_w = self.card_w();
+        let inner = card_w - 2 * PAD;
+        let x0 = sw - card_w - 12;
         let mut y = top + PAD;
-        let gear = Rect { x: x0 + CARD_W - PAD - 34, y, w: 34, h: 34 };
+        let gear = Rect {
+            x: x0 + card_w - PAD - 34,
+            y,
+            w: 34,
+            h: 34,
+        };
         y += 34 + 16;
-        let tw = (INNER - 3 * 10) / 4;
-        let tiles = std::array::from_fn(|i| Rect { x: x0 + PAD + i as i32 * (tw + 10), y, w: tw, h: 76 });
+        let tw = (inner - 3 * 10) / 4;
+        let tiles = std::array::from_fn(|i| Rect {
+            x: x0 + PAD + i as i32 * (tw + 10),
+            y,
+            w: tw,
+            h: 76,
+        });
         y += 76 + 18;
-        let vol_icon = Rect { x: x0 + PAD, y: y + 8, w: 24, h: 24 };
-        let vol_track = (x0 + PAD + 38, x0 + CARD_W - PAD - 44, y + 20);
+        let mut wifi_rows = Vec::new();
+        let mut wifi_field = None;
+        if self.wifi_open {
+            if let Some(w) = &self.wifi {
+                if let Some(_) = self.wifi_pass {
+                    wifi_field = Some(Rect {
+                        x: x0 + PAD,
+                        y,
+                        w: inner,
+                        h: 34,
+                    });
+                    y += 34 + 8;
+                    if self.wifi_error.is_some() {
+                        y += 18;
+                    }
+                    y += 8;
+                } else if w.networks.is_empty() {
+                    y += 28;
+                } else {
+                    let n = w.networks.len().min(5);
+                    let y0 = y;
+                    for i in 0..n {
+                        wifi_rows.push(Rect {
+                            x: x0 + PAD,
+                            y: y0 + i as i32 * 34,
+                            w: inner,
+                            h: 32,
+                        });
+                    }
+                    y = y0 + n as i32 * 34 + 8;
+                }
+            }
+        }
+        let vol_icon = Rect {
+            x: x0 + PAD,
+            y: y + 8,
+            w: 24,
+            h: 24,
+        };
+        let vol_track = (x0 + PAD + 38, x0 + card_w - PAD - 44, y + 20);
         y += 40;
-        let bri_track = self.snap.backlight.as_ref().map(|_| (x0 + PAD + 38, x0 + CARD_W - PAD - 44, y + 20));
+        let bri_track = self
+            .snap
+            .backlight
+            .as_ref()
+            .map(|_| (x0 + PAD + 38, x0 + card_w - PAD - 44, y + 20));
         if bri_track.is_some() {
             y += 40;
         }
@@ -112,17 +226,39 @@ impl Model {
         }
         y += 8;
         let notif_header_y = y;
-        let clear = Rect { x: x0 + CARD_W - PAD - 92, y: y - 4, w: 92, h: 24 };
+        let clear = Rect {
+            x: x0 + card_w - PAD - 92,
+            y: y - 4,
+            w: 92,
+            h: 24,
+        };
         y += 28;
         let n = self.history.len().min(MAX_NOTIFS);
-        let notif_rows = (0..n as i32).map(|i| Rect { x: x0 + PAD, y: y + i * 54, w: INNER, h: 50 }).collect();
+        let notif_rows = (0..n as i32)
+            .map(|i| Rect {
+                x: x0 + PAD,
+                y: y + i * 54,
+                w: inner,
+                h: 50,
+            })
+            .collect();
         y += if n == 0 { 72 } else { n as i32 * 54 };
         y += 6;
-        let pw = (INNER - 2 * 10) / 3;
-        let power = std::array::from_fn(|i| Rect { x: x0 + PAD + i as i32 * (pw + 10), y, w: pw, h: 40 });
+        let pw = (inner - 2 * 10) / 3;
+        let power = std::array::from_fn(|i| Rect {
+            x: x0 + PAD + i as i32 * (pw + 10),
+            y,
+            w: pw,
+            h: 40,
+        });
         y += 40 + PAD;
         Layout {
-            card: Rect { x: x0, y: top, w: CARD_W, h: y - top },
+            card: Rect {
+                x: x0,
+                y: top,
+                w: card_w,
+                h: y - top,
+            },
             gear,
             tiles,
             vol_icon,
@@ -133,6 +269,8 @@ impl Model {
             clear,
             notif_rows,
             power,
+            wifi_rows,
+            wifi_field,
         }
     }
 
@@ -155,6 +293,13 @@ impl Model {
         for (i, t) in l.tiles.iter().enumerate() {
             if Self::inside(t, x, y) {
                 return [Hit::Network, Hit::Dnd, Hit::Glass, Hit::Settings][i];
+            }
+        }
+        if self.wifi_pass.is_none() {
+            for (i, r) in l.wifi_rows.iter().enumerate() {
+                if Self::inside(r, x, y) {
+                    return Hit::WifiRow(i);
+                }
             }
         }
         if Self::inside(&l.vol_icon, x, y) {
@@ -222,7 +367,15 @@ impl Model {
                 self.drag = Some(s);
                 self.slider_action(sw, s, x)
             }
-            Hit::Network | Hit::Card => Action::None,
+            Hit::Network => {
+                if self.wifi.is_some() {
+                    Action::ToggleWifi
+                } else {
+                    Action::None
+                }
+            }
+            Hit::WifiRow(i) => Action::WifiRow(i),
+            Hit::Card => Action::None,
         }
     }
 
@@ -244,13 +397,32 @@ impl Model {
     pub fn network_labels(&self) -> (Icon, String, String, bool) {
         match &self.snap.network {
             Some(n) if n.up => (
-                if n.kind == NetKind::Wifi { Icon::Wifi } else { Icon::Globe },
-                if n.kind == NetKind::Wifi { "Wi-Fi" } else { "Ethernet" }.to_string(),
+                if n.kind == NetKind::Wifi {
+                    Icon::Wifi
+                } else {
+                    Icon::Globe
+                },
+                if n.kind == NetKind::Wifi {
+                    "Wi-Fi"
+                } else {
+                    "Ethernet"
+                }
+                .to_string(),
                 "Connecté".to_string(),
                 true,
             ),
-            Some(_) => (Icon::WifiOff, "Réseau".to_string(), "Hors ligne".to_string(), false),
-            None => (Icon::WifiOff, "Réseau".to_string(), "Absent".to_string(), false),
+            Some(_) => (
+                Icon::WifiOff,
+                "Réseau".to_string(),
+                "Hors ligne".to_string(),
+                false,
+            ),
+            None => (
+                Icon::WifiOff,
+                "Réseau".to_string(),
+                "Absent".to_string(),
+                false,
+            ),
         }
     }
 
@@ -259,16 +431,24 @@ impl Model {
     pub fn paint(&self, p: &mut dyn Painter, th: &Theme, sw: i32) {
         let l = self.layout(sw);
         let c = l.card;
-        p.shadow(c, RADIUS, 32, 10, 0x80000000);
-        p.glass(c, RADIUS, th.panel_bg);
-        p.stroke_rrect(c, RADIUS, 1, 0x26FFFFFF);
+        let radius = if self.classic { 8 } else { RADIUS };
+        p.shadow(c, radius, 32, 10, 0x80000000);
+        p.glass(c, radius, th.panel_bg);
+        p.stroke_rrect(c, radius, 1, 0x26FFFFFF);
 
         // En-tête : avatar + nom + engrenage
         let (ax, ay) = (c.x + PAD, c.y + PAD);
         p.fill_circle(ax + 17, ay + 17, 17, th.button_bg);
         p.icon(Icon::User, ax + 6, ay + 6, 22, th.accent);
         p.text("Utilisateur", ax + 46, ay + 2, 14, Weight::Bold, th.text_fg);
-        p.text(&self.host, ax + 46, ay + 20, 11, Weight::Regular, th.text_gray);
+        p.text(
+            &self.host,
+            ax + 46,
+            ay + 20,
+            11,
+            Weight::Regular,
+            th.text_gray,
+        );
         p.fill_circle(l.gear.x + 17, l.gear.y + 17, 17, th.button_bg);
         p.icon(Icon::Gear, l.gear.x + 7, l.gear.y + 7, 20, th.text_fg);
 
@@ -276,17 +456,152 @@ impl Model {
         let (net_icon, net_label, net_sub, net_on) = self.network_labels();
         let tiles: [(Icon, String, String, bool); 4] = [
             (net_icon, net_label, net_sub, net_on),
-            (Icon::Moon, "Silence".to_string(), if self.snap.dnd { "Activé" } else { "Désactivé" }.to_string(), self.snap.dnd),
-            (Icon::Layers, "Verre".to_string(), if self.glass_on { "Activé" } else { "Plat" }.to_string(), self.glass_on),
-            (Icon::Gear, "Réglages".to_string(), "Ouvrir".to_string(), false),
+            (
+                Icon::Moon,
+                "Silence".to_string(),
+                if self.snap.dnd {
+                    "Activé"
+                } else {
+                    "Désactivé"
+                }
+                .to_string(),
+                self.snap.dnd,
+            ),
+            (
+                Icon::Layers,
+                "Verre".to_string(),
+                if self.glass_on { "Activé" } else { "Plat" }.to_string(),
+                self.glass_on,
+            ),
+            (
+                Icon::Gear,
+                "Réglages".to_string(),
+                "Ouvrir".to_string(),
+                false,
+            ),
         ];
         for (r, (icon, label, sub, on)) in l.tiles.iter().zip(tiles) {
             p.fill_rrect(*r, 16, if on { th.accent } else { th.button_bg });
             let fg = if on { th.panel_bg } else { th.text_fg };
-            let sub_c = if on { yaor_ui::icons::mix(th.panel_bg, 0xFFFFFFFF, 0.15) } else { th.text_gray };
+            let sub_c = if on {
+                yaor_ui::icons::mix(th.panel_bg, 0xFFFFFFFF, 0.15)
+            } else {
+                th.text_gray
+            };
             p.icon(icon, r.x + 12, r.y + 12, 24, fg);
-            p.text(&fit_text(p, &label, r.w - 20, 12, Weight::Bold), r.x + 12, r.y + 44, 12, Weight::Bold, fg);
-            p.text(&fit_text(p, &sub, r.w - 20, 10, Weight::Regular), r.x + 12, r.y + 60, 10, Weight::Regular, sub_c);
+            p.text(
+                &fit_text(p, &label, r.w - 20, 12, Weight::Bold),
+                r.x + 12,
+                r.y + 44,
+                12,
+                Weight::Bold,
+                fg,
+            );
+            p.text(
+                &fit_text(p, &sub, r.w - 20, 10, Weight::Regular),
+                r.x + 12,
+                r.y + 60,
+                10,
+                Weight::Regular,
+                sub_c,
+            );
+        }
+
+        // Wi-Fi réel : liste des réseaux (ou saisie de la phrase secrète).
+        if self.wifi_open {
+            if let Some(w) = &self.wifi {
+                if let Some((ssid, typed)) = &self.wifi_pass {
+                    if let Some(r) = l.wifi_field {
+                        p.text(
+                            &fit_text(p, &format!("Wi-Fi — {ssid}"), r.w, 11, Weight::Bold),
+                            r.x,
+                            r.y - 18,
+                            11,
+                            Weight::Bold,
+                            th.text_fg,
+                        );
+                        p.fill_rrect(r, 8, th.button_bg);
+                        p.stroke_rrect(r, 8, 1, th.accent);
+                        let shown: String = "*".repeat(typed.chars().count());
+                        if shown.is_empty() {
+                            p.text(
+                                "Phrase secrète",
+                                r.x + 10,
+                                r.y + 10,
+                                12,
+                                Weight::Regular,
+                                th.text_gray,
+                            );
+                        } else {
+                            p.text(&shown, r.x + 10, r.y + 10, 12, Weight::Regular, th.text_fg);
+                            let cw = p.text_width(&shown, 12, Weight::Regular);
+                            p.fill_rect(
+                                Rect {
+                                    x: r.x + 10 + cw + 2,
+                                    y: r.y + 8,
+                                    w: 1,
+                                    h: 18,
+                                },
+                                th.accent,
+                            );
+                        }
+                    }
+                    if let Some(err) = &self.wifi_error {
+                        let y = l.wifi_field.map(|r| r.y + r.h + 4).unwrap_or(c.y);
+                        p.text(
+                            &fit_text(p, err, c.w - 2 * PAD, 10, Weight::Regular),
+                            c.x + PAD,
+                            y,
+                            10,
+                            Weight::Regular,
+                            th.danger,
+                        );
+                    }
+                } else if w.networks.is_empty() {
+                    p.text(
+                        "Aucun réseau Wi-Fi",
+                        c.x + PAD,
+                        l.tiles[0].y + 76 + 22,
+                        11,
+                        Weight::Regular,
+                        th.text_gray,
+                    );
+                } else {
+                    for (r, net) in l.wifi_rows.iter().zip(&w.networks) {
+                        let bg = if net.connected {
+                            yaor_ui::widgets::tint(th.accent, 0x33)
+                        } else {
+                            th.button_bg
+                        };
+                        p.fill_rrect(*r, 8, bg);
+                        let col = if net.connected { th.accent } else { th.text_fg };
+                        p.icon(Icon::Wifi, r.x + 8, r.y + 7, 18, col);
+                        let tx = r.x + 34;
+                        let room = r.w - 34 - 58;
+                        p.text(
+                            &fit_text(p, &net.ssid, room, 12, Weight::Regular),
+                            tx,
+                            r.y + 8,
+                            12,
+                            Weight::Regular,
+                            col,
+                        );
+                        if net.secured {
+                            p.icon(Icon::Lock, r.x + r.w - 52, r.y + 8, 16, th.text_gray);
+                        }
+                        let pct = format!("{} %", net.signal);
+                        let pw = p.text_width(&pct, 10, Weight::Regular);
+                        p.text(
+                            &pct,
+                            r.x + r.w - 8 - pw,
+                            r.y + 10,
+                            10,
+                            Weight::Regular,
+                            th.text_gray,
+                        );
+                    }
+                }
+            }
         }
 
         // Curseurs
@@ -297,18 +612,52 @@ impl Model {
         };
         let vol_ok = self.snap.volume.is_some();
         if vol_ok {
-            self.paint_slider(p, th, l.vol_icon, l.vol_track, vol_icon, vol_pct as f64 / 100.0, &format!("{vol_pct} %"));
+            self.paint_slider(
+                p,
+                th,
+                l.vol_icon,
+                l.vol_track,
+                vol_icon,
+                vol_pct as f64 / 100.0,
+                &format!("{vol_pct} %"),
+            );
         } else {
             // Pas de carte son : icône grisée + message, SANS curseur (le
             // message était dessiné par-dessus la piste).
-            p.icon(Icon::VolumeMute, l.vol_icon.x, l.vol_icon.y, l.vol_icon.w, th.text_gray);
+            p.icon(
+                Icon::VolumeMute,
+                l.vol_icon.x,
+                l.vol_icon.y,
+                l.vol_icon.w,
+                th.text_gray,
+            );
         }
         if let (Some(t), Some(b)) = (l.bri_track, self.snap.backlight.as_ref()) {
-            let r = Rect { x: l.vol_icon.x, y: t.2 - 12, w: 24, h: 24 };
-            self.paint_slider(p, th, r, t, Icon::Sun, b.percent() as f64 / 100.0, &format!("{} %", b.percent()));
+            let r = Rect {
+                x: l.vol_icon.x,
+                y: t.2 - 12,
+                w: 24,
+                h: 24,
+            };
+            self.paint_slider(
+                p,
+                th,
+                r,
+                t,
+                Icon::Sun,
+                b.percent() as f64 / 100.0,
+                &format!("{} %", b.percent()),
+            );
         }
         if !vol_ok {
-            p.text("Pas de carte son", l.vol_track.0, l.vol_track.2 - 8, 12, Weight::Regular, th.text_gray);
+            p.text(
+                "Pas de carte son",
+                l.vol_track.0,
+                l.vol_track.2 - 8,
+                12,
+                Weight::Regular,
+                th.text_gray,
+            );
         }
 
         // Batterie
@@ -321,43 +670,115 @@ impl Model {
                 th.text_fg
             };
             p.icon(Icon::Battery(b.percent), c.x + PAD, by + 4, 24, col);
-            p.text(&format!("{} %", b.percent), c.x + PAD + 36, by + 4, 13, Weight::Bold, th.text_fg);
-            let sub = if b.charging { "En charge" } else if b.percent <= 15 { "Batterie faible" } else { "Sur batterie" };
-            p.text(sub, c.x + PAD + 36 + 50, by + 6, 12, Weight::Regular, th.text_gray);
+            p.text(
+                &format!("{} %", b.percent),
+                c.x + PAD + 36,
+                by + 4,
+                13,
+                Weight::Bold,
+                th.text_fg,
+            );
+            let sub = if b.charging {
+                "En charge"
+            } else if b.percent <= 15 {
+                "Batterie faible"
+            } else {
+                "Sur batterie"
+            };
+            p.text(
+                sub,
+                c.x + PAD + 36 + 50,
+                by + 6,
+                12,
+                Weight::Regular,
+                th.text_gray,
+            );
         }
 
         // Notifications
         let hy = l.notif_header_y;
-        p.text("NOTIFICATIONS", c.x + PAD, hy, 10, Weight::Bold, th.text_gray);
+        p.text(
+            "NOTIFICATIONS",
+            c.x + PAD,
+            hy,
+            10,
+            Weight::Bold,
+            th.text_gray,
+        );
         if !self.history.is_empty() {
             let lab = "Tout effacer";
             let w = p.text_width(lab, 11, Weight::Bold);
-            p.text(lab, l.clear.x + l.clear.w - w, hy - 1, 11, Weight::Bold, th.accent);
+            p.text(
+                lab,
+                l.clear.x + l.clear.w - w,
+                hy - 1,
+                11,
+                Weight::Bold,
+                th.accent,
+            );
         }
         if self.history.is_empty() {
             let cy = l.power[0].y - 64;
             p.icon(Icon::Bell, c.x + c.w / 2 - 14, cy, 28, th.text_gray);
             let t = "Aucune notification";
             let w = p.text_width(t, 12, Weight::Regular);
-            p.text(t, c.x + (c.w - w) / 2, cy + 36, 12, Weight::Regular, th.text_gray);
+            p.text(
+                t,
+                c.x + (c.w - w) / 2,
+                cy + 36,
+                12,
+                Weight::Regular,
+                th.text_gray,
+            );
         }
         for (r, n) in l.notif_rows.iter().zip(&self.history) {
             p.fill_rrect(*r, 14, th.button_bg);
-            p.tile(r.x + 9, r.y + 9, 32, yaor_notify::ui::style_for(&n.app), 0xFFFFFFFF);
+            p.tile(
+                r.x + 9,
+                r.y + 9,
+                32,
+                yaor_notify::ui::style_for(&n.app),
+                0xFFFFFFFF,
+            );
             let tx = r.x + 52;
             let tw = r.w - 52 - 70;
-            p.text(&fit_text(p, &n.title, tw, 12, Weight::Bold), tx, r.y + 9, 12, Weight::Bold, th.text_fg);
-            p.text(&fit_text(p, &n.body.replace('\n', " "), r.w - 62, 11, Weight::Regular), tx, r.y + 27, 11, Weight::Regular, th.text_gray);
+            p.text(
+                &fit_text(p, &n.title, tw, 12, Weight::Bold),
+                tx,
+                r.y + 9,
+                12,
+                Weight::Bold,
+                th.text_fg,
+            );
+            p.text(
+                &fit_text(p, &n.body.replace('\n', " "), r.w - 62, 11, Weight::Regular),
+                tx,
+                r.y + 27,
+                11,
+                Weight::Regular,
+                th.text_gray,
+            );
             let a = ago(self.now_ms, n.created_ms);
             let w = p.text_width(&a, 10, Weight::Regular);
-            p.text(&a, r.x + r.w - 10 - w, r.y + 10, 10, Weight::Regular, th.text_gray);
+            p.text(
+                &a,
+                r.x + r.w - 10 - w,
+                r.y + 10,
+                10,
+                Weight::Regular,
+                th.text_gray,
+            );
         }
 
         // Alimentation
         let icons = [Icon::Moon, Icon::Refresh, Icon::Power];
         for ((r, a), ic) in l.power.iter().zip(POWERS).zip(icons) {
             p.fill_rrect(*r, 14, th.button_bg);
-            let col = if a == PowerAction::PowerOff { th.danger } else { th.text_fg };
+            let col = if a == PowerAction::PowerOff {
+                th.danger
+            } else {
+                th.text_fg
+            };
             let lab = a.label();
             let w = p.text_width(lab, 11, Weight::Bold);
             let total = 18 + 6 + w;
@@ -368,14 +789,38 @@ impl Model {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn paint_slider(&self, p: &mut dyn Painter, th: &Theme, icon_box: Rect, t: (i32, i32, i32), icon: Icon, frac: f64, value: &str) {
+    fn paint_slider(
+        &self,
+        p: &mut dyn Painter,
+        th: &Theme,
+        icon_box: Rect,
+        t: (i32, i32, i32),
+        icon: Icon,
+        frac: f64,
+        value: &str,
+    ) {
         p.icon(icon, icon_box.x, icon_box.y, icon_box.w, th.text_fg);
         let (x0, x1, cy) = t;
         // Socle (planche 06) : rail 4 px deux tons + poignée 14 — la
         // primitive `yaor-ui::widgets` plutôt qu'un dessin propre.
-        yaor_ui::widgets::slider(p, th, x0, cy - yaor_ui::widgets::GAUGE_RAIL / 2, x1 - x0, frac, false);
+        yaor_ui::widgets::slider(
+            p,
+            th,
+            x0,
+            cy - yaor_ui::widgets::GAUGE_RAIL / 2,
+            x1 - x0,
+            frac,
+            false,
+        );
         let w = p.text_width(value, 11, Weight::Regular);
-        p.text(value, x1 + 44 - w, cy - 7, 11, Weight::Regular, th.text_gray);
+        p.text(
+            value,
+            x1 + 44 - w,
+            cy - 7,
+            11,
+            Weight::Regular,
+            th.text_gray,
+        );
     }
 }
 
@@ -389,10 +834,24 @@ mod tests {
 
     fn snap_complet() -> Snapshot {
         Snapshot {
-            battery: Some(Battery { percent: 82, charging: false }),
-            backlight: Some(Backlight { dir: "/x".into(), value: 600, max: 1000 }),
-            network: Some(Network { iface: "wlan0".into(), kind: NetKind::Wifi, up: true }),
-            volume: Some(Volume { percent: 45, muted: false }),
+            battery: Some(Battery {
+                percent: 82,
+                charging: false,
+            }),
+            backlight: Some(Backlight {
+                dir: "/x".into(),
+                value: 600,
+                max: 1000,
+            }),
+            network: Some(Network {
+                iface: "wlan0".into(),
+                kind: NetKind::Wifi,
+                up: true,
+            }),
+            volume: Some(Volume {
+                percent: 45,
+                muted: false,
+            }),
             dnd: false,
         }
     }
@@ -400,7 +859,11 @@ mod tests {
     fn hist(n: usize) -> Vec<Notification> {
         (0..n)
             .map(|i| {
-                let mut x = Notification::new("yaor-files", &format!("Titre {i}"), "un corps de notification\nsur deux lignes");
+                let mut x = Notification::new(
+                    "yaor-files",
+                    &format!("Titre {i}"),
+                    "un corps de notification\nsur deux lignes",
+                );
                 x.created_ms = 1_000_000 - i as u64 * 60_000;
                 x
             })
@@ -420,7 +883,10 @@ mod tests {
         let mut m = model(0);
         m.snap.battery = None;
         m.snap.backlight = None;
-        assert!(m.layout(SW).card.h < vide.h, "sans batterie ni luminosité : plus court");
+        assert!(
+            m.layout(SW).card.h < vide.h,
+            "sans batterie ni luminosité : plus court"
+        );
         assert_eq!(model(9).layout(SW).notif_rows.len(), 4, "limité à 4 lignes");
     }
 
@@ -438,7 +904,11 @@ mod tests {
         let (x, y) = centre(l.gear);
         assert_eq!(m.press(SW, x, y), Action::OpenSettings);
         let (x, y) = centre(l.tiles[0]);
-        assert_eq!(m.press(SW, x, y), Action::None, "réseau : information seulement");
+        assert_eq!(
+            m.press(SW, x, y),
+            Action::None,
+            "réseau : information seulement"
+        );
         let (x, y) = centre(l.vol_icon);
         assert_eq!(m.press(SW, x, y), Action::ToggleMute);
         let (x, y) = centre(l.clear);
@@ -447,7 +917,11 @@ mod tests {
         assert_eq!(m.press(SW, x, y), Action::Power(PowerAction::PowerOff));
         let (x, y) = centre(l.power[0]);
         assert_eq!(m.press(SW, x, y), Action::Power(PowerAction::Suspend));
-        assert_eq!(m.press(SW, 5, 5), Action::Close, "clic hors de la carte : ferme");
+        assert_eq!(
+            m.press(SW, 5, 5),
+            Action::Close,
+            "clic hors de la carte : ferme"
+        );
     }
 
     #[test]
@@ -487,12 +961,115 @@ mod tests {
         let m = model(0);
         assert_eq!(m.network_labels().1, "Wi-Fi");
         let mut m2 = model(0);
-        m2.snap.network = Some(Network { iface: "eth0".into(), kind: NetKind::Ethernet, up: true });
+        m2.snap.network = Some(Network {
+            iface: "eth0".into(),
+            kind: NetKind::Ethernet,
+            up: true,
+        });
         assert_eq!(m2.network_labels().1, "Ethernet");
-        m2.snap.network = Some(Network { iface: "eth0".into(), kind: NetKind::Ethernet, up: false });
+        m2.snap.network = Some(Network {
+            iface: "eth0".into(),
+            kind: NetKind::Ethernet,
+            up: false,
+        });
         assert_eq!(m2.network_labels().2, "Hors ligne");
         m2.snap.network = None;
         assert_eq!(m2.network_labels().2, "Absent");
+    }
+
+    #[test]
+    fn classique_ancre_en_bas_a_droite_et_autres_en_haut() {
+        let mut m = model(0);
+        let haut = m.layout(SW).card;
+        assert_eq!(haut.y, 40);
+        assert_eq!(haut.w, CARD_W);
+        m.classic = true;
+        let bas = m.layout(SW).card;
+        assert_eq!(
+            bas.w, 360,
+            "panneau Classique 360 px (maquette classique/05)"
+        );
+        assert_eq!(
+            bas.y + bas.h,
+            720 - 48 - 12,
+            "posé au-dessus de la taskbar 48 px, marge 12"
+        );
+        assert_eq!(bas.x + bas.w, SW - 12, "marge droite 12");
+    }
+
+    #[test]
+    fn wifi_reel_et_saisie_de_phrase() {
+        use yaor_sys::{WifiNetwork, WifiState};
+        let mut m = model(0);
+        // Sans adaptateur : la tuile Réseau reste une information.
+        let (x, y) = (m.layout(SW).tiles[0].x + 10, m.layout(SW).tiles[0].y + 10);
+        assert_eq!(m.press(SW, x, y), Action::None);
+        m.wifi = Some(WifiState {
+            device: "wlan0".into(),
+            powered: true,
+            state: "connected".into(),
+            connected: Some("Maison".into()),
+            networks: vec![
+                WifiNetwork {
+                    ssid: "Maison".into(),
+                    signal: 100,
+                    secured: true,
+                    connected: true,
+                },
+                WifiNetwork {
+                    ssid: "Cafe".into(),
+                    signal: 50,
+                    secured: false,
+                    connected: false,
+                },
+            ],
+        });
+        assert_eq!(
+            m.press(SW, x, y),
+            Action::ToggleWifi,
+            "ouvre la liste Wi-Fi"
+        );
+        m.wifi_open = true;
+        let l = m.layout(SW);
+        assert_eq!(l.wifi_rows.len(), 2);
+        let r = l.wifi_rows[1];
+        assert_eq!(m.press(SW, r.x + 5, r.y + 5), Action::WifiRow(1));
+        // Saisie de phrase secrète : les rangées ne prennent plus le clic.
+        m.wifi_pass = Some(("Maison".into(), String::new()));
+        let l = m.layout(SW);
+        assert!(l.wifi_field.is_some());
+        assert_eq!(m.hit(SW, r.x + 5, r.y + 5), Hit::Card);
+    }
+
+    #[test]
+    fn le_rendu_wifi_affiche_reseaux_et_champ() {
+        use yaor_sys::{WifiNetwork, WifiState};
+        let th = Theme::CANONIQUE;
+        let mut m = model(0);
+        m.wifi = Some(WifiState {
+            device: "wlan0".into(),
+            powered: true,
+            state: "disconnected".into(),
+            connected: None,
+            networks: vec![WifiNetwork {
+                ssid: "Maison".into(),
+                signal: 75,
+                secured: true,
+                connected: false,
+            }],
+        });
+        m.wifi_open = true;
+        let mut rec = Recorder::new(SW, 720);
+        m.paint(&mut rec, &th, SW);
+        let t = rec.texts();
+        assert!(t.contains(&"Maison") && t.contains(&"75 %"), "{t:?}");
+        m.wifi_pass = Some(("Maison".into(), "x".into()));
+        m.wifi_error = Some("phrase incorrecte".into());
+        let mut rec2 = Recorder::new(SW, 720);
+        m.paint(&mut rec2, &th, SW);
+        let t2 = rec2.texts();
+        assert!(t2.iter().any(|s| s.contains("Wi-Fi — Maison")), "{t2:?}");
+        assert!(t2.contains(&"phrase incorrecte"));
     }
 
     #[test]
@@ -501,7 +1078,25 @@ mod tests {
         let mut rec = Recorder::new(SW, 720);
         model(2).paint(&mut rec, &th, SW);
         let t = rec.texts();
-        for attendu in ["Utilisateur", "yaor@bop", "Wi-Fi", "Silence", "Verre", "Réglages", "45 %", "60 %", "82 %", "Sur batterie", "NOTIFICATIONS", "Tout effacer", "Titre 0", "il y a 1 min", "Veille", "Redémarrer", "Éteindre"] {
+        for attendu in [
+            "Utilisateur",
+            "yaor@bop",
+            "Wi-Fi",
+            "Silence",
+            "Verre",
+            "Réglages",
+            "45 %",
+            "60 %",
+            "82 %",
+            "Sur batterie",
+            "NOTIFICATIONS",
+            "Tout effacer",
+            "Titre 0",
+            "il y a 1 min",
+            "Veille",
+            "Redémarrer",
+            "Éteindre",
+        ] {
             assert!(t.contains(&attendu), "manque « {attendu} » dans {t:?}");
         }
         let mut vide = Recorder::new(SW, 720);
@@ -533,13 +1128,22 @@ mod tests {
         let (sw, sh) = (1280i32, 720i32);
         let cfg = yaor_config::presets::glass_braise();
         let th = Theme::from_config(&cfg);
-        let wall = yaor_assets::wallpaper_argb(&format!("{assets}/fond_ecran.png"), true, sw as u32, sh as u32);
+        let wall = yaor_assets::wallpaper_argb(
+            &format!("{assets}/fond_ecran.png"),
+            true,
+            sw as u32,
+            sh as u32,
+        );
         let kit = yaor_ui::GlassKit::build(&cfg, (sw, sh), wall.clone()).expect("verre");
         let mut m = model(3);
         m.history[1].app = "foot".into();
         m.history[2].app = String::new();
         let mut buf = vec![0u8; (sw * sh * 4) as usize];
-        m.paint(&mut CpuPainter::new_premul(&mut buf, sw, sh).with_glass(Some(&kit), (0, 0)), &th, sw);
+        m.paint(
+            &mut CpuPainter::new_premul(&mut buf, sw, sh).with_glass(Some(&kit), (0, 0)),
+            &th,
+            sw,
+        );
         let l = m.layout(sw);
         assert!(l.card.y + l.card.h < sh, "la carte tient à l'écran");
         if let Ok(dir) = std::env::var("YAOR_PREVIEW_DIR") {

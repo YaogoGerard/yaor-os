@@ -67,7 +67,7 @@ use wayland_protocols_wlr::foreign_toplevel::v1::client::{
 use wayland_protocols::ext::workspace::v1::client::{
     ext_workspace_group_handle_v1::{Event as WorkspaceGroupEvent, ExtWorkspaceGroupHandleV1},
     ext_workspace_handle_v1::{
-        Event as WorkspaceEvent, State as WorkspaceState, ExtWorkspaceHandleV1,
+        Event as WorkspaceEvent, ExtWorkspaceHandleV1, State as WorkspaceState,
     },
     ext_workspace_manager_v1::{Event as WorkspaceManagerEvent, ExtWorkspaceManagerV1},
 };
@@ -75,10 +75,8 @@ use wayland_protocols::ext::workspace::v1::client::{
 // formes anti-aliasées et thème « ambre sur noir ». Le texte vient du
 // moteur TrueType de yaor-ui::text (police réelle, minuscules + accents) —
 // la bitmap 5x7 n'est plus consommée ici.
-use yaor_ui::{
-    blit, fill_circle, fill_pill, fill_rect, fill_rrect, CpuPainter, Theme,
-};
 use yaor_ui::text::{self, Weight};
+use yaor_ui::{blit, fill_circle, fill_pill, fill_rect, fill_rrect, CpuPainter, Theme};
 
 mod logo;
 
@@ -197,11 +195,46 @@ fn pin_style(label: &str) -> (yaor_ui::icons::AppStyle, bool) {
         "Fichiers" => (app_style("luciole"), true),
         "Terminal" => (app_style("rio"), true),
         "Réglages" => (app_style("yaor-settings"), true),
-        "Profils" => (AppStyle { icon: Icon::Layers, top: 0xFF2DD4BF, bottom: 0xFF0D9488 }, true),
-        "Web" => (AppStyle { icon: Icon::Globe, top: 0xFF4FA3FF, bottom: 0xFF2563EB }, false),
-        "Éditeur" => (AppStyle { icon: Icon::Document, top: 0xFFA78BFA, bottom: 0xFF7C3AED }, false),
-        "Musique" => (AppStyle { icon: Icon::Music, top: 0xFFF472B6, bottom: 0xFFDB2777 }, false),
-        _ => (AppStyle { icon: Icon::Calc, top: 0xFF4ADE80, bottom: 0xFF16A34A }, false),
+        "Profils" => (
+            AppStyle {
+                icon: Icon::Layers,
+                top: 0xFF2DD4BF,
+                bottom: 0xFF0D9488,
+            },
+            true,
+        ),
+        "Web" => (
+            AppStyle {
+                icon: Icon::Globe,
+                top: 0xFF4FA3FF,
+                bottom: 0xFF2563EB,
+            },
+            false,
+        ),
+        "Éditeur" => (
+            AppStyle {
+                icon: Icon::Document,
+                top: 0xFFA78BFA,
+                bottom: 0xFF7C3AED,
+            },
+            false,
+        ),
+        "Musique" => (
+            AppStyle {
+                icon: Icon::Music,
+                top: 0xFFF472B6,
+                bottom: 0xFFDB2777,
+            },
+            false,
+        ),
+        _ => (
+            AppStyle {
+                icon: Icon::Calc,
+                top: 0xFF4ADE80,
+                bottom: 0xFF16A34A,
+            },
+            false,
+        ),
     }
 }
 
@@ -237,6 +270,8 @@ const TB_BTN_STEP: u32 = TB_BTN_W + 2;
 /// calculée au rendu (le groupe est centré) et relue au clic.
 static TB_MENU_X: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 static TB_APPS_X: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+/// Abscisse écran du bouton loupe (recherche) — calculée au rendu.
+static TB_SEARCH_X: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 
 /// Dialog « Profils de bureau » (étape macOS-like — design, c'est l'UI
 /// de changement de profil) : overlay centré du panel, trois cartes +
@@ -253,7 +288,14 @@ const DLG_CARD_Y: i32 = 104;
 const DLG_PROFILES: [&str; 3] = ["classic", "macos", "tiling"];
 /// Barre de menus macOS-like : le nom de l'app active (gras) précède ces
 /// entrées ; « Profils » ferme la liste (accès au dialog, cliquable).
-const MAC_MENUS: [&str; 6] = ["Fichier", "Édition", "Affichage", "Fenêtre", "Aide", "Profils"];
+const MAC_MENUS: [&str; 6] = [
+    "Fichier",
+    "Édition",
+    "Affichage",
+    "Fenêtre",
+    "Aide",
+    "Profils",
+];
 const DLG_TITLES: [&str; 3] = ["Classique", "macOS-like", "Tiling"];
 const DLG_SUBTITLES: [&str; 3] = [
     "Barre des tâches et menu",
@@ -361,7 +403,20 @@ fn paint_bg(canvas: &mut [u8], cw: i32, ch: i32, origin: (i32, i32), radius: i32
     match glass_kit() {
         Some(k) => {
             canvas.fill(0);
-            k.paint(canvas, cw, ch, yaor_ui::Rect { x: 0, y: 0, w: cw, h: ch }, radius, origin, true);
+            k.paint(
+                canvas,
+                cw,
+                ch,
+                yaor_ui::Rect {
+                    x: 0,
+                    y: 0,
+                    w: cw,
+                    h: ch,
+                },
+                radius,
+                origin,
+                true,
+            );
         }
         None => fill_rect(canvas, cw, ch, 0, 0, cw, ch, th().panel_bg),
     }
@@ -443,7 +498,11 @@ fn init_theme(cfg: &yaor_config::DesktopConfig, src: Option<&std::path::Path>) {
     eprintln!(
         "{PROG}: [{:.3}] verre : {}",
         uptime(),
-        if glass_kit().is_some() { "actif" } else { "plat" }
+        if glass_kit().is_some() {
+            "actif"
+        } else {
+            "plat"
+        }
     );
     eprintln!(
         "{PROG}: [{:.3}] thème : accent #{:06X} panel #{:06X} source {}",
@@ -466,7 +525,11 @@ fn init_logo(cfg: &yaor_config::DesktopConfig) {
             // Maître de 128 px (et non les 1254×1254 décodés = ~6 Mo gardés
             // pour toute la vie du processus) : tous les emblèmes (20-44 px)
             // en dérivent.
-            let master = if img.w > 128 { yaor_assets::resize(&img, 128, 128) } else { img.clone() };
+            let master = if img.w > 128 {
+                yaor_assets::resize(&img, 128, 128)
+            } else {
+                img.clone()
+            };
             let _ = LOGO_SRC.set(master);
             eprintln!(
                 "{PROG}: [{:.3}] emblème : {} {}x{} -> 24x24",
@@ -489,7 +552,10 @@ fn init_logo(cfg: &yaor_config::DesktopConfig) {
 }
 
 fn draw_logo(canvas: &mut [u8], w: i32, h: i32, x0: i32, y0: i32) {
-    let src = LOGO.get().map(|v| v.as_slice()).unwrap_or(&logo::LOGO_24[..]);
+    let src = LOGO
+        .get()
+        .map(|v| v.as_slice())
+        .unwrap_or(&logo::LOGO_24[..]);
     blit(canvas, w, h, x0, y0, src, 24, 24);
 }
 
@@ -530,8 +596,8 @@ fn civil_from_unix(secs: i64) -> (i64, u32, u32, u32, u32) {
 /// « jjj. JJ mmm. HH:MM ») — mois/jours abrégés français accentués.
 fn clock_text() -> (String, String, String) {
     const MONTHS: [&str; 12] = [
-        "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.",
-        "nov.", "déc.",
+        "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.",
+        "déc.",
     ];
     const DAYS: [&str; 7] = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
     let secs = std::time::SystemTime::now()
@@ -546,7 +612,14 @@ fn clock_text() -> (String, String, String) {
         // Les noms de mois portent déjà leur point (« nov. », « mars » n'en a
         // pas) : v0.6 en ajoutait un second (« nov.. »).
         format!("{} {} {}", d, MONTHS[(m as usize - 1) % 12], y),
-        format!("{} {} {} {:02}:{:02}", DAYS[dow], d, MONTHS[(m as usize - 1) % 12], hh, mm),
+        format!(
+            "{} {} {} {:02}:{:02}",
+            DAYS[dow],
+            d,
+            MONTHS[(m as usize - 1) % 12],
+            hh,
+            mm
+        ),
     )
 }
 
@@ -649,7 +722,11 @@ fn mac_app_fallback(app_id: &str) -> String {
     }
     let short = app_id.rsplit('.').next().unwrap_or(app_id);
     let mut label = String::new();
-    for (i, word) in short.split(['-', '_']).filter(|w| !w.is_empty()).enumerate() {
+    for (i, word) in short
+        .split(['-', '_'])
+        .filter(|w| !w.is_empty())
+        .enumerate()
+    {
         if i > 0 {
             label.push(' ');
         }
@@ -716,6 +793,8 @@ struct Panel {
     apps: Vec<yaor_assets::AppEntry>,
     /// Texte de recherche du menu (saisie clavier exclusive du volet).
     search: String,
+    /// Volet ouvert depuis la loupe (recherche active) plutôt que le logo.
+    menu_search_mode: bool,
     /// Sous-menu d'alimentation ouvert (Veille / Redémarrer / Éteindre).
     power_open: bool,
     /// Dialog « Profils de bureau » (overlay, profil macOS-like) —
@@ -925,16 +1004,46 @@ fn draw_app_row(
     selected: bool,
 ) {
     if selected {
-        fill_rrect(canvas, cw, ch, 16, y - 2, MENU_W as i32 - 32, MENU_ROW_H, 7, th().button_bg);
+        fill_rrect(
+            canvas,
+            cw,
+            ch,
+            16,
+            y - 2,
+            MENU_W as i32 - 32,
+            MENU_ROW_H,
+            7,
+            th().button_bg,
+        );
     }
     if !blit_app_icon(canvas, cw, ch, &app.id, 28, y + 4, 20) {
         // Repli : pastille accentuée avec l'initiale du nom.
         fill_circle(canvas, cw, ch, 38, y + 14, 10, th().accent);
         let initial = app.name.chars().next().unwrap_or('?').to_string();
         let lw = text::text_width(&initial, 11, Weight::Bold);
-        text::draw_text(canvas, cw, ch, &initial, 38 - lw / 2, y + 8, 11, Weight::Bold, th().panel_bg);
+        text::draw_text(
+            canvas,
+            cw,
+            ch,
+            &initial,
+            38 - lw / 2,
+            y + 8,
+            11,
+            Weight::Bold,
+            th().panel_bg,
+        );
     }
-    text::draw_text(canvas, cw, ch, &app.name, 58, y + 7, 12, Weight::Regular, th().text_fg);
+    text::draw_text(
+        canvas,
+        cw,
+        ch,
+        &app.name,
+        58,
+        y + 7,
+        12,
+        Weight::Regular,
+        th().text_fg,
+    );
 }
 
 /// Rendu du volet menu dans un canvas `cw`×`ch` (pur : aucune dépendance
@@ -962,16 +1071,54 @@ fn paint_menu(
 
     // En-tête v0.7 : le VRAI logo + wordmark « YAOR » / « OS ».
     draw_emblem(canvas, cw, ch, 20, 12, 44);
-    text::draw_text(canvas, cw, ch, "YAOR", 74, 14, 24, Weight::Bold, th().text_fg);
+    text::draw_text(
+        canvas,
+        cw,
+        ch,
+        "YAOR",
+        74,
+        14,
+        24,
+        Weight::Bold,
+        th().text_fg,
+    );
     text::draw_text_baseline_tracked(
-        canvas, cw, ch, "OS", 76, 52, 10, Weight::Bold, 3, th().accent,
+        canvas,
+        cw,
+        ch,
+        "OS",
+        76,
+        52,
+        10,
+        Weight::Bold,
+        3,
+        th().accent,
     );
 
     // Champ de recherche FONCTIONNEL : texte saisi + curseur, ou
     // placeholder grisé. La saisie clavier arrive par press_key (le
     // volet a le clavier exclusif).
-    fill_rrect(canvas, cw, ch, 20, 72, MENU_W as i32 - 40, 30, 15, th().button_bg);
-    yaor_ui::draw_icon(canvas, cw, ch, yaor_ui::Icon::Search, 32, 79, 16, th().text_gray);
+    fill_rrect(
+        canvas,
+        cw,
+        ch,
+        20,
+        72,
+        MENU_W as i32 - 40,
+        30,
+        15,
+        th().button_bg,
+    );
+    yaor_ui::draw_icon(
+        canvas,
+        cw,
+        ch,
+        yaor_ui::Icon::Search,
+        32,
+        79,
+        16,
+        th().text_gray,
+    );
     if search.is_empty() {
         text::draw_text(
             canvas,
@@ -985,7 +1132,17 @@ fn paint_menu(
             th().text_gray,
         );
     } else {
-        text::draw_text(canvas, cw, ch, search, 56, 80, 12, Weight::Regular, th().text_fg);
+        text::draw_text(
+            canvas,
+            cw,
+            ch,
+            search,
+            56,
+            80,
+            12,
+            Weight::Regular,
+            th().text_fg,
+        );
         let cx = 56 + text::text_width(search, 12, Weight::Regular) + 2;
         fill_rect(canvas, cw, ch, cx, 79, 1, 16, th().accent);
     }
@@ -1013,16 +1170,31 @@ fn paint_menu(
             let ty = MENU_GRID_Y + row * MENU_TILE_PITCH;
             let ix = tx + (MENU_TILE_W - MENU_TILE_ICON) / 2;
             let iy = ty + (MENU_TILE_H - MENU_TILE_ICON) / 2;
-            let live_icon =
-                pin_app_id(label).is_some_and(|id| blit_app_icon(canvas, cw, ch, id, ix, iy, MENU_TILE_ICON));
+            let live_icon = pin_app_id(label)
+                .is_some_and(|id| blit_app_icon(canvas, cw, ch, id, ix, iy, MENU_TILE_ICON));
             if !live_icon {
                 let (mut st, live) = pin_style(label);
                 if !live {
                     st.top = yaor_ui::icons::mix(st.top, th().panel_bg, 0.62);
                     st.bottom = yaor_ui::icons::mix(st.bottom, th().panel_bg, 0.62);
                 }
-                let glyph = if live { 0xFFFFFFFF } else { yaor_ui::icons::mix(0xFFFFFFFF, th().panel_bg, 0.45) };
-                yaor_ui::draw_tile_wh(canvas, cw, ch, tx, ty, MENU_TILE_W, MENU_TILE_H, st, glyph, MENU_TILE_ICON);
+                let glyph = if live {
+                    0xFFFFFFFF
+                } else {
+                    yaor_ui::icons::mix(0xFFFFFFFF, th().panel_bg, 0.45)
+                };
+                yaor_ui::draw_tile_wh(
+                    canvas,
+                    cw,
+                    ch,
+                    tx,
+                    ty,
+                    MENU_TILE_W,
+                    MENU_TILE_H,
+                    st,
+                    glyph,
+                    MENU_TILE_ICON,
+                );
             }
             let lw = text::text_width(label, 10, Weight::Regular);
             text::draw_text(
@@ -1067,8 +1239,27 @@ fn paint_menu(
         } else {
             for (idx, (label, _path)) in recents.iter().enumerate() {
                 let y = MENU_RECENT_Y + idx as i32 * MENU_ROW_H;
-                yaor_ui::draw_icon(canvas, cw, ch, yaor_ui::Icon::Document, 28, y + 5, 18, th().accent);
-                text::draw_text(canvas, cw, ch, label, 56, y + 7, 12, Weight::Regular, th().text_fg);
+                yaor_ui::draw_icon(
+                    canvas,
+                    cw,
+                    ch,
+                    yaor_ui::Icon::Document,
+                    28,
+                    y + 5,
+                    18,
+                    th().accent,
+                );
+                text::draw_text(
+                    canvas,
+                    cw,
+                    ch,
+                    label,
+                    56,
+                    y + 7,
+                    12,
+                    Weight::Regular,
+                    th().text_fg,
+                );
             }
         }
     } else {
@@ -1089,15 +1280,40 @@ fn paint_menu(
             );
         }
         for (idx, app) in list.iter().enumerate() {
-            draw_app_row(canvas, cw, ch, app, menu_list_y(search) + idx as i32 * MENU_ROW_H, idx == 0);
+            draw_app_row(
+                canvas,
+                cw,
+                ch,
+                app,
+                menu_list_y(search) + idx as i32 * MENU_ROW_H,
+                idx == 0,
+            );
         }
     }
 
     // Séparateur + rangée utilisateur : avatar + nom, bouton power.
     let uy = MENU_H as i32 - MENU_FOOTER_H;
-    fill_rect(canvas, cw, ch, 20, uy, MENU_W as i32 - 40, 1, th().separator);
+    fill_rect(
+        canvas,
+        cw,
+        ch,
+        20,
+        uy,
+        MENU_W as i32 - 40,
+        1,
+        th().separator,
+    );
     fill_circle(canvas, cw, ch, 33, uy + 25, 13, th().button_bg);
-    yaor_ui::draw_icon(canvas, cw, ch, yaor_ui::Icon::User, 24, uy + 16, 18, th().accent);
+    yaor_ui::draw_icon(
+        canvas,
+        cw,
+        ch,
+        yaor_ui::Icon::User,
+        24,
+        uy + 16,
+        18,
+        th().accent,
+    );
     text::draw_text(
         canvas,
         cw,
@@ -1120,7 +1336,16 @@ fn paint_menu(
         9,
         th().button_bg,
     );
-    yaor_ui::draw_icon(canvas, cw, ch, yaor_ui::Icon::Power, MENU_W as i32 - 46, uy + 17, 18, th().accent);
+    yaor_ui::draw_icon(
+        canvas,
+        cw,
+        ch,
+        yaor_ui::Icon::Power,
+        MENU_W as i32 - 46,
+        uy + 17,
+        18,
+        th().accent,
+    );
 
     // Sous-menu d'alimentation (v0.8 lot A) : actions RÉELLES systemctl.
     if power_open {
@@ -1128,8 +1353,27 @@ fn paint_menu(
         fill_rrect(canvas, cw, ch, px, py, pw, ph, 10, th().button_bg);
         for (idx, (label, _)) in POWER_ITEMS.iter().enumerate() {
             let y = py + 4 + idx as i32 * POWER_ROW_H;
-            yaor_ui::draw_icon(canvas, cw, ch, yaor_ui::Icon::Power, px + 12, y + 7, 16, th().accent);
-            text::draw_text(canvas, cw, ch, label, px + 36, y + 9, 12, Weight::Regular, th().text_fg);
+            yaor_ui::draw_icon(
+                canvas,
+                cw,
+                ch,
+                yaor_ui::Icon::Power,
+                px + 12,
+                y + 7,
+                16,
+                th().accent,
+            );
+            text::draw_text(
+                canvas,
+                cw,
+                ch,
+                label,
+                px + 36,
+                y + 9,
+                12,
+                Weight::Regular,
+                th().text_fg,
+            );
         }
     }
 }
@@ -1158,8 +1402,27 @@ fn paint_jumplist(
 ) {
     paint_bg(canvas, cw, ch, origin, th_radius());
     // Entête : nom de l'application, séparateur 1 px.
-    text::draw_text(canvas, cw, ch, app_label, 14, 10, 12, Weight::Bold, th().text_fg);
-    fill_rect(canvas, cw, ch, 10, JUMPLIST_HEADER_H - 4, cw - 20, 1, th().separator);
+    text::draw_text(
+        canvas,
+        cw,
+        ch,
+        app_label,
+        14,
+        10,
+        12,
+        Weight::Bold,
+        th().text_fg,
+    );
+    fill_rect(
+        canvas,
+        cw,
+        ch,
+        10,
+        JUMPLIST_HEADER_H - 4,
+        cw - 20,
+        1,
+        th().separator,
+    );
     for (idx, (row, label)) in rows.iter().enumerate() {
         let y = JUMPLIST_HEADER_H + idx as i32 * JUMPLIST_ROW_H;
         let (icon, color) = match row {
@@ -1167,7 +1430,17 @@ fn paint_jumplist(
             JlRow::Window(_) => (yaor_ui::Icon::Window, th().text_gray),
         };
         yaor_ui::draw_icon(canvas, cw, ch, icon, 14, y + 7, 18, color);
-        text::draw_text(canvas, cw, ch, label, 42, y + 9, 12, Weight::Regular, th().text_fg);
+        text::draw_text(
+            canvas,
+            cw,
+            ch,
+            label,
+            42,
+            y + 9,
+            12,
+            Weight::Regular,
+            th().text_fg,
+        );
     }
 }
 
@@ -1188,7 +1461,8 @@ struct TraySnap {
     unread: usize,
 }
 
-static TRAY_CACHE: std::sync::Mutex<Option<(std::time::Instant, TraySnap)>> = std::sync::Mutex::new(None);
+static TRAY_CACHE: std::sync::Mutex<Option<(std::time::Instant, TraySnap)>> =
+    std::sync::Mutex::new(None);
 
 fn tray_snapshot() -> TraySnap {
     let mut g = TRAY_CACHE.lock().expect("cache du tray");
@@ -1229,14 +1503,24 @@ fn paint_tray(canvas: &mut [u8], cw: i32, ch: i32, x_right: i32, cy: i32, ico: i
     if let Some(b) = t.battery {
         // Planche `classique/02` : icônes seules dans la zone de
         // notification (pas de libellé de pourcentage).
-        let col = if b.charging { th.ok } else if b.percent <= 15 { th.danger } else { th.text_fg };
+        let col = if b.charging {
+            th.ok
+        } else if b.percent <= 15 {
+            th.danger
+        } else {
+            th.text_fg
+        };
         x -= ico + 4;
         yaor_ui::draw_icon(canvas, cw, ch, Icon::Battery(b.percent), x, y, ico + 4, col);
         x -= gap;
     }
     if let Some(v) = t.volume {
         x -= ico;
-        let icon = if v.muted || v.percent == 0 { Icon::VolumeMute } else { Icon::Volume };
+        let icon = if v.muted || v.percent == 0 {
+            Icon::VolumeMute
+        } else {
+            Icon::Volume
+        };
         yaor_ui::draw_icon(canvas, cw, ch, icon, x, y, ico, th.text_fg);
         x -= gap;
     }
@@ -1271,7 +1555,14 @@ struct TbItem {
 /// cible 40×40 par fenêtre, icône réelle de l'app), tray + horloge à
 /// droite. L'état d'une fenêtre est un trait ambre sous l'icône (focus)
 /// ou un point gris (ouverte) ; une fenêtre minimisée est atténuée.
-fn paint_taskbar(canvas: &mut [u8], cw: i32, ch: i32, items: &[TbItem], menu_open: bool) {
+fn paint_taskbar(
+    canvas: &mut [u8],
+    cw: i32,
+    ch: i32,
+    items: &[TbItem],
+    menu_open: bool,
+    search_open: bool,
+) {
     let (_, sh) = screen();
     // Planche `classique/02` : fond #0E0E13 à 96 % + filet supérieur 1 px
     // #FFFFFF0F. La variante verre conserve sa matière (ADR-027).
@@ -1281,7 +1572,12 @@ fn paint_taskbar(canvas: &mut [u8], cw: i32, ch: i32, items: &[TbItem], menu_ope
             canvas,
             cw,
             ch,
-            yaor_ui::Rect { x: 0, y: 0, w: cw, h: ch },
+            yaor_ui::Rect {
+                x: 0,
+                y: 0,
+                w: cw,
+                h: ch,
+            },
             0,
             (0, sh - ch),
             true,
@@ -1292,15 +1588,16 @@ fn paint_taskbar(canvas: &mut [u8], cw: i32, ch: i32, items: &[TbItem], menu_ope
     }
     let y0 = (TASKBAR_H as i32 - TB_BTN_H as i32) / 2;
 
-    // Groupe centré : fenêtres + bouton « toutes les apps » (la planche
-    // fixe la position du groupe indépendamment du nombre d'icônes). Le
-    // bouton emblème et la loupe quittent la barre : le volet menu — qui
-    // porte la recherche — s'ouvre depuis la grille.
-    let cluster = (items.len() as i32 + 1) * TB_BTN_STEP as i32;
+    // Groupe centré : fenêtres, puis logo YAOR (volet menu) et loupe
+    // (recherche) — correction du porteur (17/12/2026) : le logo remplace
+    // la grille et la loupe s'affiche en bas sur Classic.
+    let cluster = (items.len() as i32 + 2) * TB_BTN_STEP as i32;
     let start_x = (cw - cluster) / 2;
     TB_APPS_X.store(start_x, std::sync::atomic::Ordering::Relaxed);
     let menu_x = start_x + items.len() as i32 * TB_BTN_STEP as i32;
     TB_MENU_X.store(menu_x, std::sync::atomic::Ordering::Relaxed);
+    let search_x = menu_x + TB_BTN_STEP as i32;
+    TB_SEARCH_X.store(search_x, std::sync::atomic::Ordering::Relaxed);
 
     for (idx, entry) in items.iter().enumerate() {
         let x0 = start_x + idx as i32 * TB_BTN_STEP as i32;
@@ -1349,9 +1646,10 @@ fn paint_taskbar(canvas: &mut [u8], cw: i32, ch: i32, items: &[TbItem], menu_ope
         }
     }
 
-    // Bouton « toutes les apps » : quatre carrés ; tuile teintée ambre et
-    // indicateur 12 × 2 quand le volet menu est ouvert (planche 02).
-    if menu_open {
+    // Bouton Démarrer : logo YAOR ; tuile teintée ambre et indicateur
+    // 12 × 2 quand le volet menu est ouvert depuis le logo.
+    let logo_active = menu_open && !search_open;
+    if logo_active {
         fill_rrect(
             canvas,
             cw,
@@ -1364,30 +1662,82 @@ fn paint_taskbar(canvas: &mut [u8], cw: i32, ch: i32, items: &[TbItem], menu_ope
             yaor_ui::widgets::tint(th().accent, 0x40),
         );
     }
+    draw_emblem(
+        canvas,
+        cw,
+        ch,
+        menu_x + (TB_BTN_W as i32 - 24) / 2,
+        y0 + (TB_BTN_H as i32 - 24) / 2,
+        24,
+    );
+    if logo_active {
+        let cx = menu_x + TB_BTN_W as i32 / 2;
+        fill_rrect(canvas, cw, ch, cx - 6, ch - 5, 12, 2, 1, th().accent);
+    }
+
+    // Bouton loupe (recherche) : ouvre le volet avec la recherche active.
+    if search_open {
+        fill_rrect(
+            canvas,
+            cw,
+            ch,
+            search_x,
+            y0,
+            TB_BTN_W as i32,
+            TB_BTN_H as i32,
+            8,
+            yaor_ui::widgets::tint(th().accent, 0x40),
+        );
+    }
     yaor_ui::draw_icon(
         canvas,
         cw,
         ch,
-        yaor_ui::Icon::Grid,
-        menu_x + (TB_BTN_W as i32 - 20) / 2,
+        yaor_ui::Icon::Search,
+        search_x + (TB_BTN_W as i32 - 20) / 2,
         y0 + (TB_BTN_H as i32 - 20) / 2,
         20,
-        if menu_open { th().accent } else { th().text_fg },
+        if search_open {
+            th().accent
+        } else {
+            th().text_fg
+        },
     );
-    if menu_open {
-        let cx = menu_x + TB_BTN_W as i32 / 2;
+    if search_open {
+        let cx = search_x + TB_BTN_W as i32 / 2;
         fill_rrect(canvas, cw, ch, cx - 6, ch - 5, 12, 2, 1, th().accent);
     }
 
     // Tray + horloge à droite (Windows 11 : heure et date empilées).
     let (time, date, _) = clock_text();
-    let clock_w = text::text_width(&time, 12, Weight::Bold).max(text::text_width(&date, 9, Weight::Regular));
+    let clock_w =
+        text::text_width(&time, 12, Weight::Bold).max(text::text_width(&date, 9, Weight::Regular));
     let tray_x = paint_tray(canvas, cw, ch, cw - clock_w - 20, TASKBAR_H as i32 / 2, 16);
     TB_TRAY_X.store(tray_x, std::sync::atomic::Ordering::Relaxed);
     let tw = text::text_width(&time, 12, Weight::Bold);
     let th_ = text::text_width(&date, 9, Weight::Regular);
-    text::draw_text(canvas, cw, ch, &time, cw - tw - 8, 9, 12, Weight::Bold, th().text_fg);
-    text::draw_text(canvas, cw, ch, &date, cw - th_ - 8, 27, 9, Weight::Regular, th().text_gray);
+    text::draw_text(
+        canvas,
+        cw,
+        ch,
+        &time,
+        cw - tw - 8,
+        9,
+        12,
+        Weight::Bold,
+        th().text_fg,
+    );
+    text::draw_text(
+        canvas,
+        cw,
+        ch,
+        &date,
+        cw - th_ - 8,
+        27,
+        9,
+        Weight::Regular,
+        th().text_gray,
+    );
 }
 
 /// Une fenêtre de la taskbar : handle foreign-toplevel + état rendu.
@@ -1449,7 +1799,10 @@ impl Panel {
             if !self.bar_visible {
                 // Classique (design) : aucune barre haute.
                 canvas.fill(0);
-                eprintln!("{PROG}: [{:.3}] barre : masquée (profil classique)", uptime());
+                eprintln!(
+                    "{PROG}: [{:.3}] barre : masquée (profil classique)",
+                    uptime()
+                );
             } else {
                 paint_bg(canvas, cw, ch, (0, 0), 0);
                 // Emblème à gauche (toutes les variantes).
@@ -1464,7 +1817,16 @@ impl Panel {
                     _ => {
                         // Barre historique (profil non élu) : bouton menu
                         // + indicateurs d'espaces + version.
-                        fill_rect(canvas, cw, ch, BTN_X as i32, 4, BTN_W as i32, 16, th().accent);
+                        fill_rect(
+                            canvas,
+                            cw,
+                            ch,
+                            BTN_X as i32,
+                            4,
+                            BTN_W as i32,
+                            16,
+                            th().accent,
+                        );
                         let label = "YAOR";
                         let tw = text::text_width(label, 10, Weight::Bold);
                         text::draw_text(
@@ -1523,7 +1885,9 @@ impl Panel {
         self.bar
             .wl_surface()
             .damage_buffer(0, 0, w as i32, h as i32);
-        buffer.attach_to(self.bar.wl_surface()).expect("attach barre");
+        buffer
+            .attach_to(self.bar.wl_surface())
+            .expect("attach barre");
         self.bar.commit();
     }
 
@@ -1556,7 +1920,17 @@ impl Panel {
         // Emblème YAOR à gauche (rôle du logo Apple dans la maquette/OS de
         // référence), puis le nom de l'app active en gras et les menus.
         draw_emblem(canvas, cw, ch, 8, (ch - 16) / 2, 16);
-        text::draw_text(canvas, cw, ch, active, 34, 7, 11, Weight::Bold, th().text_fg);
+        text::draw_text(
+            canvas,
+            cw,
+            ch,
+            active,
+            34,
+            7,
+            11,
+            Weight::Bold,
+            th().text_fg,
+        );
         for (i, m) in MAC_MENUS.iter().enumerate() {
             let x = Self::mac_menu_x(active, i);
             text::draw_text(canvas, cw, ch, m, x, 7, 11, Weight::Regular, th().text_fg);
@@ -1564,12 +1938,32 @@ impl Panel {
         // État à droite (v0.7) : tray à icônes + date complète.
         let clock = right_clock();
         let cwid = text::text_width(&clock, 11, Weight::Regular);
-        text::draw_text(canvas, cw, ch, &clock, cw - cwid - 10, 7, 11, Weight::Regular, th().text_fg);
+        text::draw_text(
+            canvas,
+            cw,
+            ch,
+            &clock,
+            cw - cwid - 10,
+            7,
+            11,
+            Weight::Regular,
+            th().text_fg,
+        );
         let x0 = paint_tray(canvas, cw, ch, cw - cwid - 24, ch / 2, 14);
         BAR_TRAY_X.store(x0, std::sync::atomic::Ordering::Relaxed);
         let lay = layout_text();
         let lw = text::text_width(&lay, 10, Weight::Bold);
-        text::draw_text(canvas, cw, ch, &lay, x0 - lw - 10, 8, 10, Weight::Bold, th().text_gray);
+        text::draw_text(
+            canvas,
+            cw,
+            ch,
+            &lay,
+            x0 - lw - 10,
+            8,
+            10,
+            Weight::Bold,
+            th().text_gray,
+        );
     }
 
     /// Barre du profil tiling (design Tiling.png) : emblème, espaces
@@ -1612,7 +2006,11 @@ impl Panel {
                 py + (TWS_TILE - 10) / 2,
                 10,
                 Weight::Bold,
-                if active { th().panel_bg } else { th().text_gray },
+                if active {
+                    th().panel_bg
+                } else {
+                    th().text_gray
+                },
             );
         }
         // Titre de la fenêtre focusée, centré (design : « éditeur —
@@ -1637,18 +2035,48 @@ impl Panel {
                 t.pop();
             }
             let tw = text::text_width(&t, 11, Weight::Regular);
-            text::draw_text(canvas, cw, ch, &t, (cw - tw) / 2, 7, 11, Weight::Regular, th().text_fg);
+            text::draw_text(
+                canvas,
+                cw,
+                ch,
+                &t,
+                (cw - tw) / 2,
+                7,
+                11,
+                Weight::Regular,
+                th().text_fg,
+            );
         }
         // Tray à droite (v0.7) : icônes + heure ; à gauche du tray, le
         // texte de tiling et la charge CPU.
         let clock = right_clock();
         let cwid = text::text_width(&clock, 11, Weight::Regular);
-        text::draw_text(canvas, cw, ch, &clock, cw - cwid - 10, 7, 11, Weight::Regular, th().text_fg);
+        text::draw_text(
+            canvas,
+            cw,
+            ch,
+            &clock,
+            cw - cwid - 10,
+            7,
+            11,
+            Weight::Regular,
+            th().text_fg,
+        );
         let x0 = paint_tray(canvas, cw, ch, cw - cwid - 24, ch / 2, 14);
         BAR_TRAY_X.store(x0, std::sync::atomic::Ordering::Relaxed);
         let info = format!("[ ] = maître+pile   CPU {} %", cpu_percent());
         let iw = text::text_width(&info, 11, Weight::Regular);
-        text::draw_text(canvas, cw, ch, &info, x0 - iw - 16, 7, 11, Weight::Regular, th().text_gray);
+        text::draw_text(
+            canvas,
+            cw,
+            ch,
+            &info,
+            x0 - iw - 16,
+            7,
+            11,
+            Weight::Regular,
+            th().text_gray,
+        );
     }
 
     /// Rendu du volet menu 1d.menu (design Classique.png) : wordmark
@@ -1677,7 +2105,10 @@ impl Panel {
         // cubique, durée `[theme] anim_ms`) : glissement de 10 px et alpha
         // modulé sur le buffer, chacun frame via la chaîne de frame
         // callbacks (aucun timer nécessaire).
-        let k = menu_progress(self.menu_anim, *MENU_ANIM_MS.read().expect("anim verrouillée"));
+        let k = menu_progress(
+            self.menu_anim,
+            *MENU_ANIM_MS.read().expect("anim verrouillée"),
+        );
         if k < 1.0 {
             let s = ((1.0 - k) * 10.0).round() as usize;
             if s > 0 {
@@ -1685,9 +2116,7 @@ impl Panel {
             }
             fade_bytes(canvas, k);
         }
-        layer
-            .wl_surface()
-            .damage_buffer(0, 0, w as i32, h as i32);
+        layer.wl_surface().damage_buffer(0, 0, w as i32, h as i32);
         buffer.attach_to(layer.wl_surface()).expect("attach menu");
         layer.commit();
         if k < 1.0 {
@@ -1725,9 +2154,7 @@ impl Panel {
             // transparent et région d'entrée vide (les clics traversent
             // vers les fenêtres, cf. apply_taskbar).
             canvas.fill(0);
-            taskbar
-                .wl_surface()
-                .damage_buffer(0, 0, w as i32, h as i32);
+            taskbar.wl_surface().damage_buffer(0, 0, w as i32, h as i32);
             buffer
                 .attach_to(taskbar.wl_surface())
                 .expect("attach taskbar");
@@ -1744,10 +2171,15 @@ impl Panel {
             })
             .collect();
         let menu_open = self.menu.is_some();
-        paint_taskbar(canvas, w as i32, h as i32, &items, menu_open);
-        taskbar
-            .wl_surface()
-            .damage_buffer(0, 0, w as i32, h as i32);
+        paint_taskbar(
+            canvas,
+            w as i32,
+            h as i32,
+            &items,
+            menu_open,
+            menu_open && self.menu_search_mode,
+        );
+        taskbar.wl_surface().damage_buffer(0, 0, w as i32, h as i32);
         buffer
             .attach_to(taskbar.wl_surface())
             .expect("attach taskbar");
@@ -1789,7 +2221,9 @@ impl Panel {
                 None => Region::new(&self.compositor).expect("région d'entrée vide"),
             };
             // Région créée sans rectangle : entièrement vide (aucune entrée).
-            taskbar.wl_surface().set_input_region(Some(region.wl_region()));
+            taskbar
+                .wl_surface()
+                .set_input_region(Some(region.wl_region()));
             self.empty_region = Some(region);
         }
         taskbar.commit();
@@ -1816,12 +2250,9 @@ impl Panel {
         let Some(info) = self.output_state.info(output) else {
             return;
         };
-        let size = info.logical_size.or_else(|| {
-            info.modes
-                .iter()
-                .find(|m| m.current)
-                .map(|m| m.dimensions)
-        });
+        let size = info
+            .logical_size
+            .or_else(|| info.modes.iter().find(|m| m.current).map(|m| m.dimensions));
         if let Some((w, h)) = size {
             if GLASS.set_screen(w, h) && glass_kit().is_some() {
                 self.draw_bar(qh);
@@ -1923,21 +2354,33 @@ impl Panel {
             return;
         };
         let Some(entry) = self.entries.get(idx as usize) else {
-            eprintln!("{PROG}: [{:.3}] taskbar : entree absente idx={idx}", uptime());
+            eprintln!(
+                "{PROG}: [{:.3}] taskbar : entree absente idx={idx}",
+                uptime()
+            );
             return;
         };
         // Windows 11 : cliquer l'application DÉJÀ ACTIVE la minimise.
         if entry.activated && !entry.minimized {
             entry.handle.set_minimized();
-            eprintln!("{PROG}: [{:.3}] taskbar : minimisation envoyee idx={idx}", uptime());
+            eprintln!(
+                "{PROG}: [{:.3}] taskbar : minimisation envoyee idx={idx}",
+                uptime()
+            );
             return;
         }
         if entry.minimized {
             entry.handle.unset_minimized();
-            eprintln!("{PROG}: [{:.3}] taskbar : restauration envoyee idx={idx}", uptime());
+            eprintln!(
+                "{PROG}: [{:.3}] taskbar : restauration envoyee idx={idx}",
+                uptime()
+            );
         }
         entry.handle.activate(&seat);
-        eprintln!("{PROG}: [{:.3}] taskbar : activation envoyee idx={idx}", uptime());
+        eprintln!(
+            "{PROG}: [{:.3}] taskbar : activation envoyee idx={idx}",
+            uptime()
+        );
     }
 
     fn close_menu(&mut self) {
@@ -1951,6 +2394,7 @@ impl Panel {
         // La recherche et le sous-menu power ne survivent pas à une
         // réouverture (comme Windows 11 : volet neuf à chaque ouverture).
         self.search.clear();
+        self.menu_search_mode = false;
         self.power_open = false;
         self.menu_anim = None;
     }
@@ -2004,9 +2448,13 @@ impl Panel {
             None => 0,
         };
         let surface = self.compositor.create_surface(qh);
-        let layer = self
-            .layer_shell
-            .create_layer_surface(qh, surface, Layer::Overlay, Some("yaor-panel-dialog"), None);
+        let layer = self.layer_shell.create_layer_surface(
+            qh,
+            surface,
+            Layer::Overlay,
+            Some("yaor-panel-dialog"),
+            None,
+        );
         // Centrage : PAS d'ancrage d'arête du tout — la LayerMap du
         // compositor (Smithay desktop/wayland/layer.rs) centre une
         // surface non ancrée et respecte la taille fixe ; ancrée aux
@@ -2039,8 +2487,28 @@ impl Panel {
             } else {
                 fill_rect(canvas, w, h, 0, 0, w, h, th().panel_bg);
                 // Cadre du dialog (liseré ambre) — maquette 2026 : rounded 18.
-                fill_rrect(canvas, w, h, 0, 0, DLG_W as i32, DLG_H as i32, 18, th().accent);
-                fill_rrect(canvas, w, h, 1, 1, DLG_W as i32 - 2, DLG_H as i32 - 2, 17, th().panel_bg);
+                fill_rrect(
+                    canvas,
+                    w,
+                    h,
+                    0,
+                    0,
+                    DLG_W as i32,
+                    DLG_H as i32,
+                    18,
+                    th().accent,
+                );
+                fill_rrect(
+                    canvas,
+                    w,
+                    h,
+                    1,
+                    1,
+                    DLG_W as i32 - 2,
+                    DLG_H as i32 - 2,
+                    17,
+                    th().panel_bg,
+                );
             }
             // Entête : pastilles feux tricolores + titre centré.
             fill_circle(canvas, w, h, 26, 18, 5, th().accent);
@@ -2048,9 +2516,29 @@ impl Panel {
             fill_circle(canvas, w, h, 66, 18, 5, th().button_bg);
             let title = "Profils de bureau";
             let tw = text::text_width(title, 12, Weight::Regular);
-            text::draw_text(canvas, w, h, title, (w - tw) / 2, 12, 12, Weight::Regular, th().text_fg);
+            text::draw_text(
+                canvas,
+                w,
+                h,
+                title,
+                (w - tw) / 2,
+                12,
+                12,
+                Weight::Regular,
+                th().text_fg,
+            );
             // Corps : grand titre + sous-titre.
-            text::draw_text(canvas, w, h, "Profil de bureau", 24, 52, 17, Weight::Bold, th().text_fg);
+            text::draw_text(
+                canvas,
+                w,
+                h,
+                "Profil de bureau",
+                24,
+                52,
+                17,
+                Weight::Bold,
+                th().text_fg,
+            );
             text::draw_text(
                 canvas,
                 w,
@@ -2068,9 +2556,23 @@ impl Panel {
                 let y = DLG_CARD_Y;
                 let selected = i == self.dialog_sel;
                 let active = self.profile == yaor_config::Profile::from_index(i);
-                let border = if selected { th().accent } else { th().rest_border() };
+                let border = if selected {
+                    th().accent
+                } else {
+                    th().rest_border()
+                };
                 fill_rrect(canvas, w, h, x, y, DLG_CARD_W, DLG_CARD_H, 12, border);
-                fill_rrect(canvas, w, h, x + 1, y + 1, DLG_CARD_W - 2, DLG_CARD_H - 2, 11, th().panel_bg);
+                fill_rrect(
+                    canvas,
+                    w,
+                    h,
+                    x + 1,
+                    y + 1,
+                    DLG_CARD_W - 2,
+                    DLG_CARD_H - 2,
+                    11,
+                    th().panel_bg,
+                );
                 // Vignette : silhouette de chaque profil (fenêtres).
                 let vx = x + 12;
                 let vy = y + 12;
@@ -2106,7 +2608,17 @@ impl Panel {
                             4,
                             if active { th().accent } else { th().text_fg },
                         );
-                        fill_rrect(canvas, w, h, vx + 46, vy + vh - 26, 40, 12, 6, th().text_gray);
+                        fill_rrect(
+                            canvas,
+                            w,
+                            h,
+                            vx + 46,
+                            vy + vh - 26,
+                            40,
+                            12,
+                            6,
+                            th().text_gray,
+                        );
                     }
                     _ => {
                         // Tiling : maître + pile.
@@ -2151,8 +2663,28 @@ impl Panel {
                     );
                 }
                 // Nom + sous-titre.
-                text::draw_text(canvas, w, h, name, x + 12, y + 154, 13, Weight::Bold, th().text_fg);
-                text::draw_text(canvas, w, h, sub, x + 12, y + 176, 10, Weight::Regular, th().text_gray);
+                text::draw_text(
+                    canvas,
+                    w,
+                    h,
+                    name,
+                    x + 12,
+                    y + 154,
+                    13,
+                    Weight::Bold,
+                    th().text_fg,
+                );
+                text::draw_text(
+                    canvas,
+                    w,
+                    h,
+                    sub,
+                    x + 12,
+                    y + 176,
+                    10,
+                    Weight::Regular,
+                    th().text_gray,
+                );
             }
             // Boutons bas-droite : socle commun (secondaire / primaire) —
             // mêmes rects que le test de clic (`dialog_button_rects`).
@@ -2183,7 +2715,12 @@ impl Panel {
         layer.wl_surface().damage_buffer(0, 0, w, h);
         buffer.attach_to(layer.wl_surface()).expect("attach dialog");
         layer.commit();
-        eprintln!("{PROG}: [{:.3}] dialog profils : rendu {}x{}", uptime(), w, h);
+        eprintln!(
+            "{PROG}: [{:.3}] dialog profils : rendu {}x{}",
+            uptime(),
+            w,
+            h
+        );
     }
 
     /// Applique le profil sélectionné : `yaor-ctl profile set <nom>`
@@ -2191,7 +2728,12 @@ impl Panel {
     /// aux clients, cf. launcher.rs). Puis referme le dialog.
     fn apply_profile(&mut self) {
         let name = DLG_PROFILES[self.dialog_sel.min(2)];
-        match Command::new("yaor-ctl").arg("profile").arg("set").arg(name).spawn() {
+        match Command::new("yaor-ctl")
+            .arg("profile")
+            .arg("set")
+            .arg(name)
+            .spawn()
+        {
             Ok(child) => eprintln!(
                 "{PROG}: [{:.3}] profil : application « {} » (yaor-ctl pid {})",
                 uptime(),
@@ -2207,13 +2749,22 @@ impl Panel {
     }
 
     fn open_menu(&mut self, qh: &QueueHandle<Self>) {
+        self.open_menu_mode(qh, false);
+    }
+
+    fn open_menu_mode(&mut self, qh: &QueueHandle<Self>, search_mode: bool) {
         if self.menu.is_some() {
             return;
         }
+        self.menu_search_mode = search_mode;
         let surface = self.compositor.create_surface(qh);
-        let layer = self
-            .layer_shell
-            .create_layer_surface(qh, surface, Layer::Overlay, Some("yaor-panel-menu"), None);
+        let layer = self.layer_shell.create_layer_surface(
+            qh,
+            surface,
+            Layer::Overlay,
+            Some("yaor-panel-menu"),
+            None,
+        );
         // Volet du profil classique : ancré en BAS, centré au-dessus de la
         // taskbar (Windows 11). Sans ancre latérale, la LayerMap du
         // compositor centre horizontalement ; la zone exclusive de la
@@ -2228,7 +2779,11 @@ impl Panel {
         // du routage clavier layer-shell de l'étape 1).
         layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
         layer.commit();
-        eprintln!("{PROG}: [{:.3}] menu ouvert", uptime());
+        eprintln!(
+            "{PROG}: [{:.3}] menu ouvert{}",
+            uptime(),
+            if search_mode { " (recherche)" } else { "" }
+        );
         // L'animation d'ouverture court depuis l'ouverture (premier rendu
         // au configure) ; `anim_ms = 0` la coupe sans rien dessiner d'autre.
         self.menu_anim = Some(std::time::Instant::now());
@@ -2287,9 +2842,13 @@ impl Panel {
         self.jumplist_app_id = app_id;
         self.jumplist_x = x;
         let surface = self.compositor.create_surface(qh);
-        let layer = self
-            .layer_shell
-            .create_layer_surface(qh, surface, Layer::Overlay, Some("yaor-panel-jumplist"), None);
+        let layer = self.layer_shell.create_layer_surface(
+            qh,
+            surface,
+            Layer::Overlay,
+            Some("yaor-panel-jumplist"),
+            None,
+        );
         // Ancré BAS + GAUCHE : la marge gauche place le volet au-dessus
         // de l'icône (la zone exclusive de la taskbar est soustraite par
         // la layer map, d'où la marge basse TASKBAR_H + MENU_GAP).
@@ -2338,7 +2897,9 @@ impl Panel {
         let origin = (self.jumplist_x, sh - TASKBAR_H as i32 - MENU_GAP - h);
         paint_jumplist(canvas, w, h, &self.jumplist_app, &rows, origin);
         layer.wl_surface().damage_buffer(0, 0, w, h);
-        buffer.attach_to(layer.wl_surface()).expect("attach jumplist");
+        buffer
+            .attach_to(layer.wl_surface())
+            .expect("attach jumplist");
         layer.commit();
         eprintln!("{PROG}: [{:.3}] jumplist : rendu {}x{}", uptime(), w, h);
     }
@@ -2346,7 +2907,7 @@ impl Panel {
     /// Lance une app de démo du menu (env hérité : WAYLAND_DISPLAY,
     /// DISPLAY — le compositor et Xwayland servent les clients).
     #[allow(dead_code)] // 1d.menu : tuiles visuelles — câblage au fil
-    // des apps YAOR internes réelles (étape ultérieure).
+                        // des apps YAOR internes réelles (étape ultérieure).
     fn launch(&self, bin: &str) {
         self.launch_args(bin, &[]);
     }
@@ -2410,7 +2971,10 @@ impl CompositorHandler for Panel {
             .menu
             .as_ref()
             .is_some_and(|m| m.wl_surface() == surface)
-            && menu_progress(self.menu_anim, *MENU_ANIM_MS.read().expect("anim verrouillée")) < 1.0;
+            && menu_progress(
+                self.menu_anim,
+                *MENU_ANIM_MS.read().expect("anim verrouillée"),
+            ) < 1.0;
         if animating {
             self.redraw_menu(qh);
         }
@@ -2484,21 +3048,41 @@ impl LayerShellHandler for Panel {
         if layer.wl_surface() == self.bar.wl_surface() {
             // Barre : largeur attribuée par le compositor (ancrée
             // gauche+droite, largeur demandée 0 = pleine largeur).
-            self.width = if configure.new_size.0 == 0 { 1280 } else { configure.new_size.0 };
-            self.height = if configure.new_size.1 == 0 { bar_h(self.profile) } else { configure.new_size.1 };
-            eprintln!("{PROG}: [{:.3}] barre configurée {}x{}", uptime(), self.width, self.height);
+            self.width = if configure.new_size.0 == 0 {
+                1280
+            } else {
+                configure.new_size.0
+            };
+            self.height = if configure.new_size.1 == 0 {
+                bar_h(self.profile)
+            } else {
+                configure.new_size.1
+            };
+            eprintln!(
+                "{PROG}: [{:.3}] barre configurée {}x{}",
+                uptime(),
+                self.width,
+                self.height
+            );
             if !self.configured {
                 self.configured = true;
             }
             self.draw_bar(qh);
         } else if Some(layer.wl_surface()) == self.taskbar.as_ref().map(|t| t.wl_surface()) {
             // Taskbar : pleine largeur (ancrée bas gauche+droite).
-            self.tb_width = if configure.new_size.0 == 0 { 1280 } else { configure.new_size.0 };
-            eprintln!("{PROG}: [{:.3}] taskbar configuree {}x{}", uptime(), self.tb_width, configure.new_size.1);
+            self.tb_width = if configure.new_size.0 == 0 {
+                1280
+            } else {
+                configure.new_size.0
+            };
+            eprintln!(
+                "{PROG}: [{:.3}] taskbar configuree {}x{}",
+                uptime(),
+                self.tb_width,
+                configure.new_size.1
+            );
             self.draw_taskbar();
-        } else if Some(layer.wl_surface())
-            == self.dialog.as_ref().map(|d| d.wl_surface())
-        {
+        } else if Some(layer.wl_surface()) == self.dialog.as_ref().map(|d| d.wl_surface()) {
             // Dialog « Profils de bureau » : taille demandée (720x470)
             // honorée par la LayerMap — le premier configure déclenche le
             // rendu (les clics dans les cartes redessinent ensuite, cf.
@@ -2556,7 +3140,10 @@ impl SeatHandler for Panel {
             self.keyboard = Some(keyboard);
         }
         if capability == Capability::Pointer && self.pointer.is_none() {
-            let pointer = self.seat_state.get_pointer(qh, &seat).expect("pointeur indisponible");
+            let pointer = self
+                .seat_state
+                .get_pointer(qh, &seat)
+                .expect("pointeur indisponible");
             self.pointer = Some(pointer);
         }
     }
@@ -2652,10 +3239,7 @@ impl KeyboardHandler for Panel {
             _ if !self.power_open => {
                 // Caractères imprimables → recherche (filtrage en direct).
                 if let Some(txt) = event.utf8.as_deref() {
-                    let printable: String = txt
-                        .chars()
-                        .filter(|c| !c.is_control())
-                        .collect();
+                    let printable: String = txt.chars().filter(|c| !c.is_control()).collect();
                     if !printable.is_empty() {
                         self.search.push_str(&printable);
                         self.redraw_menu(qh);
@@ -2796,8 +3380,10 @@ impl PointerHandler for Panel {
                             // le handle, puis `commit` pour que le
                             // compositeur applique la série atomiquement.
                             if let Some(manager) = self.workspace_manager.as_ref() {
-                                if let Some(slot) =
-                                    self.workspaces.iter().find(|s| s.index == idx && s.activatable)
+                                if let Some(slot) = self
+                                    .workspaces
+                                    .iter()
+                                    .find(|s| s.index == idx && s.activatable)
                                 {
                                     slot.handle.activate();
                                     manager.commit();
@@ -2813,10 +3399,24 @@ impl PointerHandler for Panel {
                         // centré) : ouvre/ferme le volet menu en profil
                         // classique.
                         let menu_x = TB_MENU_X.load(std::sync::atomic::Ordering::Relaxed);
+                        let search_x = TB_SEARCH_X.load(std::sync::atomic::Ordering::Relaxed);
                         let on_menu = menu_x >= 0
                             && (x as i32) >= menu_x
                             && (x as i32) < menu_x + TB_BTN_W as i32;
-                        if on_menu {
+                        let on_search = search_x >= 0
+                            && (x as i32) >= search_x
+                            && (x as i32) < search_x + TB_BTN_W as i32;
+                        if on_search {
+                            eprintln!("{PROG}: [{:.3}] recherche : clic loupe", uptime());
+                            if self.menu.is_some() && self.menu_search_mode {
+                                self.close_menu();
+                            } else if self.menu.is_some() {
+                                self.menu_search_mode = true;
+                                self.redraw_menu(qh);
+                            } else {
+                                self.open_menu_mode(qh, true);
+                            }
+                        } else if on_menu {
                             if self.menu.is_some() {
                                 self.close_menu();
                             } else {
@@ -2855,8 +3455,11 @@ impl PointerHandler for Panel {
                             if let Some(jr) = self.jumplist_rows.get(row).map(|(jr, _)| *jr) {
                                 match jr {
                                     JlRow::NewWindow => {
-                                        if let Some(app) =
-                                            self.apps.iter().find(|a| a.id == self.jumplist_app_id).cloned()
+                                        if let Some(app) = self
+                                            .apps
+                                            .iter()
+                                            .find(|a| a.id == self.jumplist_app_id)
+                                            .cloned()
                                         {
                                             eprintln!(
                                                 "{PROG}: [{:.3}] jumplist : nouvelle fenêtre {}",
@@ -2927,70 +3530,74 @@ impl PointerHandler for Panel {
                                 // Recherche active : seuls les résultats
                                 // (ci-dessous) et le footer sont cliquables.
                             } else {
-                            let gx = x - MENU_GRID_X;
-                            let gy = y - MENU_GRID_Y;
-                            let rows = MENU_PINS.len().div_ceil(MENU_COLS as usize) as i32;
-                            if gx >= 0
-                                && gy >= 0
-                                && gx < MENU_COLS * MENU_TILE_STEP
-                                && gy < rows * MENU_TILE_PITCH
-                            {
-                                let col = gx / MENU_TILE_STEP;
-                                let row = gy / MENU_TILE_PITCH;
-                                let lx = gx - col * MENU_TILE_STEP;
-                                let ly = gy - row * MENU_TILE_PITCH;
-                                if lx < MENU_TILE_W && ly < MENU_TILE_H {
-                                    let idx = (row * MENU_COLS + col) as usize;
-                                    if let Some((label, _, _)) = MENU_PINS.get(idx) {
-                                        eprintln!(
-                                            "{PROG}: [{:.3}] menu : tuile {label}",
-                                            uptime()
-                                        );
-                                        match *label {
-                                            "Fichiers" => {
-                                                // Gestionnaire de fichiers : rôle `files`
-                                                // de [clients] (yaor-explorer par défaut —
-                                                // ADR-034). C'est un client graphique
-                                                // Wayland : on le lance directement, sans
-                                                // terminal intermédiaire.
-                                                let (cfg, _) = yaor_config::DesktopConfig::load();
-                                                let files = cfg
-                                                    .clients
-                                                    .for_profile(cfg.profile.name)
-                                                    .files;
-                                                if files.is_empty() {
-                                                    eprintln!(
+                                let gx = x - MENU_GRID_X;
+                                let gy = y - MENU_GRID_Y;
+                                let rows = MENU_PINS.len().div_ceil(MENU_COLS as usize) as i32;
+                                if gx >= 0
+                                    && gy >= 0
+                                    && gx < MENU_COLS * MENU_TILE_STEP
+                                    && gy < rows * MENU_TILE_PITCH
+                                {
+                                    let col = gx / MENU_TILE_STEP;
+                                    let row = gy / MENU_TILE_PITCH;
+                                    let lx = gx - col * MENU_TILE_STEP;
+                                    let ly = gy - row * MENU_TILE_PITCH;
+                                    if lx < MENU_TILE_W && ly < MENU_TILE_H {
+                                        let idx = (row * MENU_COLS + col) as usize;
+                                        if let Some((label, _, _)) = MENU_PINS.get(idx) {
+                                            eprintln!(
+                                                "{PROG}: [{:.3}] menu : tuile {label}",
+                                                uptime()
+                                            );
+                                            match *label {
+                                                "Fichiers" => {
+                                                    // Gestionnaire de fichiers : rôle `files`
+                                                    // de [clients] (yaor-explorer par défaut —
+                                                    // ADR-034). C'est un client graphique
+                                                    // Wayland : on le lance directement, sans
+                                                    // terminal intermédiaire.
+                                                    let (cfg, _) =
+                                                        yaor_config::DesktopConfig::load();
+                                                    let files = cfg
+                                                        .clients
+                                                        .for_profile(cfg.profile.name)
+                                                        .files;
+                                                    if files.is_empty() {
+                                                        eprintln!(
                                                         "{PROG}: [{:.3}] menu : gestionnaire de fichiers désactivé",
                                                         uptime()
                                                     );
-                                                } else {
-                                                    self.launch(&files);
+                                                    } else {
+                                                        self.launch(&files);
+                                                    }
                                                 }
+                                                "Terminal" => {
+                                                    // Le terminal est un rôle de [clients] :
+                                                    // yaor-terminal par défaut (ADR-034), rio
+                                                    // en surcharge — sans recompiler le panel.
+                                                    let (cfg, _) =
+                                                        yaor_config::DesktopConfig::load();
+                                                    let term = cfg
+                                                        .clients
+                                                        .for_profile(cfg.profile.name)
+                                                        .terminal;
+                                                    self.launch(&term)
+                                                }
+                                                // v0.7 : Réglages (thème, verre) — la tuile
+                                                // garde son style sombre (conformité PNG).
+                                                "Réglages" => self.launch("yaor-settings"),
+                                                "Profils" => {
+                                                    self.close_menu();
+                                                    self.open_dialog(qh);
+                                                    return;
+                                                }
+                                                _ => {}
                                             }
-                                            "Terminal" => {
-                                                // Le terminal est un rôle de [clients] :
-                                                // yaor-terminal par défaut (ADR-034), rio
-                                                // en surcharge — sans recompiler le panel.
-                                                let (cfg, _) = yaor_config::DesktopConfig::load();
-                                                let term =
-                                                    cfg.clients.for_profile(cfg.profile.name).terminal;
-                                                self.launch(&term)
-                                            }
-                                            // v0.7 : Réglages (thème, verre) — la tuile
-                                            // garde son style sombre (conformité PNG).
-                                            "Réglages" => self.launch("yaor-settings"),
-                                            "Profils" => {
-                                                self.close_menu();
-                                                self.open_dialog(qh);
-                                                return;
-                                            }
-                                            _ => {}
+                                            self.close_menu();
+                                            return;
                                         }
-                                        self.close_menu();
-                                        return;
                                     }
                                 }
-                            }
                             }
                             // Ligne « Recommandé » : ouvre le fichier dans
                             // le gestionnaire de fichiers (rôle `files`).
@@ -3386,7 +3993,8 @@ fn main() -> std::process::ExitCode {
     // exclusive de hauteur selon le profil (le tiling du compositor se
     // retire de la bande).
     let bar_surface = compositor.create_surface(&qh);
-    let bar = layer_shell.create_layer_surface(&qh, bar_surface, Layer::Top, Some("yaor-panel"), None);
+    let bar =
+        layer_shell.create_layer_surface(&qh, bar_surface, Layer::Top, Some("yaor-panel"), None);
     bar.set_anchor(Anchor::TOP | Anchor::LEFT | Anchor::RIGHT);
     let bar_height = bar_h(cfg.profile.name);
     bar.set_size(0, bar_height);
@@ -3400,8 +4008,13 @@ fn main() -> std::process::ExitCode {
     // (la zone utile du compositor se retire les DEUX bandes — jalon
     // 1b.c, maquette profil classique).
     let tb_surface = compositor.create_surface(&qh);
-    let taskbar =
-        layer_shell.create_layer_surface(&qh, tb_surface, Layer::Top, Some("yaor-panel-taskbar"), None);
+    let taskbar = layer_shell.create_layer_surface(
+        &qh,
+        tb_surface,
+        Layer::Top,
+        Some("yaor-panel-taskbar"),
+        None,
+    );
     taskbar.set_anchor(Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
     taskbar.set_size(0, TASKBAR_H);
     // Profil macOS-like (étape 3) : la taskbar n'est pas visible — aucune
@@ -3411,7 +4024,9 @@ fn main() -> std::process::ExitCode {
         None
     } else {
         let region = Region::new(&compositor).expect("région d'entrée vide");
-        taskbar.wl_surface().set_input_region(Some(region.wl_region()));
+        taskbar
+            .wl_surface()
+            .set_input_region(Some(region.wl_region()));
         Some(region)
     };
     taskbar.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
@@ -3449,6 +4064,7 @@ fn main() -> std::process::ExitCode {
         jumplist_x: 0,
         apps: yaor_assets::applications(),
         search: String::new(),
+        menu_search_mode: false,
         power_open: false,
         dialog: None,
         dialog_sel: 0,
@@ -3477,7 +4093,9 @@ fn main() -> std::process::ExitCode {
     // Foreign-toplevel : liste des fenêtres + activation/restauration
     // (jalon 1b.c). Le global est publié par le compositor ; absent
     // (compositor ancien) : la taskbar reste vide, non bloquant.
-    match panel.registry_state.bind_one::<ZwlrForeignToplevelManagerV1, Panel, ()>(&qh, 1..=1, ())
+    match panel
+        .registry_state
+        .bind_one::<ZwlrForeignToplevelManagerV1, Panel, ()>(&qh, 1..=1, ())
     {
         Ok(manager) => panel.foreign_manager = Some(manager),
         Err(e) => eprintln!("{PROG}: foreign-toplevel indisponible : {e:?}"),
@@ -3486,7 +4104,10 @@ fn main() -> std::process::ExitCode {
     // Espaces de travail (ADR-032) : le compositor publie le standard
     // ext-workspace-v1 (groupes + handles). Absent (compositor sans le
     // protocole) : indicateurs visuels seulement, non bloquant.
-    match panel.registry_state.bind_one::<ExtWorkspaceManagerV1, Panel, ()>(&qh, 1..=1, ()) {
+    match panel
+        .registry_state
+        .bind_one::<ExtWorkspaceManagerV1, Panel, ()>(&qh, 1..=1, ())
+    {
         Ok(manager) => panel.workspace_manager = Some(manager),
         Err(e) => eprintln!("{PROG}: ext-workspace indisponible : {e:?}"),
     }
@@ -3575,19 +4196,33 @@ mod tests {
         // planche `classique/03`) — la sentinelle laisse la zone vide.
         assert_eq!(menu_list_y(""), MENU_H as i32);
         assert_eq!(menu_list_capacity(""), 0);
-        assert_eq!(menu_app_at(&apps, "", MENU_GRID_Y), None, "la grille n'est pas une liste");
+        assert_eq!(
+            menu_app_at(&apps, "", MENU_GRID_Y),
+            None,
+            "la grille n'est pas une liste"
+        );
         // Recherche « rio » : un seul résultat, sous le champ de recherche.
         let yr = menu_list_y("rio");
         assert_eq!(yr, 116, "les résultats démarrent sous le champ");
         assert_eq!(menu_list_apps(&apps, "rio").len(), 1);
         assert_eq!(menu_app_at(&apps, "rio", yr), Some(0));
-        assert_eq!(menu_app_at(&apps, "rio", yr - 1), None, "au-dessus de la liste");
+        assert_eq!(
+            menu_app_at(&apps, "rio", yr - 1),
+            None,
+            "au-dessus de la liste"
+        );
         // Aucun résultat : la zone ne propose rien.
         assert_eq!(menu_app_at(&apps, "zzz", yr), None);
         // Capacité d'affichage : jamais sous le footer.
-        assert!(menu_list_capacity("rio") >= 4, "au moins 4 lignes de résultats");
+        assert!(
+            menu_list_capacity("rio") >= 4,
+            "au moins 4 lignes de résultats"
+        );
         let bas = yr + (menu_list_apps(&apps, "rio").len() as i32 - 1) * MENU_ROW_H + MENU_ROW_H;
-        assert!(bas <= MENU_H as i32 - MENU_FOOTER_H, "la liste reste au-dessus du footer");
+        assert!(
+            bas <= MENU_H as i32 - MENU_FOOTER_H,
+            "la liste reste au-dessus du footer"
+        );
     }
 
     /// Planche `classique/03` : grille ÉPINGLÉES de 6 colonnes fixes,
@@ -3605,8 +4240,14 @@ mod tests {
         // Deux rangées de tuiles au-dessus de « Recommandé », footer exclu.
         let rangées = MENU_PINS.len().div_ceil(MENU_COLS as usize);
         let bas_grille = MENU_GRID_Y + (rangées as i32 - 1) * MENU_TILE_PITCH + MENU_TILE_H;
-        assert!(bas_grille < MENU_RECENT_LABEL_Y, "la grille précède « Recommandé »");
-        assert!(MENU_RECENT_LABEL_Y < MENU_H as i32 - MENU_FOOTER_H, "« Recommandé » au-dessus du footer");
+        assert!(
+            bas_grille < MENU_RECENT_LABEL_Y,
+            "la grille précède « Recommandé »"
+        );
+        assert!(
+            MENU_RECENT_LABEL_Y < MENU_H as i32 - MENU_FOOTER_H,
+            "« Recommandé » au-dessus du footer"
+        );
         assert!(menu_recent_capacity() >= 1, "au moins une ligne de récent");
     }
 
@@ -3619,7 +4260,10 @@ mod tests {
             (JlRow::NewWindow, "Nouvelle fenêtre".to_string()),
             (JlRow::Window(0), "Luciole — Documents".to_string()),
         ];
-        assert_eq!(jumplist_height(&rows), JUMPLIST_HEADER_H + 2 * JUMPLIST_ROW_H + 8);
+        assert_eq!(
+            jumplist_height(&rows),
+            JUMPLIST_HEADER_H + 2 * JUMPLIST_ROW_H + 8
+        );
         assert_eq!(app_label_from_app_id("dev.noctalia.luciole"), "Luciole");
         assert_eq!(app_label_from_app_id("rio"), "Rio");
         // Rendu pur : le volet peint autre chose que du vide.
@@ -3644,10 +4288,19 @@ mod tests {
         );
         let r = parse_recent_xbel(xbel, 5);
         assert_eq!(r.len(), 2, "doublon et URL non-fichier ignorés");
-        assert_eq!(r[0], ("rapport final.odt".to_string(), "/home/gerard/Documents/rapport final.odt".to_string()));
+        assert_eq!(
+            r[0],
+            (
+                "rapport final.odt".to_string(),
+                "/home/gerard/Documents/rapport final.odt".to_string()
+            )
+        );
         assert_eq!(r[1].1, "/home/gerard/Notes.txt");
         assert!(parse_recent_xbel(xbel, 1).len() == 1, "borné à max");
-        assert!(parse_recent_xbel("", 5).is_empty(), "XBEL absent : liste vide");
+        assert!(
+            parse_recent_xbel("", 5).is_empty(),
+            "XBEL absent : liste vide"
+        );
     }
 
     /// Le sous-menu d'alimentation tient dans le volet et expose trois
@@ -3657,7 +4310,10 @@ mod tests {
         let (px, py, pw, ph) = power_menu_rect();
         assert!(px >= 0 && py >= 0);
         assert!(px + pw <= MENU_W as i32);
-        assert!(py + ph <= MENU_H as i32 - MENU_FOOTER_H, "au-dessus du footer");
+        assert!(
+            py + ph <= MENU_H as i32 - MENU_FOOTER_H,
+            "au-dessus du footer"
+        );
         assert_eq!(POWER_ITEMS.len(), 3);
         assert_eq!(POWER_ITEMS[2].1, "poweroff");
     }
@@ -3675,7 +4331,9 @@ mod tests {
         GLASS.configure(&cfg, &wall_path, true);
         GLASS.set_screen(sw, sh);
         assert!(glass_kit().is_some(), "le verre est actif");
-        if let Some(img) = yaor_assets::load_image(std::path::Path::new(&format!("{assets}/logo.png"))) {
+        if let Some(img) =
+            yaor_assets::load_image(std::path::Path::new(&format!("{assets}/logo.png")))
+        {
             let _ = LOGO_SRC.set(img);
         }
 
@@ -3686,30 +4344,76 @@ mod tests {
         // menu
         let (mw, mh) = (MENU_W as i32, MENU_H as i32);
         let demo_apps = vec![
-            yaor_assets::AppEntry { id: "dev.noctalia.luciole".into(), name: "Luciole".into(), exec: "luciole".into(), icon: None },
-            yaor_assets::AppEntry { id: "rio".into(), name: "Rio".into(), exec: "rio".into(), icon: None },
-            yaor_assets::AppEntry { id: "yaor-settings".into(), name: "Réglages".into(), exec: "yaor-settings".into(), icon: None },
+            yaor_assets::AppEntry {
+                id: "dev.noctalia.luciole".into(),
+                name: "Luciole".into(),
+                exec: "luciole".into(),
+                icon: None,
+            },
+            yaor_assets::AppEntry {
+                id: "rio".into(),
+                name: "Rio".into(),
+                exec: "rio".into(),
+                icon: None,
+            },
+            yaor_assets::AppEntry {
+                id: "yaor-settings".into(),
+                name: "Réglages".into(),
+                exec: "yaor-settings".into(),
+                icon: None,
+            },
         ];
         let mut menu = vec![0u8; (mw * mh * 4) as usize];
         paint_menu(&mut menu, mw, mh, true, "", &demo_apps, false);
-        assert!(menu[((mh / 2 * mw + mw / 2) * 4 + 3) as usize] == 255, "menu opaque au centre");
+        assert!(
+            menu[((mh / 2 * mw + mw / 2) * 4 + 3) as usize] == 255,
+            "menu opaque au centre"
+        );
         // Windows 11 : le volet est centré au-dessus de la taskbar.
-        yaor_ui::blit(&mut desk, sw, sh, (sw - mw) / 2, sh - TASKBAR_H as i32 - MENU_GAP - mh, &menu, mw, mh);
+        yaor_ui::blit(
+            &mut desk,
+            sw,
+            sh,
+            (sw - mw) / 2,
+            sh - TASKBAR_H as i32 - MENU_GAP - mh,
+            &menu,
+            mw,
+            mh,
+        );
 
         let mut menu_no_tb = vec![0u8; (mw * mh * 4) as usize];
         paint_menu(&mut menu_no_tb, mw, mh, false, "", &demo_apps, false);
-        assert_ne!(menu, menu_no_tb, "le flou du menu suit la présence de la taskbar");
+        assert_ne!(
+            menu, menu_no_tb,
+            "le flou du menu suit la présence de la taskbar"
+        );
 
         // taskbar
         let (tw, th_) = (sw, TASKBAR_H as i32);
         let mut tb = vec![0u8; (tw * th_ * 4) as usize];
         let items = vec![
-            TbItem { app_id: "dev.noctalia.luciole".into(), activated: true, minimized: false },
-            TbItem { app_id: "rio".into(), activated: false, minimized: false },
-            TbItem { app_id: "yaor-settings".into(), activated: false, minimized: false },
-            TbItem { app_id: "firefox".into(), activated: false, minimized: true },
+            TbItem {
+                app_id: "dev.noctalia.luciole".into(),
+                activated: true,
+                minimized: false,
+            },
+            TbItem {
+                app_id: "rio".into(),
+                activated: false,
+                minimized: false,
+            },
+            TbItem {
+                app_id: "yaor-settings".into(),
+                activated: false,
+                minimized: false,
+            },
+            TbItem {
+                app_id: "firefox".into(),
+                activated: false,
+                minimized: true,
+            },
         ];
-        paint_taskbar(&mut tb, tw, th_, &items, false);
+        paint_taskbar(&mut tb, tw, th_, &items, false, false);
         yaor_ui::blit(&mut desk, sw, sh, 0, sh - th_, &tb, tw, th_);
 
         // barres hautes (profils macOS-like et tiling)
@@ -3754,9 +4458,18 @@ mod tests {
                     .unwrap_or_else(|| vec![24u8; (sw * sh * 4) as usize]);
                 let mut m = vec![0u8; (mw * mh * 4) as usize];
                 paint_menu(&mut m, mw, mh, true, recherche, &demo_apps, power);
-                yaor_ui::blit(&mut d, sw, sh, (sw - mw) / 2, sh - TASKBAR_H as i32 - MENU_GAP - mh, &m, mw, mh);
+                yaor_ui::blit(
+                    &mut d,
+                    sw,
+                    sh,
+                    (sw - mw) / 2,
+                    sh - TASKBAR_H as i32 - MENU_GAP - mh,
+                    &m,
+                    mw,
+                    mh,
+                );
                 let mut tb2 = vec![0u8; (tw * th_ * 4) as usize];
-                paint_taskbar(&mut tb2, tw, th_, &items, true);
+                paint_taskbar(&mut tb2, tw, th_, &items, true, false);
                 yaor_ui::blit(&mut d, sw, sh, 0, sh - th_, &tb2, tw, th_);
                 let mut out = format!("P6\n{sw} {sh}\n255\n").into_bytes();
                 for p in d.chunks_exact(4) {
@@ -3777,9 +4490,18 @@ mod tests {
                     .unwrap_or_else(|| vec![24u8; (sw * sh * 4) as usize]);
                 let mut menu = vec![0u8; (mw * mh * 4) as usize];
                 paint_menu(&mut menu, mw, mh, true, "", &demo_apps, false);
-                yaor_ui::blit(&mut d, sw, sh, (sw - mw) / 2, sh - TASKBAR_H as i32 - MENU_GAP - mh, &menu, mw, mh);
+                yaor_ui::blit(
+                    &mut d,
+                    sw,
+                    sh,
+                    (sw - mw) / 2,
+                    sh - TASKBAR_H as i32 - MENU_GAP - mh,
+                    &menu,
+                    mw,
+                    mh,
+                );
                 let mut tb = vec![0u8; (tw * th_ * 4) as usize];
-                paint_taskbar(&mut tb, tw, th_, &items, true);
+                paint_taskbar(&mut tb, tw, th_, &items, true, false);
                 yaor_ui::blit(&mut d, sw, sh, 0, sh - th_, &tb, tw, th_);
                 let mut bar = vec![0u8; (sw * BAR_H as i32 * 4) as usize];
                 paint_bg(&mut bar, sw, BAR_H as i32, (0, 0), 0);
@@ -3816,7 +4538,11 @@ mod tests {
         assert_eq!(bar_h(None), 24);
         assert_eq!(bar_h(Some(Profile::Macos)), 26);
         assert_eq!(bar_h(Some(Profile::Tiling)), 36);
-        assert_eq!(bar_h(Some(Profile::Classic)), 24, "barre masquée : hauteur historique");
+        assert_eq!(
+            bar_h(Some(Profile::Classic)),
+            24,
+            "barre masquée : hauteur historique"
+        );
     }
 
     #[test]
@@ -3837,7 +4563,11 @@ mod tests {
     #[test]
     fn progression_du_menu_sans_horloge_ou_coupee() {
         assert_eq!(menu_progress(None, 150), 1.0, "pas d'animation");
-        assert_eq!(menu_progress(Some(std::time::Instant::now()), 0), 1.0, "anim_ms = 0");
+        assert_eq!(
+            menu_progress(Some(std::time::Instant::now()), 0),
+            1.0,
+            "anim_ms = 0"
+        );
         // Départ récent : progression < 1 (le glide démarre à 0).
         let p = menu_progress(Some(std::time::Instant::now()), 600_000);
         assert!(p < 1.0, "progression initiale : {p}");
@@ -3852,8 +4582,16 @@ mod tests {
         slide_bytes(&mut buf, 8, 1);
         assert_eq!(&buf[0..4], &[0, 0, 0, 0], "haut effacé");
         assert_eq!(&buf[4..8], &[0, 0, 0, 0], "haut effacé (2e pixel)");
-        assert_eq!(&buf[8..12], &[0x00, 0x00, 0xFF, 0xFF], "ligne 0 déplacée en bas");
-        assert_eq!(&buf[12..16], &[0x00, 0x00, 0xFF, 0xFF], "ligne 0 (2e pixel)");
+        assert_eq!(
+            &buf[8..12],
+            &[0x00, 0x00, 0xFF, 0xFF],
+            "ligne 0 déplacée en bas"
+        );
+        assert_eq!(
+            &buf[12..16],
+            &[0x00, 0x00, 0xFF, 0xFF],
+            "ligne 0 (2e pixel)"
+        );
         // Glissement supérieur à la hauteur : tout effacé, pas de panic.
         slide_bytes(&mut buf, 8, 5);
         assert!(buf.iter().all(|&b| b == 0));

@@ -67,9 +67,10 @@ palette = "Mod+k"           # palette de commandes : ruban 560 en haut (tiling/0
 # Fond d'écran réel (1e.fond) : image fournie, couvre tout l'écran.
 # Chemin vide = dégradé procédural aux couleurs de l'accent.
 [wallpaper]
-# Variante nuit (maquettes ui-ux) : même massif que le fond de marque,
-# assombri et flouté pour rester lisible sous le verre des surfaces.
-path = "/usr/share/yaor/fond_ecran_sombre.png"
+# Image de marque par défaut (identique au défaut compilé de yaor-config) :
+# le bureau affiche toujours la bonne image. La variante nuit reste
+# disponible dans les Réglages (`/usr/share/yaor/fond_ecran_sombre.png`).
+path = "/usr/share/yaor/fond_ecran.png"
 fit = "cover"
 
 # Emblème réel (1e.logo) : affiché dans la barre, la pilule taskbar
