@@ -13,6 +13,7 @@
 //! à ombre sombre (lisible sur tout fond d'écran).
 
 use yaor_ui::text::Weight;
+use yaor_ui::widgets::{MENU_ITEM_H, MENU_PAD};
 use yaor_ui::{Painter, Rect};
 
 /// Tuile d'icône — maquette `classique/07` : 48 px.
@@ -123,6 +124,58 @@ pub fn paint(p: &mut dyn Painter, lay: &DesktopLayout) {
     }
 }
 
+// --- Menu contextuel (clic droit sur une icône) ----------------------------------
+
+/// Largeur du menu contextuel — kit Windows 11 (`.op` « Menus & toolbars »,
+/// frames « Context Menu » 280 × 164) : ~280 px.
+pub const MENU_W: i32 = 280;
+/// Marge autour du menu pour le bornage à l'écran.
+const MENU_SCREEN_MARGIN: i32 = 8;
+
+/// Vue du menu contextuel : actions (« Ouvrir » / « Propriétés ») ou
+/// propriétés de l'app (champ : valeur + « Fermer »).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MenuView {
+    #[default]
+    Actions,
+    Props,
+}
+
+/// Géométrie du menu : rectangle global + un rectangle par entrée (test de
+/// clic). Les positions des entrées suivent `yaor_ui::widgets::menu` (marge
+/// `MENU_PAD`, hauteur d'entrée `MENU_ITEM_H`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MenuGeom {
+    pub rect: Rect,
+    pub items: Vec<Rect>,
+}
+
+/// Hauteur d'un menu de `n` entrées — même règle que `widgets::menu`.
+pub fn menu_height(n_items: usize) -> i32 {
+    2 * MENU_PAD + n_items as i32 * MENU_ITEM_H
+}
+
+/// Place le menu ancré en (ax, ay), borné dans l'écran (marge
+/// `MENU_SCREEN_MARGIN`), et calcule les rectangles des `n_items` entrées.
+pub fn menu_geom(ax: i32, ay: i32, n_items: usize, screen: (i32, i32)) -> MenuGeom {
+    let w = MENU_W;
+    let h = menu_height(n_items);
+    let max_x = (screen.0 - w - MENU_SCREEN_MARGIN).max(MENU_SCREEN_MARGIN);
+    let max_y = (screen.1 - h - MENU_SCREEN_MARGIN).max(MENU_SCREEN_MARGIN);
+    let x = ax.clamp(MENU_SCREEN_MARGIN, max_x);
+    let y = ay.clamp(MENU_SCREEN_MARGIN, max_y);
+    let rect = Rect { x, y, w, h };
+    let items = (0..n_items)
+        .map(|i| Rect {
+            x: x + MENU_PAD,
+            y: y + MENU_PAD + i as i32 * MENU_ITEM_H,
+            w: w - 2 * MENU_PAD,
+            h: MENU_ITEM_H,
+        })
+        .collect();
+    MenuGeom { rect, items }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,6 +196,26 @@ mod tests {
                 label: "Réglages".into(),
             },
         ]
+    }
+
+    #[test]
+    fn la_geometrie_du_menu_est_bornee_et_alignee() {
+        // Menu 280 px (kit Win11 « Menus & toolbars ») ; hauteur = règle
+        // `widgets::menu` : 2*MENU_PAD + n*MENU_ITEM_H.
+        assert_eq!(MENU_W, 280);
+        let g = menu_geom(100, 200, 2, (1280, 720));
+        assert_eq!((g.rect.x, g.rect.y, g.rect.w), (100, 200, 280));
+        assert_eq!(g.rect.h, 2 * MENU_PAD + 2 * MENU_ITEM_H);
+        assert_eq!(g.items.len(), 2);
+        // Entrées : MENU_PAD depuis le bord, pas MENU_ITEM_H, pleine laize.
+        assert_eq!(g.items[0].y, g.rect.y + MENU_PAD);
+        assert_eq!(g.items[1].y, g.items[0].y + MENU_ITEM_H);
+        assert_eq!(g.items[0].w, 280 - 2 * MENU_PAD);
+        // Bornage dans l'écran (marge 8) — ancre hors écran.
+        let edge = menu_geom(1200, 700, 4, (1280, 720));
+        assert!(edge.rect.x + MENU_W <= 1280 - MENU_SCREEN_MARGIN);
+        assert!(edge.rect.y + menu_height(4) <= 720 - MENU_SCREEN_MARGIN);
+        assert_eq!(menu_height(0), 2 * MENU_PAD);
     }
 
     #[test]

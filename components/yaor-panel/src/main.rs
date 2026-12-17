@@ -1588,19 +1588,21 @@ fn paint_taskbar(
     }
     let y0 = (TASKBAR_H as i32 - TB_BTN_H as i32) / 2;
 
-    // Groupe centré : fenêtres, puis logo YAOR (volet menu) et loupe
-    // (recherche) — correction du porteur (17/12/2026) : le logo remplace
-    // la grille et la loupe s'affiche en bas sur Classic.
+    // Groupe centré, ordre Windows 11 (correction porteur 17/12/2026) :
+    // Démarrer (logo YAOR) FIRST, puis Recherche (loupe), puis les
+    // icônes de fenêtres/apps « après » la recherche. Les trois abscisses
+    // sont stockées dans TB_*_X pour le clic (gauche + JumpList droit).
     let cluster = (items.len() as i32 + 2) * TB_BTN_STEP as i32;
     let start_x = (cw - cluster) / 2;
-    TB_APPS_X.store(start_x, std::sync::atomic::Ordering::Relaxed);
-    let menu_x = start_x + items.len() as i32 * TB_BTN_STEP as i32;
+    let menu_x = start_x;
+    let search_x = start_x + TB_BTN_STEP as i32;
+    let apps_x = start_x + 2 * TB_BTN_STEP as i32;
     TB_MENU_X.store(menu_x, std::sync::atomic::Ordering::Relaxed);
-    let search_x = menu_x + TB_BTN_STEP as i32;
     TB_SEARCH_X.store(search_x, std::sync::atomic::Ordering::Relaxed);
+    TB_APPS_X.store(apps_x, std::sync::atomic::Ordering::Relaxed);
 
     for (idx, entry) in items.iter().enumerate() {
-        let x0 = start_x + idx as i32 * TB_BTN_STEP as i32;
+        let x0 = apps_x + idx as i32 * TB_BTN_STEP as i32;
         // Survol/focus : fond de bouton arrondi ; sinon transparent.
         if entry.activated {
             fill_rrect(

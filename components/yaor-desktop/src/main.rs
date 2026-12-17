@@ -32,12 +32,13 @@ use std::time::{Duration, Instant};
 
 use smithay_client_toolkit::{
     compositor::{CompositorHandler, CompositorState, Region},
-    delegate_compositor, delegate_layer, delegate_output, delegate_pointer, delegate_registry,
-    delegate_seat, delegate_shm,
+    delegate_compositor, delegate_keyboard, delegate_layer, delegate_output, delegate_pointer,
+    delegate_registry, delegate_seat, delegate_shm,
     output::{OutputHandler, OutputState},
     registry::{ProvidesRegistryState, RegistryState},
     registry_handlers,
     seat::{
+        keyboard::{KeyEvent, KeyboardHandler, Keysym, Modifiers},
         pointer::{PointerEvent, PointerEventKind, PointerHandler},
         Capability, SeatHandler, SeatState,
     },
@@ -52,10 +53,11 @@ use smithay_client_toolkit::{
 };
 use wayland_client::{
     globals::registry_queue_init,
-    protocol::{wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
+    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
     Connection, QueueHandle,
 };
-use yaor_ui::CpuPainter;
+use yaor_ui::widgets::{MenuEntry, MenuRow};
+use yaor_ui::{CpuPainter, Theme};
 
 const PROG: &str = "yaor-desktop";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -63,6 +65,8 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const NAMESPACE: &str = "yaor-desktop";
 /// Bouton gauche (code brut — double-clic sur une icône).
 const BTN_LEFT: u32 = 0x110;
+/// Bouton droit (code brut — menu contextuel d'une icône).
+const BTN_RIGHT: u32 = 0x111;
 /// Double-clic : deux pressions sur la même icône en deçà de ce délai la
 /// lancent (convention du bureau, comme l'explorateur YAOR).
 const DBLCLICK: Duration = Duration::from_millis(400);
@@ -85,8 +89,11 @@ struct Desktop {
     shm: Shm,
     #[allow(dead_code)]
     compositor: CompositorState,
+    layer_shell: LayerShell,
     /// Surface du bureau (couche Background, plein écran transparent).
     layer: LayerSurface,
+    /// Thème du bureau ([theme] de desktop.toml) — rendu du menu contextuel.
+    theme: Theme,
     /// Raccourcis (icône + exec), dans l'ordre de la colonne.
     apps: Vec<DeskApp>,
     /// Mise en page de la colonne (rectangles des cellules).
@@ -104,6 +111,16 @@ struct Desktop {
     last_press: Option<(usize, Instant)>,
     pool: SlotPool,
     pool_capacity: usize,
+    /// Menu contextuel (clic droit sur une icône) : surface Overlay de
+    /// capture plein écran (transparente) qui dessine le menu et capte les
+    /// clics extérieurs (modal — comportement Windows 11). `None` : fermé.
+    menu: Option<LayerSurface>,
+    menu_view: ui::MenuView,
+    menu_idx: Option<usize>,
+    menu_sel: Option<usize>,
+    menu_geom: Option<ui::MenuGeom>,
+    /// Pool dédié au catcher plein écran (créé paresseusement au 1er menu).
+    menu_pool: Option<SlotPool>,
     exit: bool,
 }
 
@@ -227,12 +244,13 @@ impl Desktop {
         self.place();
     }
 
-    /// Rechargement au SIGHUP : profil (visibilité) + mise en page. Les
-    /// icônes sont celles des applications (freedesktop), pas du thème —
-    /// le rechargement ne change que la visibilité et la colonne.
+    /// Rechargement au SIGHUP : profil (visibilité), thème (menu contextuel)
+    /// et mise en page. Les icônes sont celles des applications (freedesktop),
+    /// pas du thème ; le menu éventuel est refermé.
     fn reload_config(&mut self) {
         let (cfg, _src) = yaor_config::DesktopConfig::load();
         let visible = desktop_visible(cfg.profile.name);
+        self.theme = Theme::from_config(&cfg.theme);
         eprintln!(
             "{PROG}: [{:.3}] rechargement : profil {} - icônes {} ({} app(s))",
             uptime(),
@@ -244,6 +262,8 @@ impl Desktop {
             self.visible = visible;
             self.logged_render = false;
         }
+        // Le menu contextuel éventuel est refermé (thème/profil rechargés).
+        self.close_menu();
         self.relayout();
         self.place();
     }
@@ -276,6 +296,196 @@ impl Desktop {
                 ),
             }
         }
+    }
+
+    // --- Menu contextuel (clic droit sur une icône) -------------------------------
+
+    /// Ouvre le menu contextuel de l'icône `idx`, ancré en (x, y) (position
+    /// du clic droit), borné dans l'écran. Le catcher est une surface Overlay
+    /// PLEIN ÉCRAN transparente : elle dessine le menu (via `widgets::menu`)
+    /// et capte tous les clics (modal — un clic hors des entrées ferme le
+    /// menu, comportement Windows 11).
+    fn open_menu(&mut self, qh: &QueueHandle<Self>, idx: usize, x: i32, y: i32) {
+        self.close_menu();
+        if idx >= self.apps.len() || self.screen.0 <= 0 || self.screen.1 <= 0 {
+            return;
+        }
+        // Deux entrées : « Ouvrir » + « Propriétés ».
+        let geom = ui::menu_geom(x, y, 2, self.screen);
+        self.menu_idx = Some(idx);
+        self.menu_view = ui::MenuView::Actions;
+        self.menu_sel = None;
+        self.menu_geom = Some(geom);
+        // Pool dédié au catcher plein écran — créé paresseusement (1er menu).
+        if self.menu_pool.is_none() {
+            let need = ((self.screen.0 * self.screen.1 * 4) as usize).max(4096);
+            if let Ok(p) = SlotPool::new(need, &self.shm) {
+                self.menu_pool = Some(p);
+            }
+        }
+        let surface = self.compositor.create_surface(qh);
+        let layer = self.layer_shell.create_layer_surface(
+            qh,
+            surface,
+            Layer::Overlay,
+            Some("yaor-desktop-menu"),
+            None,
+        );
+        layer.set_anchor(Anchor::TOP | Anchor::LEFT);
+        layer.set_size(self.screen.0.max(1) as u32, self.screen.1.max(1) as u32);
+        layer.set_exclusive_zone(-1);
+        layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
+        layer.commit();
+        self.menu = Some(layer);
+        eprintln!(
+            "{PROG}: [{:.3}] menu contextuel ouvert (icône « {} »)",
+            uptime(),
+            self.apps[idx].icon.label
+        );
+    }
+
+    /// Ferme le menu contextuel (détruit la surface catcher).
+    fn close_menu(&mut self) {
+        if self.menu.take().is_some() {
+            eprintln!("{PROG}: [{:.3}] menu contextuel fermé", uptime());
+        }
+        self.menu_idx = None;
+        self.menu_sel = None;
+        self.menu_geom = None;
+        self.menu_view = ui::MenuView::Actions;
+    }
+
+    /// Entrée du menu sous (x, y) — rectangle d'entrée ou `None` (hors menu).
+    fn menu_hit(&self, x: i32, y: i32) -> Option<usize> {
+        let geom = self.menu_geom.as_ref()?;
+        geom.items
+            .iter()
+            .position(|r| x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
+    }
+
+    /// Clic sur le catcher : une entrée → action ; hors entrées → fermeture
+    /// (modal). Vues : Actions (« Ouvrir » lance, « Propriétés » affiche les
+    /// infos réelles) ; Props (champ : valeur, tout clic ferme).
+    fn menu_click(&mut self, x: i32, y: i32) {
+        let Some(sel) = self.menu_hit(x, y) else {
+            self.close_menu();
+            return;
+        };
+        match self.menu_view {
+            ui::MenuView::Actions => match sel {
+                0 => {
+                    // « Ouvrir » : lance l'app (comme le double-clic).
+                    if let Some(idx) = self.menu_idx {
+                        self.launch(idx);
+                    }
+                    self.close_menu();
+                }
+                1 => {
+                    // « Propriétés » : passe en vue champ : valeur (4 entrées).
+                    self.menu_view = ui::MenuView::Props;
+                    self.menu_sel = None;
+                    if let Some(g) = &self.menu_geom {
+                        let (ax, ay) = (g.rect.x, g.rect.y);
+                        self.menu_geom = Some(ui::menu_geom(ax, ay, 4, self.screen));
+                    }
+                    self.draw_menu();
+                }
+                _ => {}
+            },
+            ui::MenuView::Props => {
+                // View informative (Nom/Commande/Type/Fermer) : tout clic ferme.
+                self.close_menu();
+            }
+        }
+    }
+
+    /// Dessine le catcher : tampon TRANSPARENT (le bureau/icônes montrent à
+    /// travers) + le menu (`widgets::menu`) selon la vue courante.
+    fn draw_menu(&mut self) {
+        let Some(layer) = self.menu.clone() else {
+            return;
+        };
+        let (sw, sh) = self.screen;
+        if sw <= 0 || sh <= 0 {
+            return;
+        }
+        let Some(geom) = self.menu_geom.clone() else {
+            return;
+        };
+        let view = self.menu_view;
+        let sel = self.menu_sel;
+        let idx = self.menu_idx.unwrap_or(0);
+        // Données possédées (pas d'emprunt de `self` pendant celui du pool).
+        let (label, exec) = self
+            .apps
+            .get(idx)
+            .map(|a| (a.icon.label.clone(), a.exec.clone()))
+            .unwrap_or_default();
+        let entries: Vec<MenuEntry> = match view {
+            ui::MenuView::Actions => vec![
+                MenuEntry::Row(MenuRow {
+                    label: "Ouvrir",
+                    shortcut: "",
+                    checked: false,
+                }),
+                MenuEntry::Row(MenuRow {
+                    label: "Propriétés",
+                    shortcut: "",
+                    checked: false,
+                }),
+            ],
+            ui::MenuView::Props => vec![
+                MenuEntry::Row(MenuRow {
+                    label: "Nom",
+                    shortcut: &label,
+                    checked: false,
+                }),
+                MenuEntry::Row(MenuRow {
+                    label: "Commande",
+                    shortcut: &exec,
+                    checked: false,
+                }),
+                MenuEntry::Row(MenuRow {
+                    label: "Type",
+                    shortcut: "Application",
+                    checked: false,
+                }),
+                MenuEntry::Row(MenuRow {
+                    label: "Fermer",
+                    shortcut: "",
+                    checked: false,
+                }),
+            ],
+        };
+        let need = (sw * sh * 4) as usize;
+        let Some(pool) = self.menu_pool.as_mut() else {
+            return;
+        };
+        if pool.len() < need {
+            let _ = pool.resize(need);
+        }
+        let (buffer, mut canvas) = pool
+            .create_buffer(sw, sh, sw * 4, wl_shm::Format::Argb8888)
+            .expect("menu contextuel : tampon");
+        canvas.fill(0); // catcher transparent : le bureau montre derrière.
+        let theme = &self.theme;
+        {
+            let mut p = CpuPainter::new_premul(&mut canvas, sw, sh);
+            yaor_ui::widgets::menu(
+                &mut p,
+                theme,
+                geom.rect.x,
+                geom.rect.y,
+                geom.rect.w,
+                &entries,
+                sel,
+            );
+        }
+        layer.wl_surface().damage_buffer(0, 0, sw, sh);
+        buffer
+            .attach_to(layer.wl_surface())
+            .expect("attach du menu contextuel");
+        layer.commit();
     }
 }
 
@@ -377,8 +587,18 @@ impl OutputHandler for Desktop {
 }
 
 impl LayerShellHandler for Desktop {
-    fn closed(&mut self, _conn: &Connection, _qh: &QueueHandle<Self>, _layer: &LayerSurface) {
-        eprintln!("{PROG}: couche fermée par le compositor");
+    fn closed(&mut self, _conn: &Connection, _qh: &QueueHandle<Self>, layer: &LayerSurface) {
+        // Le catcher du menu contextuel fermé par le compositor : l'oublier,
+        // sans quitter (le bureau reste).
+        if self
+            .menu
+            .as_ref()
+            .is_some_and(|m| layer.wl_surface() == m.wl_surface())
+        {
+            self.close_menu();
+            return;
+        }
+        eprintln!("{PROG}: [{:.3}] couche fermée par le compositor", uptime());
         self.exit = true;
     }
 
@@ -386,12 +606,21 @@ impl LayerShellHandler for Desktop {
         &mut self,
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
-        _layer: &LayerSurface,
+        layer: &LayerSurface,
         configure: LayerSurfaceConfigure,
         _serial: u32,
     ) {
-        // Taille demandée (plein écran), validée par le compositor : on
-        // dessine EXACTEMENT la taille annoncée.
+        // Surface du menu contextuel (catcher plein écran) : le dessiner.
+        if self
+            .menu
+            .as_ref()
+            .is_some_and(|m| layer.wl_surface() == m.wl_surface())
+        {
+            self.draw_menu();
+            return;
+        }
+        // Surface du bureau : taille demandée (plein écran), validée par le
+        // compositor — on dessine EXACTEMENT la taille annoncée.
         self.width = configure.new_size.0;
         self.height = configure.new_size.1;
         if self.width > 1 && self.height > 1 {
@@ -407,39 +636,118 @@ impl PointerHandler for Desktop {
     fn pointer_frame(
         &mut self,
         _conn: &Connection,
-        _qh: &QueueHandle<Self>,
+        qh: &QueueHandle<Self>,
         _pointer: &wl_pointer::WlPointer,
         events: &[PointerEvent],
     ) {
         for ev in events {
-            if &ev.surface != self.layer.wl_surface() {
-                continue;
-            }
             let (x, y) = (ev.position.0 as i32, ev.position.1 as i32);
-            if let PointerEventKind::Press { button, .. } = ev.kind {
-                if button != BTN_LEFT {
-                    continue;
+            // booléens calculés d'abord (pas d'emprunt de `self` pendant les
+            // méthodes &mut qui suivent).
+            let on_menu = self
+                .menu
+                .as_ref()
+                .is_some_and(|m| &ev.surface == m.wl_surface());
+            let on_desktop = &ev.surface == self.layer.wl_surface();
+            if on_menu {
+                // Catcher du menu contextuel : survol + clic (modal).
+                match ev.kind {
+                    PointerEventKind::Motion { .. } => {
+                        let sel = self.menu_hit(x, y);
+                        if sel != self.menu_sel {
+                            self.menu_sel = sel;
+                            self.draw_menu();
+                        }
+                    }
+                    PointerEventKind::Press { button, .. } if button == BTN_LEFT => {
+                        self.menu_click(x, y);
+                    }
+                    _ => {}
                 }
-                if let Some(idx) = self.lay.hit(x, y) {
-                    let now = Instant::now();
-                    let double = self
-                        .last_press
-                        .as_ref()
-                        .is_some_and(|(i, t)| *i == idx && t.elapsed() < DBLCLICK);
-                    self.last_press = Some((idx, now));
-                    if double {
-                        self.last_press = None;
-                        self.launch(idx);
-                    } else {
-                        eprintln!(
-                            "{PROG}: [{:.3}] icône « {} » (double-clic pour lancer)",
-                            uptime(),
-                            self.apps[idx].icon.label
-                        );
+            } else if on_desktop {
+                if let PointerEventKind::Press { button, .. } = ev.kind {
+                    let Some(idx) = self.lay.hit(x, y) else {
+                        continue;
+                    };
+                    if button == BTN_RIGHT {
+                        // Clic droit : menu contextuel de l'icône.
+                        self.open_menu(qh, idx, x, y);
+                    } else if button == BTN_LEFT {
+                        let now = Instant::now();
+                        let double = self
+                            .last_press
+                            .as_ref()
+                            .is_some_and(|(i, t)| *i == idx && t.elapsed() < DBLCLICK);
+                        self.last_press = Some((idx, now));
+                        if double {
+                            self.last_press = None;
+                            self.launch(idx);
+                        } else {
+                            eprintln!(
+                                "{PROG}: [{:.3}] icône « {} » (double-clic pour lancer)",
+                                uptime(),
+                                self.apps[idx].icon.label
+                            );
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+impl KeyboardHandler for Desktop {
+    fn enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: &wl_surface::WlSurface,
+        _: u32,
+        _: &[u32],
+        _: &[Keysym],
+    ) {
+    }
+    fn leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: &wl_surface::WlSurface,
+        _: u32,
+    ) {
+    }
+    fn press_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        event: KeyEvent,
+    ) {
+        // Échap ferme le menu contextuel (le catcher a le clavier exclusif).
+        if event.keysym == Keysym::Escape && self.menu.is_some() {
+            self.close_menu();
+        }
+    }
+    fn release_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        _: KeyEvent,
+    ) {
+    }
+    fn update_modifiers(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        _: Modifiers,
+        _: u32,
+    ) {
     }
 }
 
@@ -488,6 +796,7 @@ delegate_output!(Desktop);
 delegate_shm!(Desktop);
 delegate_seat!(Desktop);
 delegate_pointer!(Desktop);
+delegate_keyboard!(Desktop);
 delegate_layer!(Desktop);
 delegate_registry!(Desktop);
 
@@ -621,7 +930,9 @@ fn main() -> std::process::ExitCode {
         seat_state: SeatState::new(&globals, &qh),
         shm,
         compositor,
+        layer_shell,
         layer,
+        theme: Theme::from_config(&cfg.theme),
         apps,
         lay,
         screen: (0, 0),
@@ -633,6 +944,12 @@ fn main() -> std::process::ExitCode {
         last_press: None,
         pool,
         pool_capacity: initial_need,
+        menu: None,
+        menu_view: ui::MenuView::Actions,
+        menu_idx: None,
+        menu_sel: None,
+        menu_geom: None,
+        menu_pool: None,
         exit: false,
     };
     eprintln!("{PROG}: [{:.3}] démarré (version {VERSION})", uptime());

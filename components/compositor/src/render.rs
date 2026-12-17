@@ -455,12 +455,15 @@ fn wallpaper_buffer(size: Size<i32, Buffer>) -> MemoryRenderBuffer {
     buf
 }
 
-/// Assemble les éléments de rendu d'une sortie : éléments personnalisés
-/// (curseur), puis layers Background/Bottom, fenêtres de l'espace, puis
-/// layers Top/Overlay (panneaux au-dessus — modèle anvil output_elements,
-/// sans fullscreen ni preview). v0.6 étape 1 : rendu layer-shell.
-/// 1d.fond : le fond d'écran est poussé EN DERNIER (l'ordre du vec est
-/// « premier = dessus » — anvil rend son curseur en tête).
+/// Assemble les éléments de rendu d'une sortie. L'ordre du vec est
+/// « premier = dessus » (anvil pousse son curseur en tête) : le premier
+/// élément poussé est dessiné au-dessus. D'où l'ordre de poussée, du plus
+/// haut au plus bas : éléments personnalisés (curseur), fantômes de
+/// fermeture, layers HAUTS Top/Overlay (barre, taskbar, dock, menus —
+/// au-dessus des fenêtres), fenêtres de l'espace, layers BAS Background/
+/// Bottom (icônes du bureau, widget — sous les fenêtres), puis le fond
+/// d'écran EN DERNIER (dessous de tout). Correctif z-order 17/12/2026 :
+/// Background/Bottom était poussé avant les fenêtres → icônes au-dessus.
 pub fn output_elements<R>(
     output: &Output,
     space: &Space<crate::element::WindowElement>,
@@ -552,12 +555,19 @@ pub fn output_elements<R>(
     let scale = Scale::from(output.current_scale().fractional_scale());
     let scale_i = Scale::from(scale.x.round() as i32);
 
-    // couches basses (Background/Bottom) : sous les fenêtres
+    // Ordre du vec « premier = dessus » (cf. en-tête) : le premier élément
+    // poussé est dessiné AU-DESSUS. Les couches hautes (Top/Overlay — barre,
+    // taskbar, dock, menus, dialogues) sont donc poussées AVANT les fenêtres
+    // pour rester au-dessus ; les couches basses (Background/Bottom — icônes
+    // du bureau, widget) APRÈS, pour rester dessous. Correctif z-order du
+    // 17/12/2026 : l'ancien ordre (Background/Bottom avant les fenêtres)
+    // mettait les icônes AU-DESSUS des fenêtres.
+    // couches hautes (Top/Overlay) : panneaux au-dessus des fenêtres
     {
         let map = smithay::desktop::layer_map_for_output(output);
         for kind in [
-            smithay::wayland::shell::wlr_layer::Layer::Background,
-            smithay::wayland::shell::wlr_layer::Layer::Bottom,
+            smithay::wayland::shell::wlr_layer::Layer::Top,
+            smithay::wayland::shell::wlr_layer::Layer::Overlay,
         ] {
             for layer in map.layers_on(kind) {
                 let loc = map
@@ -583,12 +593,13 @@ pub fn output_elements<R>(
         out.extend(space_elements.into_iter().map(OutputRenderElements::Space));
     }
 
-    // couches hautes (Top/Overlay) : panneaux au-dessus des fenêtres
+    // couches basses (Background/Bottom) : DESSOUS les fenêtres (poussées
+    // après, ordre « premier = dessus ») — icônes du bureau et widget.
     {
         let map = smithay::desktop::layer_map_for_output(output);
         for kind in [
-            smithay::wayland::shell::wlr_layer::Layer::Top,
-            smithay::wayland::shell::wlr_layer::Layer::Overlay,
+            smithay::wayland::shell::wlr_layer::Layer::Background,
+            smithay::wayland::shell::wlr_layer::Layer::Bottom,
         ] {
             for layer in map.layers_on(kind) {
                 let loc = map
