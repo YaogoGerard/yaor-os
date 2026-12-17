@@ -333,3 +333,26 @@ lieu de sauter le frame (repli minimal, style anvil ; application idempotente
 dans `04_chroot_build.sh`, marqueurs aval levés pour recompiler). Le
 performance du chemin logiciel n'est pas le sujet : c'est la correction
 « rendu ≠ rien rendu ». Revalidation visuelle attendue après reconstruction.
+
+## Note du 17/12/2026 — correction de diagnostic et pré-revalidation par hot-swap
+
+Le « bruit de canaux » du 16/12 était une erreur de lecture de la capture :
+la comparaison pixel à pixel montre que le compositor de l'ISO rend
+correctement (93,8 % des pixels strictement identiques au fond
+`fond_ecran_sombre.png`, taskbar 48 px dessinée avec horloge). Sans le
+correctif smithay, seule la première frame est commitée, d'où l'impression
+d'écran figé — le correctif reste donc nécessaire.
+
+Mécanisme de vérification avant reconstruction (demandé par le porteur) :
+`qa/mk-hotfix-iso.sh` fabrique un média `YAOR-HOTFIX` avec les binaires
+release de l'hôte (glibc 2.44 identique à l'invité) ; `qa/qa-hotswap.sh` +
+`qa/hotswap-swap.py` bootent l'ISO desktop avec ce second média, arrêtent
+`yaor-session`, remplacent `/usr/bin/yaor-*`, relancent et capturent. Avec
+le compositor patché : les trois profils s'affichent et basculent à chaud
+(5,8 à 9,8 % de pixels changés par bascule) ; géométries mesurées conformes
+aux planches (taskbar 48 px, barre Tiling 36 px, dock 242×85, widget 340).
+`qa/qa-desktop-visual.sh` § 2 ré-aligné sur les chaînes réellement émises
+(24/24 dans l'invité) : les jetons « rechargement : profil … - dock … »
+n'existent plus (le dock est arrêté/désactivé par le launcher), et Tiling
+n'a pas de taskbar basse (design `07-desktop-modes.md`). Détail : rapport
+de test § 4f.

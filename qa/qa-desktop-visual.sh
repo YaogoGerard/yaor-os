@@ -24,24 +24,34 @@ chk "accent profond #7A3E10" "$(yaor-ctl theme get accent_deep)" "#7A3E10"
 sleep 2   # laisser le compositor relayer SIGHUP et les clients redessiner
 
 # --- 2. Trois profils : la barre, le dock et le widget suivent à chaud
-yaor-ctl profile set classic 2>/dev/null; sleep 2
-has "classic : barre masquée" "barre : masquée (profil classic)"
-has "classic : dock masqué" "rechargement : profil classic - dock masqué"
-has "classic : taskbar affichée" "taskbar : affichée (profil classic)"
-has "classic : widget désactivé" "widget désactivé (profil classic)"
+# Jetons ré-alignés le 17/12/2026 sur les chaînes réellement émises
+# (panel « profil <nom> », launcher « <rôle> arrêté/désactivé/lancé ») et
+# sur le design (`07-desktop-modes.md` : Tiling n'a pas de taskbar basse,
+# donc pas de jeton « taskbar : affichée (profil tiling) »).
+yaor-ctl profile set classic 2>/dev/null; sleep 1
 
-yaor-ctl profile set tiling 2>/dev/null; sleep 2
-has "tiling : barre affichée" "barre : affichée (profil tiling)"
-has "tiling : dock masqué" "rechargement : profil tiling - dock masqué"
-has "tiling : taskbar affichée" "taskbar : affichée (profil tiling)"
-has "tiling : widget désactivé" "widget désactivé (profil tiling)"
-
+# classic → macos : barre et taskbar basculent, dock + widget démarrent.
 yaor-ctl profile set macos 2>/dev/null; sleep 2
-# (la barre reste affichée depuis tiling : aucun nouveau jeton attendu)
-has "macos : dock affiché" "rechargement : profil macos - dock affiché"
+has "macos : barre affichée" "barre : affichée (profil macos)"
 has "macos : taskbar masquée" "taskbar : masquée (profil macos)"
+has "macos : dock lancé" "dock lancé : yaor-dock (profil macos)"
+has "macos : dock affiché" "dock affiché"
 has "macos : widget lancé" "widget lancé : yaor-widget"
 has "macos : widget affiché" "widget affiché"
+
+# macos → tiling : la barre reste affichée, les espaces apparaissent,
+# dock et widget s'arrêtent.
+yaor-ctl profile set tiling 2>/dev/null; sleep 2
+has "tiling : espaces affichés" "espaces : indicateurs affichés (profil tiling)"
+has "tiling : dock arrêté" "dock arrêté (profil tiling)"
+has "tiling : widget désactivé" "widget désactivé (profil tiling)"
+
+# tiling → classic : la barre se masque, la taskbar revient.
+yaor-ctl profile set classic 2>/dev/null; sleep 2
+has "classic : barre masquée" "barre : masquée (profil classic)"
+has "classic : taskbar affichée" "taskbar : affichée (profil classic)"
+has "classic : dock désactivé" "dock désactivé (profil classic)"
+has "classic : widget désactivé" "widget désactivé (profil classic)"
 
 # --- 3. Géométrie du dock (planche `cupertino/03`) : 85 / 48 / 10
 has "dock : tuile 48, pas 10 (géométrie 85)" "tuile 48 pas 10"

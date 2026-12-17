@@ -270,6 +270,38 @@ Ctrl+Maj+V, `.desktop` natifs, renommage `yaor-explorer`) :
   `qa/qa-desktop-visual.sh` + check-liste `09` à réaliser ; résultats à
   consigner ici.
 
+## 4f. Pré-revalidation par hot-swap du compositor patché (17/12/2026)
+
+Mécanisme de vérification avant reconstruction ISO : média secondaire
+`YAOR-HOTFIX` (`qa/mk-hotfix-iso.sh`, binaires release de l'hôte — glibc
+hôte = invité = 2.44), échange dans l'invité via le pont série
+(`qa/qa-hotswap.sh` + `qa/hotswap-swap.py`). La session est arrêtée avant
+la copie des binaires (sinon `Text file busy`), puis relancée.
+
+VM : `qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 2048 -device
+qemu-xhci -device usb-tablet -drive file=out/yaor-desktop-x86_64-0.2.0.iso,
+media=cdrom -drive file=build/hotfix.iso,media=cdrom -boot d -display none
+-vga virtio` + série ttyS0 et moniteur QMP.
+
+| Contrôle | Résultat |
+|---|---|
+| Correctif damage exécuté | **PASS** — trace `YAOR: aucune damage mais 4 élément(s) rendus — damage complète du plan primaire` (`RUST_LOG=smithay=trace`) ; commit atomique complet à chaque frame |
+| Rendu du fond | **PASS** — capture 1280×800 : 93,8 % de pixels strictement identiques au fond `fond_ecran_sombre.png` (cadrage cover) |
+| Profil Classique | **PASS** — taskbar y 752–799 (48 px, pleine largeur), pas de barre haute ; aucun pixel ambre (ni fenêtre ni menu ouvert : comportement du design) |
+| Profil Tiling | **PASS** — barre haute y 0–35 (36 px), pas de taskbar basse (`07-desktop-modes.md`), 432 px ambre (indicateurs d'espaces) |
+| Profil macOS-like | **PASS** — barre 26 px, dock 242×85 centré (x 528–767, y 705–789, 4 tuiles), widget 340×135 en haut à droite, 233 px ambre (emblème du dock) |
+| Bascule à chaud | **PASS** — classic → macos → tiling → classic par `yaor-ctl profile set` : 5,8 à 9,8 % de pixels changés à chaque bascule (l'écran suit à chaud) |
+| `qa/qa-desktop-visual.sh` | **PASS 24/24** — jetons du § 2 ré-alignés le 17/12 sur les chaînes réellement émises (ordre classic → macos → tiling → classic ; Tiling sans taskbar basse par design) |
+
+Correction de diagnostic : le « bruit de canaux » constaté le 16/12 était
+une erreur de lecture de la capture. Le compositor rend correctement (fond
+d'écran + taskbar, comparaison pixel à pixel ci-dessus) ; sans le correctif
+smithay, seule la première frame est commitée et l'écran reste figé
+(`skipping primary plane, no damage`). Le correctif reste donc nécessaire
+et est validé par ce hot-swap ; la reconstruction ISO 04→05→06 (qui
+l'embarque) et la revue visuelle des trois profils par le porteur restent
+à faire.
+
 ## 5. Écarts connus
 
 | ID | Écart | Effet | Réponse | Responsable | Échéance |

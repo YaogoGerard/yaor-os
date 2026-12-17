@@ -7,23 +7,32 @@
 # sur le plan primaire, scanner la carte entière au lieu de sauter le frame.
 --- sm-test3/smithay-0.7.0/src/backend/drm/compositor/mod.rs
 +++ new3/src/backend/drm/compositor/mod.rs
-@@ -2306,6 +2306,19 @@
+@@ -2255,6 +2255,9 @@
+                         let _ = renderer.cleanup_texture_cache();
+                     }
+ 
++                    // YAOR (16/12/2026) : le renderer logiciel peut ne remonter aucune
++                    // damage ; on retient le nombre d'éléments rendus AVANT le move.
++                    let yaor_rendered_count = render_output_result.states.states.len();
+                     for (id, state) in render_output_result.states.states.into_iter() {
+                         // Skip the state for our fake elements
+                         if self.overlay_plane_element_ids.contains_plane_id(&id) {
+@@ -2306,6 +2309,18 @@
                              .ok()
                              .flatten();
                              config.sync = Some((render_output_result.sync.clone(), None));
-+                        } else if !render_output_result.states.states.is_empty() {
-+                            // YAOR (16/12/2026) : le rendu logiciel peut ne
-+                            // remonter aucune damage alors qu'il a bien rendu
-+                            // des éléments ; sans ce repli le commit atomique
-+                            // est sauté et l'écran reste figé sur le buffer
-+                            // initial (bruit de canaux constaté sur QEMU).
-+                            trace!(
-+                                "YAOR: aucune damage mais {} élément(s) rendus — damage complète du plan primaire",
-+                                render_output_result.states.states.len()
-+                            );
-+                            primary_plane_state.skip = false;
-+                            config.damage_clips = None;
-+                            config.sync = Some((render_output_result.sync.clone(), None));
++                    } else if yaor_rendered_count > 0 {
++                        // YAOR (16/12/2026) : des éléments ont bien été rendus mais
++                        // aucune damage remontée (llvmpipe) ; sans ce repli le commit
++                        // atomique est sauté et l'écran reste figé (bruit de canaux
++                        // constaté sur QEMU). Repli : damage complète du plan primaire.
++                        trace!(
++                            "YAOR: aucune damage mais {} élément(s) rendus — damage complète du plan primaire",
++                            yaor_rendered_count
++                        );
++                        primary_plane_state.skip = false;
++                        config.damage_clips = None;
++                        config.sync = Some((render_output_result.sync.clone(), None));
                          } else {
                              trace!("skipping primary plane, no damage");
  
