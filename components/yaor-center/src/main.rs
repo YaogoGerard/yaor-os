@@ -160,9 +160,9 @@ impl App {
                 }
                 let (cfg, _) = yaor_config::DesktopConfig::load();
                 self.model.glass_on = cfg.theme.is_glass();
-                self.theme = Theme::from_config(&cfg.theme);
+                self.theme = Theme::theme_for(cfg.profile.name, &cfg.theme);
                 GLASS.configure(
-                    &cfg.theme,
+                    &Theme::acrylic_for(cfg.profile.name, &cfg.theme),
                     &cfg.wallpaper.path,
                     cfg.wallpaper.fit == yaor_config::ImageFit::Cover,
                 );
@@ -646,7 +646,7 @@ fn main() -> std::process::ExitCode {
     let dir = yaor_sys::runtime_dir();
     let (cfg, _) = yaor_config::DesktopConfig::load();
     GLASS.configure(
-        &cfg.theme,
+        &Theme::acrylic_for(cfg.profile.name, &cfg.theme),
         &cfg.wallpaper.path,
         cfg.wallpaper.fit == yaor_config::ImageFit::Cover,
     );
@@ -696,7 +696,7 @@ fn main() -> std::process::ExitCode {
         layer_shell,
         overlay,
         model,
-        theme: Theme::from_config(&cfg.theme),
+        theme: Theme::theme_for(cfg.profile.name, &cfg.theme),
         dir,
         pointer: None,
         keyboard: None,

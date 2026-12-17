@@ -4,8 +4,8 @@
 //! l'historique des notifications, répond aux clics par une `Action` que le
 //! binaire exécute, et dessine via `Painter` (CPU aujourd'hui, GL demain).
 
-use yaor_notify::{ago, Notification};
-use yaor_sys::{NetKind, PowerAction, Snapshot, WifiState};
+use yaor_notify::Notification;
+use yaor_sys::{NetKind, PowerAction, Snapshot, WifiNetwork, WifiState};
 use yaor_ui::icons::Icon;
 use yaor_ui::text::Weight;
 use yaor_ui::{fit_text, Painter, Rect, Theme};
@@ -13,7 +13,6 @@ use yaor_ui::{fit_text, Painter, Rect, Theme};
 pub const CARD_W: i32 = 392;
 const PAD: i32 = 18;
 const RADIUS: i32 = 22;
-const MAX_NOTIFS: usize = 4;
 
 /// Curseurs du centre.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,12 +98,6 @@ pub struct Layout {
     pub wifi_field: Option<Rect>,
 }
 
-const POWERS: [PowerAction; 3] = [
-    PowerAction::Suspend,
-    PowerAction::Reboot,
-    PowerAction::PowerOff,
-];
-
 impl Model {
     pub fn new(
         snap: Snapshot,
@@ -156,21 +149,14 @@ impl Model {
         let inner = card_w - 2 * PAD;
         let x0 = sw - card_w - 12;
         let mut y = top + PAD;
-        let gear = Rect {
-            x: x0 + card_w - PAD - 34,
-            y,
-            w: 34,
-            h: 34,
-        };
-        y += 34 + 16;
         let tw = (inner - 3 * 10) / 4;
         let tiles = std::array::from_fn(|i| Rect {
             x: x0 + PAD + i as i32 * (tw + 10),
             y,
             w: tw,
-            h: 76,
+            h: 56,
         });
-        y += 76 + 18;
+        y += 56 + 18;
         let mut wifi_rows = Vec::new();
         let mut wifi_field = None;
         if self.wifi_open {
@@ -204,14 +190,7 @@ impl Model {
                 }
             }
         }
-        let vol_icon = Rect {
-            x: x0 + PAD,
-            y: y + 8,
-            w: 24,
-            h: 24,
-        };
-        let vol_track = (x0 + PAD + 38, x0 + card_w - PAD - 44, y + 20);
-        y += 40;
+        // Luminosité puis volume (curseurs fins, icône + piste) — Win11.
         let bri_track = self
             .snap
             .backlight
@@ -220,38 +199,31 @@ impl Model {
         if bri_track.is_some() {
             y += 40;
         }
-        let battery_y = self.snap.battery.map(|_| y);
-        if battery_y.is_some() {
-            y += 38;
-        }
-        y += 8;
-        let notif_header_y = y;
-        let clear = Rect {
-            x: x0 + card_w - PAD - 92,
-            y: y - 4,
-            w: 92,
+        let vol_icon = Rect {
+            x: x0 + PAD,
+            y: y + 8,
+            w: 24,
             h: 24,
         };
-        y += 28;
-        let n = self.history.len().min(MAX_NOTIFS);
-        let notif_rows = (0..n as i32)
-            .map(|i| Rect {
-                x: x0 + PAD,
-                y: y + i * 54,
-                w: inner,
-                h: 50,
-            })
-            .collect();
-        y += if n == 0 { 72 } else { n as i32 * 54 };
-        y += 6;
-        let pw = (inner - 2 * 10) / 3;
-        let power = std::array::from_fn(|i| Rect {
-            x: x0 + PAD + i as i32 * (pw + 10),
+        let vol_track = (x0 + PAD + 38, x0 + card_w - PAD - 44, y + 20);
+        y += 40;
+        // Rangée du bas : batterie à gauche, engrenage à droite (Win11).
+        let battery_y = self.snap.battery.map(|_| y);
+        let gear = Rect {
+            x: x0 + card_w - PAD - 34,
             y,
-            w: pw,
-            h: 40,
-        });
-        y += 40 + PAD;
+            w: 34,
+            h: 30,
+        };
+        y += 34 + PAD;
+        // Le quick settings Win11 n'embarque ni liste de notifications ni
+        // rangée d'alimentation (elles vivent dans le centre de
+        // notifications et le menu Démarrer) : champs vides.
+        let zero = Rect { x: 0, y: 0, w: 0, h: 0 };
+        let notif_header_y = y;
+        let clear = zero;
+        let notif_rows: Vec<Rect> = Vec::new();
+        let power = [zero; 3];
         Layout {
             card: Rect {
                 x: x0,
@@ -311,14 +283,6 @@ impl Model {
         if let Some(t) = l.bri_track {
             if Self::near_track(t, x, y) {
                 return Hit::Slider(Slider::Brightness);
-            }
-        }
-        if !self.history.is_empty() && Self::inside(&l.clear, x, y) {
-            return Hit::Clear;
-        }
-        for (i, p) in l.power.iter().enumerate() {
-            if Self::inside(p, x, y) {
-                return Hit::Power(POWERS[i]);
             }
         }
         Hit::Card
@@ -449,8 +413,9 @@ impl Model {
             Weight::Regular,
             th.text_gray,
         );
-        p.fill_circle(l.gear.x + 17, l.gear.y + 17, 17, th.button_bg);
-        p.icon(Icon::Gear, l.gear.x + 7, l.gear.y + 7, 20, th.text_fg);
+        // Engrenage (bas-droite) : bouton carré arrondi Win11.
+        p.fill_rrect(l.gear, 8, th.button_bg);
+        p.icon(Icon::Gear, l.gear.x + (l.gear.w - 18) / 2, l.gear.y + 6, 18, th.text_fg);
 
         // Tuiles
         let (net_icon, net_label, net_sub, net_on) = self.network_labels();
@@ -480,31 +445,16 @@ impl Model {
                 false,
             ),
         ];
-        for (r, (icon, label, sub, on)) in l.tiles.iter().zip(tiles) {
-            p.fill_rrect(*r, 16, if on { th.accent } else { th.button_bg });
-            let fg = if on { th.panel_bg } else { th.text_fg };
-            let sub_c = if on {
-                yaor_ui::icons::mix(th.panel_bg, 0xFFFFFFFF, 0.15)
-            } else {
-                th.text_gray
-            };
-            p.icon(icon, r.x + 12, r.y + 12, 24, fg);
-            p.text(
-                &fit_text(p, &label, r.w - 20, 12, Weight::Bold),
-                r.x + 12,
-                r.y + 44,
-                12,
-                Weight::Bold,
-                fg,
-            );
-            p.text(
-                &fit_text(p, &sub, r.w - 20, 10, Weight::Regular),
-                r.x + 12,
-                r.y + 60,
-                10,
-                Weight::Regular,
-                sub_c,
-            );
+        for (r, (icon, label, _sub, on)) in l.tiles.iter().zip(tiles) {
+            // Tuile Windows 11 compacte : carré arrondi 8 px, icône +
+            // libellé centrés ; active = accent plein, glyphe blanc.
+            p.fill_rrect(*r, 8, if on { th.accent } else { th.button_bg });
+            let fg = if on { 0xFFFFFFFF } else { th.text_fg };
+            let iw = 20;
+            p.icon(icon, r.x + (r.w - iw) / 2, r.y + 8, iw, fg);
+            let shown = fit_text(p, &label, r.w - 10, 11, Weight::Bold);
+            let lw = p.text_width(&shown, 11, Weight::Bold);
+            p.text(&shown, r.x + (r.w - lw) / 2, r.y + 34, 11, Weight::Bold, fg);
         }
 
         // Wi-Fi réel : liste des réseaux (ou saisie de la phrase secrète).
@@ -561,7 +511,7 @@ impl Model {
                     p.text(
                         "Aucun réseau Wi-Fi",
                         c.x + PAD,
-                        l.tiles[0].y + 76 + 22,
+                        l.tiles[0].y + 56 + 22,
                         11,
                         Weight::Regular,
                         th.text_gray,
@@ -695,97 +645,6 @@ impl Model {
             );
         }
 
-        // Notifications
-        let hy = l.notif_header_y;
-        p.text(
-            "NOTIFICATIONS",
-            c.x + PAD,
-            hy,
-            10,
-            Weight::Bold,
-            th.text_gray,
-        );
-        if !self.history.is_empty() {
-            let lab = "Tout effacer";
-            let w = p.text_width(lab, 11, Weight::Bold);
-            p.text(
-                lab,
-                l.clear.x + l.clear.w - w,
-                hy - 1,
-                11,
-                Weight::Bold,
-                th.accent,
-            );
-        }
-        if self.history.is_empty() {
-            let cy = l.power[0].y - 64;
-            p.icon(Icon::Bell, c.x + c.w / 2 - 14, cy, 28, th.text_gray);
-            let t = "Aucune notification";
-            let w = p.text_width(t, 12, Weight::Regular);
-            p.text(
-                t,
-                c.x + (c.w - w) / 2,
-                cy + 36,
-                12,
-                Weight::Regular,
-                th.text_gray,
-            );
-        }
-        for (r, n) in l.notif_rows.iter().zip(&self.history) {
-            p.fill_rrect(*r, 14, th.button_bg);
-            p.tile(
-                r.x + 9,
-                r.y + 9,
-                32,
-                yaor_notify::ui::style_for(&n.app),
-                0xFFFFFFFF,
-            );
-            let tx = r.x + 52;
-            let tw = r.w - 52 - 70;
-            p.text(
-                &fit_text(p, &n.title, tw, 12, Weight::Bold),
-                tx,
-                r.y + 9,
-                12,
-                Weight::Bold,
-                th.text_fg,
-            );
-            p.text(
-                &fit_text(p, &n.body.replace('\n', " "), r.w - 62, 11, Weight::Regular),
-                tx,
-                r.y + 27,
-                11,
-                Weight::Regular,
-                th.text_gray,
-            );
-            let a = ago(self.now_ms, n.created_ms);
-            let w = p.text_width(&a, 10, Weight::Regular);
-            p.text(
-                &a,
-                r.x + r.w - 10 - w,
-                r.y + 10,
-                10,
-                Weight::Regular,
-                th.text_gray,
-            );
-        }
-
-        // Alimentation
-        let icons = [Icon::Moon, Icon::Refresh, Icon::Power];
-        for ((r, a), ic) in l.power.iter().zip(POWERS).zip(icons) {
-            p.fill_rrect(*r, 14, th.button_bg);
-            let col = if a == PowerAction::PowerOff {
-                th.danger
-            } else {
-                th.text_fg
-            };
-            let lab = a.label();
-            let w = p.text_width(lab, 11, Weight::Bold);
-            let total = 18 + 6 + w;
-            let x = r.x + (r.w - total) / 2;
-            p.icon(ic, x, r.y + 11, 18, col);
-            p.text(lab, x + 24, r.y + 13, 11, Weight::Bold, col);
-        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -878,7 +737,9 @@ mod tests {
     fn la_carte_reste_dans_l_ecran_et_grandit_avec_le_contenu() {
         let vide = model(0).layout(SW).card;
         let plein = model(4).layout(SW).card;
-        assert!(plein.h > vide.h);
+        // Le quick settings Win11 ne contient plus de liste de
+        // notifications : la carte ne grandit plus avec l'historique.
+        assert_eq!(plein.h, vide.h);
         assert!(plein.x + plein.w <= SW && plein.y >= 0);
         let mut m = model(0);
         m.snap.battery = None;
@@ -887,7 +748,6 @@ mod tests {
             m.layout(SW).card.h < vide.h,
             "sans batterie ni luminosité : plus court"
         );
-        assert_eq!(model(9).layout(SW).notif_rows.len(), 4, "limité à 4 lignes");
     }
 
     #[test]
@@ -911,12 +771,6 @@ mod tests {
         );
         let (x, y) = centre(l.vol_icon);
         assert_eq!(m.press(SW, x, y), Action::ToggleMute);
-        let (x, y) = centre(l.clear);
-        assert_eq!(m.press(SW, x, y), Action::ClearHistory);
-        let (x, y) = centre(l.power[2]);
-        assert_eq!(m.press(SW, x, y), Action::Power(PowerAction::PowerOff));
-        let (x, y) = centre(l.power[0]);
-        assert_eq!(m.press(SW, x, y), Action::Power(PowerAction::Suspend));
         assert_eq!(
             m.press(SW, 5, 5),
             Action::Close,
@@ -1089,20 +943,13 @@ mod tests {
             "60 %",
             "82 %",
             "Sur batterie",
-            "NOTIFICATIONS",
-            "Tout effacer",
-            "Titre 0",
-            "il y a 1 min",
-            "Veille",
-            "Redémarrer",
-            "Éteindre",
         ] {
             assert!(t.contains(&attendu), "manque « {attendu} » dans {t:?}");
         }
-        let mut vide = Recorder::new(SW, 720);
-        model(0).paint(&mut vide, &th, SW);
-        assert!(vide.texts().contains(&"Aucune notification"));
-        assert!(!vide.texts().contains(&"Tout effacer"));
+        // Le quick settings Win11 n'affiche ni notifications ni
+        // alimentation : ces libellés ne doivent plus apparaître.
+        assert!(!t.contains(&"NOTIFICATIONS"));
+        assert!(!t.contains(&"Éteindre"));
     }
 
     #[test]
@@ -1113,7 +960,6 @@ mod tests {
         let mut rec = Recorder::new(SW, 720);
         m.paint(&mut rec, &th, SW);
         assert!(rec.texts().contains(&"Pas de carte son"));
-        assert!(rec.texts().contains(&"Absent"));
         // aucun curseur de volume dessiné : pas de piste sous le message
         // (rail du socle : 4 px, rayon 2, centré sur la piste).
         let (x0, x1, y) = m.layout(SW).vol_track;
@@ -1127,14 +973,16 @@ mod tests {
         let assets = concat!(env!("CARGO_MANIFEST_DIR"), "/../yaor-assets/assets");
         let (sw, sh) = (1280i32, 720i32);
         let cfg = yaor_config::presets::glass_braise();
-        let th = Theme::from_config(&cfg);
+        // Aperçu en chrome Windows 11 neutre (profil Classique).
+        let th = Theme::theme_for(Some(yaor_config::Profile::Classic), &cfg);
+        let gcfg = Theme::acrylic_for(Some(yaor_config::Profile::Classic), &cfg);
         let wall = yaor_assets::wallpaper_argb(
             &format!("{assets}/fond_ecran.png"),
             true,
             sw as u32,
             sh as u32,
         );
-        let kit = yaor_ui::GlassKit::build(&cfg, (sw, sh), wall.clone()).expect("verre");
+        let kit = yaor_ui::GlassKit::build(&gcfg, (sw, sh), wall.clone()).expect("verre");
         let mut m = model(3);
         m.history[1].app = "foot".into();
         m.history[2].app = String::new();
@@ -1155,6 +1003,40 @@ mod tests {
             }
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(format!("{dir}/control-center.ppm"), out).unwrap();
+            // Volet WiFi OUVERT : liste des réseaux (comme le flyout Win11).
+            let mut w = model(3);
+            w.wifi_open = true;
+            w.wifi = Some(WifiState {
+                device: "wlan0".into(),
+                powered: true,
+                state: "connected".into(),
+                connected: Some("Maison".into()),
+                networks: vec![
+                    WifiNetwork { ssid: "Maison".into(), signal: 86, secured: true, connected: true },
+                    WifiNetwork { ssid: "YoStar 5G".into(), signal: 64, secured: true, connected: false },
+                    WifiNetwork { ssid: "Freebox-7A21".into(), signal: 47, secured: false, connected: false },
+                ],
+            });
+            let wall2 = yaor_assets::wallpaper_argb(
+                &format!("{assets}/fond_ecran.png"),
+                true,
+                sw as u32,
+                sh as u32,
+            );
+            let kit2 = yaor_ui::GlassKit::build(&gcfg, (sw, sh), wall2.clone()).expect("verre");
+            let mut buf2 = vec![0u8; (sw * sh * 4) as usize];
+            w.paint(
+                &mut CpuPainter::new_premul(&mut buf2, sw, sh).with_glass(Some(&kit2), (0, 0)),
+                &th,
+                sw,
+            );
+            let mut desk2 = wall2.unwrap_or_else(|| vec![24u8; (sw * sh * 4) as usize]);
+            yaor_ui::blit(&mut desk2, sw, sh, 0, 0, &buf2, sw, sh);
+            let mut out2 = format!("P6\n{sw} {sh}\n255\n").into_bytes();
+            for px in desk2.chunks_exact(4) {
+                out2.extend_from_slice(&[px[2], px[1], px[0]]);
+            }
+            std::fs::write(format!("{dir}/control-center-wifi.ppm"), out2).unwrap();
         }
     }
 }

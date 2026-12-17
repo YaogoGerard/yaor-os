@@ -84,6 +84,45 @@ impl Theme {
         Theme::WIN11
     }
 
+    /// Le profil Classique (et lui seul) adopte le chrome Windows 11
+    /// neutre ; macOS-like et Tiling gardent le thème configuré.
+    pub fn chrome_win11(profile: Option<yaor_config::Profile>) -> bool {
+        profile == Some(yaor_config::Profile::Classic)
+    }
+
+    /// Thème d'un client du bureau selon le profil : WIN11 neutre en
+    /// Classique, thème configuré sinon.
+    pub fn theme_for(profile: Option<yaor_config::Profile>, t: &yaor_config::ThemeConfig) -> Theme {
+        if Self::chrome_win11(profile) {
+            Theme::WIN11
+        } else {
+            Theme::from_config(t)
+        }
+    }
+
+    /// Config `[theme]` pour le kit de verre : acrylic neutre Win11 en
+    /// Classique (teinte sombre désaturée, flou modéré), thème configuré
+    /// sinon.
+    pub fn acrylic_for(
+        profile: Option<yaor_config::Profile>,
+        base: &yaor_config::ThemeConfig,
+    ) -> yaor_config::ThemeConfig {
+        if !Self::chrome_win11(profile) {
+            return base.clone();
+        }
+        let mut t = base.clone();
+        t.style = "glass".to_string();
+        t.glass_tint = "#202020".to_string();
+        t.glass_opacity = 0.90;
+        t.glass_saturation = 1.0;
+        t.glass_blur = 32;
+        t.glass_border = "#FFFFFF20".to_string();
+        t.glass_highlight = 0.0;
+        t.glass_grain = 0.0;
+        t.corner_radius = 8;
+        t
+    }
+
     /// Résout `[theme]` : chaque couleur valide est reprise, chaque
     /// chaîne invalide retombe sur la canonique correspondante.
     pub fn from_config(t: &yaor_config::ThemeConfig) -> Theme {

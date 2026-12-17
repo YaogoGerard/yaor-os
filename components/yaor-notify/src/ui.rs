@@ -402,14 +402,16 @@ mod tests {
         let assets = concat!(env!("CARGO_MANIFEST_DIR"), "/../yaor-assets/assets");
         let (sw, sh) = (1280i32, 720i32);
         let cfg = yaor_config::presets::glass_braise();
-        let th = Theme::from_config(&cfg);
+        // Aperçu en chrome Windows 11 neutre (profil Classique).
+        let th = Theme::theme_for(Some(yaor_config::Profile::Classic), &cfg);
+        let gcfg = Theme::acrylic_for(Some(yaor_config::Profile::Classic), &cfg);
         let wall = yaor_assets::wallpaper_argb(
             &format!("{assets}/fond_ecran.png"),
             true,
             sw as u32,
             sh as u32,
         );
-        let kit = yaor_ui::GlassKit::build(&cfg, (sw, sh), wall.clone()).expect("verre");
+        let kit = yaor_ui::GlassKit::build(&gcfg, (sw, sh), wall.clone()).expect("verre");
         let now = 1_700_000_000_000u64;
         let mut a = Notification::new(
             "yaor-files",
@@ -425,7 +427,9 @@ mod tests {
         let ts = toasts(vec![a, b, c]);
         let probe = yaor_ui::Recorder::new(1, 1);
         let l = layout(&probe, &ts);
-        let origin = (sw - l.width - 16, 44);
+        // Windows 11 : les notifications sortent du BAS-DROITE (au-dessus
+        // de la taskbar), comme le centre de contrôle.
+        let origin = (sw - l.width - 16, (sh - l.height - 12).max(0));
         let mut buf = vec![0u8; (l.width * l.height * 4) as usize];
         {
             let mut p =
