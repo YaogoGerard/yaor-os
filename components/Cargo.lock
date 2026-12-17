@@ -1840,6 +1840,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "yaor-desktop"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "smithay-client-toolkit",
+ "wayland-client",
+ "yaor-assets",
+ "yaor-config",
+ "yaor-sys",
+ "yaor-ui",
+]
+
+[[package]]
 name = "yaor-dock"
 version = "0.2.0"
 dependencies = [

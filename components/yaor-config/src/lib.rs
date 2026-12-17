@@ -215,6 +215,13 @@ impl Profile {
     pub fn wants_widget(self) -> bool {
         self == Profile::Macos
     }
+
+    /// Icônes du bureau (`yaor-desktop`) visibles ? Seul le profil
+    /// Classique en veut (maquette `classique/07` : trois icônes ; les
+    /// planches macOS-like et Tiling n'en montrent pas).
+    pub fn wants_desktop_icons(self) -> bool {
+        self == Profile::Classic
+    }
 }
 
 /// Section `[profile]` : profil élu. `name = None` (section absente)
@@ -234,6 +241,7 @@ pub struct ClientOverride {
     pub notifications: Option<String>,
     pub dock: Option<String>,
     pub widget: Option<String>,
+    pub desktop: Option<String>,
     pub launcher: Option<String>,
     pub terminal: Option<String>,
     pub files: Option<String>,
@@ -261,6 +269,9 @@ pub struct ClientsConfig {
     pub dock: String,
     /// Widget système (profil macOS-like uniquement).
     pub widget: String,
+    /// Icônes du bureau (profil Classique uniquement — maquette
+    /// `classique/07` : raccourcis d'applications en colonne à gauche).
+    pub desktop: String,
     /// Lanceur d'applications (raccourci Mod+Space).
     pub launcher: String,
     /// Émulateur de terminal (tuile « Terminal » du menu).
@@ -281,6 +292,9 @@ impl Default for ClientsConfig {
             notifications: "yaor-notifyd".to_string(),
             dock: "yaor-dock".to_string(),
             widget: "yaor-widget".to_string(),
+            // Icônes du bureau YAOR natif (maquette classique/07 —
+            // raccourcis d'applications, profil Classique seul).
+            desktop: "yaor-desktop".to_string(),
             // Lanceur YAOR natif (ADR-034 — maquette cupertino/05) ;
             // fuzzel/anyrun restent disponibles en surcharge.
             launcher: "yaor-spotlight".to_string(),
@@ -302,6 +316,7 @@ pub struct ResolvedClients {
     pub notifications: String,
     pub dock: String,
     pub widget: String,
+    pub desktop: String,
     pub launcher: String,
     pub terminal: String,
     pub files: String,
@@ -319,6 +334,7 @@ impl ClientsConfig {
             notifications: pick(over.and_then(|o| o.notifications.as_ref()), &self.notifications),
             dock: pick(over.and_then(|o| o.dock.as_ref()), &self.dock),
             widget: pick(over.and_then(|o| o.widget.as_ref()), &self.widget),
+            desktop: pick(over.and_then(|o| o.desktop.as_ref()), &self.desktop),
             launcher: pick(over.and_then(|o| o.launcher.as_ref()), &self.launcher),
             terminal: pick(over.and_then(|o| o.terminal.as_ref()), &self.terminal),
             files: pick(over.and_then(|o| o.files.as_ref()), &self.files),

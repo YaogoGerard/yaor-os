@@ -169,6 +169,10 @@ dock = "yaor-dock"
 # carte posée sur le bureau en haut à droite (jetons « Widget » : 340 de
 # large, rounded 16). La géométrie vient des jetons — pas de champ ici.
 widget = "yaor-widget"
+# Icônes du bureau (raccourcis d'applications en colonne à gauche, maquette
+# classique/07 — profil Classique seul). Surface layer-shell Background,
+# plein écran transparent, double-clic pour lancer.
+desktop = "yaor-desktop"
 # Lanceur d'applications (Mod+Space) : yaor-spotlight tient le rôle —
 # carte verre « Spotlight » de la maquette cupertino/05, recherche dans
 # le catalogue .desktop (yaor-assets), instance unique. Chaîne vide

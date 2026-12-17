@@ -35,6 +35,7 @@ pub struct Launcher {
     notifications: Option<(String, Child)>,
     dock: Option<(String, Child)>,
     widget: Option<(String, Child)>,
+    desktop: Option<(String, Child)>,
     /// Outils lancés par raccourci (lanceur, centre, sélecteur) : suivis
     /// seulement pour être récoltés (pas de zombies).
     tools: Vec<Child>,
@@ -85,6 +86,7 @@ impl Launcher {
             ("notifications", &mut self.notifications),
             ("dock", &mut self.dock),
             ("widget", &mut self.widget),
+            ("desktop", &mut self.desktop),
         ] {
             if let Some((_, child)) = slot.as_mut() {
                 // SIGHUP = rechargement, pas terminaison.
@@ -136,6 +138,16 @@ impl Launcher {
             _ => "",
         };
         reconcile_slot(&mut self.widget, widget, socket_name, "widget", label);
+
+        // Icônes du bureau : profil Classique seul (maquette `classique/07`
+        // — trois raccourcis ; les planches macOS-like et Tiling n'en ont
+        // pas). Le rôle reste piloté par le profil, seul le programme vient
+        // de la configuration.
+        let desktop = match profile {
+            Some(Profile::Classic) => clients.desktop.as_str(),
+            _ => "",
+        };
+        reconcile_slot(&mut self.desktop, desktop, socket_name, "desktop", label);
     }
 
     /// Récolte périodique des enfants du shell (leçon QA ashell 07/12) :
@@ -151,6 +163,7 @@ impl Launcher {
             ("notifications", &mut self.notifications),
             ("dock", &mut self.dock),
             ("widget", &mut self.widget),
+            ("desktop", &mut self.desktop),
         ] {
             let Some((program, child)) = slot.as_mut() else {
                 continue;
@@ -177,6 +190,7 @@ impl Launcher {
             ("notifications", &mut self.notifications),
             ("dock", &mut self.dock),
             ("widget", &mut self.widget),
+            ("desktop", &mut self.desktop),
         ] {
             if let Some((_, child)) = slot.as_mut() {
                 terminate_child(child);
