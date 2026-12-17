@@ -122,9 +122,9 @@ const MENU_W: u32 = 620;
 const MENU_H: u32 = 540;
 const MENU_GAP: i32 = 10;
 /// Hauteur d'une ligne d'application dans les listes du menu.
-const MENU_ROW_H: i32 = 28;
-/// Zone basse du menu (séparateur + utilisateur + power) : 50 px.
-const MENU_FOOTER_H: i32 = 50;
+const MENU_ROW_H: i32 = 32;
+/// Zone basse du menu (séparateur + utilisateur + power) : 56 px.
+const MENU_FOOTER_H: i32 = 56;
 /// Géométrie de la grille ÉPINGLÉES (planche `classique/03`) : tuiles
 /// 72 × 64, icônes 40, 6 colonnes fixes. Pas horizontal 100 (gouttière
 /// 28), pas vertical 92 (tuile + libellé + espace) ; marge latérale 24.
@@ -135,11 +135,11 @@ const MENU_COLS: i32 = 6;
 const MENU_TILE_STEP: i32 = 100;
 const MENU_TILE_PITCH: i32 = 92;
 const MENU_GRID_X: i32 = 24;
-const MENU_GRID_Y: i32 = 130;
-/// Section « Recommandé » : libellé à 322, lignes de fichiers récents à
-/// partir de 342 (28 px la ligne, capacité sous le footer).
-const MENU_RECENT_LABEL_Y: i32 = 322;
-const MENU_RECENT_Y: i32 = 342;
+const MENU_GRID_Y: i32 = 100;
+/// Section « Recommandé » : libellé à 292, lignes de fichiers récents à
+/// partir de 316 (32 px la ligne, capacité sous le footer).
+const MENU_RECENT_LABEL_Y: i32 = 292;
+const MENU_RECENT_Y: i32 = 316;
 /// Tuiles épinglées (1d.menu + design Classique) : (libellé, monogramme,
 /// style : 0 sombre, 1 ambre plein, 2 contour ambre). Les libellés sont
 /// en minuscule accentuée comme le design (« Fichiers », « Éditeur »).
@@ -245,6 +245,9 @@ fn pin_style(label: &str) -> (yaor_ui::icons::AppStyle, bool) {
 const TASKBAR_H: u32 = 48;
 const TB_BTN_W: u32 = 40;
 const TB_BTN_H: u32 = 40;
+/// Pilule de recherche Win11 de la taskbar (loupe + libellé).
+const TB_SEARCH_W: u32 = 116;
+const TB_SEARCH_H: u32 = 36;
 /// JumpList (planche `classique/03`, arbitrage du 16/12/2026) : volet de
 /// 300 px ouvert au CLIC DROIT sur une icône de la taskbar — « Nouvelle
 /// fenêtre » puis les fenêtres ouvertes de l'application.
@@ -328,8 +331,21 @@ fn dialog_button_rects() -> (yaor_ui::Rect, yaor_ui::Rect) {
 /// que [`init_assets`] n'a pas tourné.
 static THEME: std::sync::RwLock<Theme> = std::sync::RwLock::new(Theme::CANONIQUE);
 
+/// Look Windows 11 neutre du profil Classique (actif dès que le profil élu
+/// est Classique) : palette sombre neutre #202020/#2C2C2C, accent bleu
+/// clair #60CDFF, taskbar/menu type Win11, sans le verre ambré du thème
+/// invité. Les autres profils gardent leur thème/matière.
+static WIN11_LOOK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn win11_look() -> bool {
+    WIN11_LOOK.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Thème courant (copie : `Theme` est `Copy`).
 fn th() -> Theme {
+    if win11_look() {
+        return Theme::WIN11;
+    }
     *THEME.read().expect("thème verrouillé")
 }
 
@@ -400,6 +416,48 @@ fn th_radius() -> i32 {
 /// transparents) ou aplat `panel_bg` v0.6. `origin` = position écran du
 /// pixel (0,0) de la surface ; `radius` ne s'applique qu'au verre.
 fn paint_bg(canvas: &mut [u8], cw: i32, ch: i32, origin: (i32, i32), radius: i32) {
+    if win11_look() {
+        let r = radius.max(0);
+        // Acrylic Win11 : flou du fond + teinte sombre, coins arrondis par
+        // le kit de verre (sortie prémultipliée, translucide).
+        if let Some(k) = glass_kit() {
+            canvas.fill(0);
+            k.paint(
+                canvas,
+                cw,
+                ch,
+                yaor_ui::Rect {
+                    x: 0,
+                    y: 0,
+                    w: cw,
+                    h: ch,
+                },
+                r,
+                origin,
+                true,
+            );
+            return;
+        }
+        // Repli sans fond d'écran : aplat opaque + coins prémultipliés.
+        if r > 0 {
+            fill_rect(canvas, cw, ch, 0, 0, cw, ch, 0xFF_3A_3A_3A);
+            fill_rrect(
+                canvas,
+                cw,
+                ch,
+                1,
+                1,
+                cw - 2,
+                ch - 2,
+                (r - 1).max(0),
+                0xFF_2C_2C_2C,
+            );
+            mask_rounded_premul(canvas, cw, ch, r);
+        } else {
+            fill_rect(canvas, cw, ch, 0, 0, cw, ch, 0xFF_20_20_20);
+        }
+        return;
+    }
     match glass_kit() {
         Some(k) => {
             canvas.fill(0);
@@ -419,6 +477,40 @@ fn paint_bg(canvas: &mut [u8], cw: i32, ch: i32, origin: (i32, i32), radius: i32
             );
         }
         None => fill_rect(canvas, cw, ch, 0, 0, cw, ch, th().panel_bg),
+    }
+}
+
+/// Applique un masque de coins arrondis prémultiplié à un panneau opaque :
+/// hors du rectangle arrondi alpha = 0, sur le bord alpha = couverture et
+/// RVB multiplié par la couverture (convention wl_shm prémultipliée).
+fn mask_rounded_premul(canvas: &mut [u8], cw: i32, ch: i32, radius: i32) {
+    let r = radius.max(0) as f64;
+    for y in 0..ch {
+        for x in 0..cw {
+            let cov = yaor_ui::rrect_cov(
+                x as f64 + 0.5,
+                y as f64 + 0.5,
+                0.0,
+                0.0,
+                cw as f64,
+                ch as f64,
+                r,
+            );
+            if cov < 1.0 {
+                let i = ((y * cw + x) * 4) as usize;
+                if i + 3 >= canvas.len() {
+                    continue;
+                }
+                if cov <= 0.0 {
+                    canvas[i..i + 4].fill(0);
+                } else {
+                    for k in 0..3 {
+                        canvas[i + k] = (canvas[i + k] as f64 * cov).round() as u8;
+                    }
+                    canvas[i + 3] = (255.0 * cov).round() as u8;
+                }
+            }
+        }
     }
 }
 
@@ -483,15 +575,39 @@ fn init_assets() -> yaor_config::DesktopConfig {
 /// Thème de l'interface (`desktop.toml` [theme], repli canonique couleur
 /// par couleur) — réappliqué à chaque rechargement (SIGHUP).
 fn init_theme(cfg: &yaor_config::DesktopConfig, src: Option<&std::path::Path>) {
-    let theme = Theme::from_config(&cfg.theme);
+    // Profil Classique : chrome Windows 11 neutre (palette dédiée) —
+    // le thème ambré invité ne dicte plus le look de la taskbar ni du
+    // menu. macOS-like et Tiling gardent le thème configuré.
+    let classic = matches!(cfg.profile.name, Some(yaor_config::Profile::Classic));
+    WIN11_LOOK.store(classic, std::sync::atomic::Ordering::Relaxed);
+    let theme = if classic {
+        Theme::WIN11
+    } else {
+        Theme::from_config(&cfg.theme)
+    };
     *THEME.write().expect("thème verrouillé") = theme;
     *MENU_ANIM_MS.write().expect("anim verrouillée") = if cfg.theme.anim_ms == 0 {
         0
     } else {
         160 // planche `classique/03` : ouverture du volet, indépendante de la fenêtre
     };
+    // Acrylic neutre Windows 11 pour le Classique : flou du fond d'écran +
+    // teinte sombre désaturée (taskbar/menu translucides comme Win11). Les
+    // autres profils conservent le thème verre invité (glass-braise…).
+    let mut glass_cfg = cfg.theme.clone();
+    if classic {
+        glass_cfg.style = "glass".to_string();
+        glass_cfg.glass_tint = "#202020".to_string();
+        glass_cfg.glass_opacity = 0.90;
+        glass_cfg.glass_saturation = 1.0;
+        glass_cfg.glass_blur = 32;
+        glass_cfg.glass_border = "#FFFFFF20".to_string();
+        glass_cfg.glass_highlight = 0.0;
+        glass_cfg.glass_grain = 0.0;
+        glass_cfg.corner_radius = 8;
+    }
     GLASS.configure(
-        &cfg.theme,
+        &glass_cfg,
         &cfg.wallpaper.path,
         cfg.wallpaper.fit == yaor_config::ImageFit::Cover,
     );
@@ -795,6 +911,9 @@ struct Panel {
     search: String,
     /// Volet ouvert depuis la loupe (recherche active) plutôt que le logo.
     menu_search_mode: bool,
+    /// Vue « Toutes les applications » du menu Démarrer (Win11) : liste
+    /// complète au lieu des épinglées + recommandé.
+    menu_all: bool,
     /// Sous-menu d'alimentation ouvert (Veille / Redémarrer / Éteindre).
     power_open: bool,
     /// Dialog « Profils de bureau » (overlay, profil macOS-like) —
@@ -865,6 +984,8 @@ fn menu_origin_at(sw: i32, sh: i32, cw: i32, ch: i32, taskbar_visible: bool) -> 
 fn menu_list_y(search: &str) -> i32 {
     if search.is_empty() {
         MENU_H as i32
+    } else if win11_look() {
+        64
     } else {
         116
     }
@@ -993,6 +1114,25 @@ fn power_menu_rect() -> (i32, i32, i32, i32) {
     (MENU_W as i32 - POWER_W - 16, uy - h - 6, POWER_W, h)
 }
 
+/// Bouton power du pied du menu : (x, y, w, h) — source unique du dessin
+/// et du clic.
+fn power_button_rect() -> (i32, i32, i32, i32) {
+    let uy = MENU_H as i32 - MENU_FOOTER_H;
+    (MENU_W as i32 - 56, uy + 10, 36, 36)
+}
+
+/// Pilule « Toutes les applications » du menu Démarrer (Win11) : à droite
+/// de l'en-tête Épinglées. Source unique du dessin et du clic.
+fn all_apps_btn_rect(cw: i32) -> yaor_ui::Rect {
+    let w = 168;
+    yaor_ui::Rect {
+        x: cw - 24 - w,
+        y: 66,
+        w,
+        h: 24,
+    }
+}
+
 /// Dessine une ligne d'application (icône 20 px + nom) dans une liste du
 /// menu. `selected` surligne la ligne (premier résultat de recherche).
 fn draw_app_row(
@@ -1060,7 +1200,12 @@ fn paint_menu(
     search: &str,
     apps: &[yaor_assets::AppEntry],
     power_open: bool,
+    all: bool,
 ) {
+    if win11_look() {
+        paint_menu_win11(canvas, cw, ch, search, apps, power_open, all);
+        return;
+    }
     paint_bg(
         canvas,
         cw,
@@ -1378,6 +1523,409 @@ fn paint_menu(
     }
 }
 
+/// Ligne de résultat de recherche en style Windows 11 (sélection grise,
+/// icône 24 px, nom 12 px).
+fn draw_app_row_win11(
+    canvas: &mut [u8],
+    cw: i32,
+    ch: i32,
+    app: &yaor_assets::AppEntry,
+    y: i32,
+    selected: bool,
+) {
+    if selected {
+        fill_rrect(
+            canvas,
+            cw,
+            ch,
+            20,
+            y - 2,
+            MENU_W as i32 - 40,
+            MENU_ROW_H,
+            6,
+            0xFF_3A_3A_3A,
+        );
+    }
+    let isz = 24;
+    if !blit_app_icon(canvas, cw, ch, &app.id, 32, y + (MENU_ROW_H - isz) / 2, isz) {
+        fill_rrect(
+            canvas,
+            cw,
+            ch,
+            32,
+            y + (MENU_ROW_H - isz) / 2,
+            isz,
+            isz,
+            6,
+            0xFF_3A_3A_3A,
+        );
+        let initial = app.name.chars().next().unwrap_or('?').to_string();
+        let lw = text::text_width(&initial, 12, Weight::Bold);
+        text::draw_text(
+            canvas,
+            cw,
+            ch,
+            &initial,
+            32 + (isz - lw) / 2,
+            y + (MENU_ROW_H - 12) / 2,
+            12,
+            Weight::Bold,
+            0xFF_FF_FF_FF,
+        );
+    }
+    text::draw_text(
+        canvas,
+        cw,
+        ch,
+        &app.name,
+        68,
+        y + (MENU_ROW_H - 12) / 2,
+        12,
+        Weight::Regular,
+        0xFF_FF_FF_FF,
+    );
+}
+
+/// Volet Démarrer Windows 11 neutre (profil Classique) : panneau sombre
+/// #2C2C2C bordé 1 px, coins 10 px, champ de recherche en tête, grille
+/// d'épinglées homogène (icônes réelles ou tuile neutre + glyphe),
+/// Recommandé, pied utilisateur + power.
+fn paint_menu_win11(
+    canvas: &mut [u8],
+    cw: i32,
+    ch: i32,
+    search: &str,
+    apps: &[yaor_assets::AppEntry],
+    power_open: bool,
+    all: bool,
+) {
+    let th = Theme::WIN11;
+    paint_bg(canvas, cw, ch, (0, 0), 8);
+
+    // Champ de recherche (en-tête Win11) : fond #1F1F1F, filet 1 px.
+    let (sx, sy, sw, sh) = (24, 18, cw - 48, 36);
+    fill_rrect(canvas, cw, ch, sx, sy, sw, sh, 7, 0xFF_3A_3A_3A);
+    fill_rrect(
+        canvas,
+        cw,
+        ch,
+        sx + 1,
+        sy + 1,
+        sw - 2,
+        sh - 2,
+        6,
+        0xFF_1F_1F_1F,
+    );
+    yaor_ui::draw_icon(
+        canvas,
+        cw,
+        ch,
+        yaor_ui::Icon::Search,
+        sx + 12,
+        sy + 10,
+        16,
+        0xFF_C5_C5_C5,
+    );
+    if search.is_empty() {
+        text::draw_text(
+            canvas,
+            cw,
+            ch,
+            "Rechercher une application…",
+            sx + 38,
+            sy + 11,
+            12,
+            Weight::Regular,
+            0xFF_9A_9A_9A,
+        );
+    } else {
+        text::draw_text(
+            canvas,
+            cw,
+            ch,
+            search,
+            sx + 38,
+            sy + 11,
+            12,
+            Weight::Regular,
+            0xFF_FF_FF_FF,
+        );
+        let cx = sx + 38 + text::text_width(search, 12, Weight::Regular) + 2;
+        fill_rect(canvas, cw, ch, cx, sy + 10, 1, 16, th.accent);
+    }
+
+    if search.is_empty() && all {
+        // Toutes les applications : liste complète sous la recherche
+        // (pas d'épinglées ni de recommandé, comme Windows 11).
+        let bottom = MENU_H as i32 - MENU_FOOTER_H - 8;
+        let y0 = 64;
+        let cap = ((bottom - y0) / MENU_ROW_H).max(0) as usize;
+        for (idx, app) in yaor_assets::apps::filter(apps, "").into_iter().take(cap).enumerate() {
+            draw_app_row_win11(canvas, cw, ch, app, y0 + idx as i32 * MENU_ROW_H, idx == 0);
+        }
+    } else if search.is_empty() {
+        // Épinglées
+        text::draw_text(
+            canvas,
+            cw,
+            ch,
+            "Épinglées",
+            28,
+            72,
+            12,
+            Weight::Bold,
+            0xFF_FF_FF_FF,
+        );
+        // Bouton « Toutes les applications » (pilule à droite, comme Win11).
+        let br = all_apps_btn_rect(cw);
+        fill_rrect(canvas, cw, ch, br.x, br.y, br.w, br.h, br.h / 2, 0xFF_2D_2D_2D);
+        text::draw_text(
+            canvas,
+            cw,
+            ch,
+            "Toutes les applications",
+            br.x + 12,
+            br.y + (br.h - 11) / 2,
+            11,
+            Weight::Regular,
+            0xFF_E6_E6_E6,
+        );
+        yaor_ui::draw_icon(
+            canvas,
+            cw,
+            ch,
+            yaor_ui::Icon::ChevronRight,
+            br.x + br.w - 22,
+            br.y + (br.h - 14) / 2,
+            14,
+            0xFF_C5_C5_C5,
+        );
+        for (idx, (label, _mono, _style)) in MENU_PINS.iter().enumerate() {
+            let col = (idx % MENU_COLS as usize) as i32;
+            let row = (idx / MENU_COLS as usize) as i32;
+            let tx = MENU_GRID_X + col * MENU_TILE_STEP;
+            let ty = MENU_GRID_Y + row * MENU_TILE_PITCH;
+            let isz = 32;
+            let live_icon = pin_app_id(label).is_some_and(|id| {
+                blit_app_icon(
+                    canvas,
+                    cw,
+                    ch,
+                    id,
+                    tx + (MENU_TILE_W - isz) / 2,
+                    ty + (MENU_TILE_H - isz) / 2,
+                    isz,
+                )
+            });
+            if !live_icon {
+                // Windows 11 : icône seule, pas de tuile colorée — glyphe
+                // monochrome clair pour les applications sans icône réelle.
+                let (st, _) = pin_style(label);
+                yaor_ui::draw_icon(
+                    canvas,
+                    cw,
+                    ch,
+                    st.icon,
+                    tx + (MENU_TILE_W - isz) / 2,
+                    ty + (MENU_TILE_H - isz) / 2,
+                    isz,
+                    0xFF_E8_E8_E8,
+                );
+            }
+            let lw = text::text_width(label, 11, Weight::Regular);
+            text::draw_text(
+                canvas,
+                cw,
+                ch,
+                label,
+                tx + (MENU_TILE_W - lw) / 2,
+                ty + MENU_TILE_H + 4,
+                11,
+                Weight::Regular,
+                0xFF_E6_E6_E6,
+            );
+        }
+
+        // Recommandé (fichiers récents XBEL)
+        text::draw_text(
+            canvas,
+            cw,
+            ch,
+            "Recommandé",
+            28,
+            MENU_RECENT_LABEL_Y,
+            12,
+            Weight::Bold,
+            0xFF_FF_FF_FF,
+        );
+        let recents = recent_files(menu_recent_capacity());
+        if recents.is_empty() {
+            text::draw_text(
+                canvas,
+                cw,
+                ch,
+                "Aucun fichier récent",
+                32,
+                MENU_RECENT_Y + 8,
+                12,
+                Weight::Regular,
+                0xFF_9A_9A_9A,
+            );
+        } else {
+            for (idx, (label, _path)) in recents.iter().enumerate() {
+                let y = MENU_RECENT_Y + idx as i32 * MENU_ROW_H;
+                yaor_ui::draw_icon(
+                    canvas,
+                    cw,
+                    ch,
+                    yaor_ui::Icon::Document,
+                    32,
+                    y + (MENU_ROW_H - 18) / 2,
+                    18,
+                    0xFF_C5_C5_C5,
+                );
+                text::draw_text(
+                    canvas,
+                    cw,
+                    ch,
+                    &fit_label(label, cw - 100, 12),
+                    62,
+                    y + (MENU_ROW_H - 12) / 2,
+                    12,
+                    Weight::Regular,
+                    0xFF_FF_FF_FF,
+                );
+            }
+        }
+    } else {
+        let list = menu_list_apps(apps, search);
+        if list.is_empty() {
+            text::draw_text(
+                canvas,
+                cw,
+                ch,
+                "Aucun résultat",
+                32,
+                menu_list_y(search) + 10,
+                12,
+                Weight::Regular,
+                0xFF_9A_9A_9A,
+            );
+        }
+        for (idx, app) in list.iter().enumerate() {
+            draw_app_row_win11(
+                canvas,
+                cw,
+                ch,
+                app,
+                menu_list_y(search) + idx as i32 * MENU_ROW_H,
+                idx == 0,
+            );
+        }
+    }
+
+    // Pied : séparateur, avatar + nom, bouton power.
+    let uy = MENU_H as i32 - MENU_FOOTER_H;
+    fill_rect(canvas, cw, ch, 20, uy, cw - 40, 1, 0xFF_3A_3A_3A);
+    fill_circle(canvas, cw, ch, 36, uy + 28, 14, 0xFF_3A_3A_3A);
+    yaor_ui::draw_icon(
+        canvas,
+        cw,
+        ch,
+        yaor_ui::Icon::User,
+        28,
+        uy + 20,
+        16,
+        0xFF_FF_FF_FF,
+    );
+    text::draw_text(
+        canvas,
+        cw,
+        ch,
+        "Utilisateur",
+        60,
+        uy + 22,
+        12,
+        Weight::Regular,
+        0xFF_FF_FF_FF,
+    );
+    let (px, py, pw, ph) = power_button_rect();
+    if power_open {
+        fill_rrect(canvas, cw, ch, px, py, pw, ph, 6, 0xFF_3A_3A_3A);
+    }
+    yaor_ui::draw_icon(
+        canvas,
+        cw,
+        ch,
+        yaor_ui::Icon::Power,
+        px + (pw - 18) / 2,
+        py + (ph - 18) / 2,
+        18,
+        0xFF_FF_FF_FF,
+    );
+
+    if power_open {
+        let (mx, my, mw, mh) = power_menu_rect();
+        fill_rrect(canvas, cw, ch, mx, my, mw, mh, 8, 0xFF_3A_3A_3A);
+        fill_rrect(
+            canvas,
+            cw,
+            ch,
+            mx + 1,
+            my + 1,
+            mw - 2,
+            mh - 2,
+            7,
+            0xFF_2B_2B_2B,
+        );
+        let icons = [
+            yaor_ui::Icon::Moon,
+            yaor_ui::Icon::Refresh,
+            yaor_ui::Icon::Power,
+        ];
+        for (idx, (label, _)) in POWER_ITEMS.iter().enumerate() {
+            let y = my + 4 + idx as i32 * POWER_ROW_H;
+            yaor_ui::draw_icon(
+                canvas,
+                cw,
+                ch,
+                icons[idx % icons.len()],
+                mx + 12,
+                y + 8,
+                16,
+                0xFF_E6_E6_E6,
+            );
+            text::draw_text(
+                canvas,
+                cw,
+                ch,
+                label,
+                mx + 38,
+                y + 10,
+                12,
+                Weight::Regular,
+                0xFF_FF_FF_FF,
+            );
+        }
+    }
+}
+
+/// Tronque un libellé de fichier récent pour tenir dans `max_w` px.
+fn fit_label(s: &str, max_w: i32, size: u32) -> String {
+    if text::text_width(s, size, Weight::Regular) <= max_w {
+        return s.to_string();
+    }
+    let mut chars: Vec<char> = s.chars().collect();
+    while chars.len() > 1 {
+        chars.pop();
+        let cand: String = chars.iter().collect::<String>() + "…";
+        if text::text_width(&cand, size, Weight::Regular) <= max_w {
+            return cand;
+        }
+    }
+    "…".to_string()
+}
+
 /// Libellé lisible d'un app_id absent du catalogue : dernier segment
 /// capitalisé (ex. `dev.noctalia.luciole` → `Luciole`).
 fn app_label_from_app_id(app_id: &str) -> String {
@@ -1400,6 +1948,59 @@ fn paint_jumplist(
     rows: &[(JlRow, String)],
     origin: (i32, i32),
 ) {
+    if win11_look() {
+        paint_bg(canvas, cw, ch, origin, 8);
+        text::draw_text(
+            canvas,
+            cw,
+            ch,
+            app_label,
+            16,
+            11,
+            12,
+            Weight::Bold,
+            0xFF_FF_FF_FF,
+        );
+        fill_rect(
+            canvas,
+            cw,
+            ch,
+            12,
+            JUMPLIST_HEADER_H - 4,
+            cw - 24,
+            1,
+            0xFF_3A_3A_3A,
+        );
+        for (idx, (row, label)) in rows.iter().enumerate() {
+            let y = JUMPLIST_HEADER_H + idx as i32 * JUMPLIST_ROW_H;
+            let icon = match row {
+                JlRow::NewWindow => yaor_ui::Icon::Plus,
+                JlRow::Window(_) => yaor_ui::Icon::Window,
+            };
+            yaor_ui::draw_icon(
+                canvas,
+                cw,
+                ch,
+                icon,
+                16,
+                y + (JUMPLIST_ROW_H - 18) / 2,
+                18,
+                0xFF_C5_C5_C5,
+            );
+            text::draw_text(
+                canvas,
+                cw,
+                ch,
+                label,
+                44,
+                y + (JUMPLIST_ROW_H - 12) / 2,
+                12,
+                Weight::Regular,
+                0xFF_FF_FF_FF,
+            );
+        }
+        return;
+    }
     paint_bg(canvas, cw, ch, origin, th_radius());
     // Entête : nom de l'application, séparateur 1 px.
     text::draw_text(
@@ -1563,6 +2164,10 @@ fn paint_taskbar(
     menu_open: bool,
     search_open: bool,
 ) {
+    if win11_look() {
+        paint_taskbar_win11(canvas, cw, ch, items, menu_open, search_open);
+        return;
+    }
     let (_, sh) = screen();
     // Planche `classique/02` : fond #0E0E13 à 96 % + filet supérieur 1 px
     // #FFFFFF0F. La variante verre conserve sa matière (ADR-027).
@@ -1739,6 +2344,213 @@ fn paint_taskbar(
         9,
         Weight::Regular,
         th().text_gray,
+    );
+}
+
+/// Taskbar Windows 11 neutre (profil Classique) : barre #1F1F1F avec
+/// filet supérieur, groupe centré (Démarrer 40×40 dans une tuile, pilule
+/// de recherche « Rechercher » 116×36, applications 40×40 avec indicateur
+/// bleu #60CDFF), tray + horloge empilée à droite.
+fn paint_taskbar_win11(
+    canvas: &mut [u8],
+    cw: i32,
+    ch: i32,
+    items: &[TbItem],
+    menu_open: bool,
+    search_open: bool,
+) {
+    let th = Theme::WIN11;
+    // Acrylic Win11 : la taskbar est translucide (flou du fond), comme
+    // Windows 11 ; repli opaque sans fond d'écran.
+    let (_, sh) = screen();
+    if let Some(k) = glass_kit() {
+        canvas.fill(0);
+        k.paint(
+            canvas,
+            cw,
+            ch,
+            yaor_ui::Rect {
+                x: 0,
+                y: 0,
+                w: cw,
+                h: ch,
+            },
+            0,
+            (0, sh - ch),
+            true,
+        );
+    } else {
+        fill_rect(canvas, cw, ch, 0, 0, cw, ch, 0xFF_1F_1F_1F);
+    }
+    fill_rect(canvas, cw, ch, 0, 0, cw, 1, 0xFF_2B_2B_2B);
+
+    let y0 = (ch - TB_BTN_H as i32) / 2;
+    let n = items.len() as i32;
+    let items_w = if n > 0 {
+        n * TB_BTN_STEP as i32 - (TB_BTN_STEP as i32 - TB_BTN_W as i32)
+    } else {
+        0
+    };
+    let cluster = TB_BTN_W as i32 + 4 + TB_SEARCH_W as i32 + if n > 0 { 6 + items_w } else { 0 };
+    let start_x = (cw - cluster) / 2;
+    let menu_x = start_x;
+    let search_x = menu_x + TB_BTN_W as i32 + 4;
+    let apps_x = search_x + TB_SEARCH_W as i32 + 6;
+    TB_MENU_X.store(menu_x, std::sync::atomic::Ordering::Relaxed);
+    TB_SEARCH_X.store(search_x, std::sync::atomic::Ordering::Relaxed);
+    TB_APPS_X.store(apps_x, std::sync::atomic::Ordering::Relaxed);
+
+    // Démarrer : tuile 40×40 (survol/ouvert #2E2E2E) + emblème 26 px.
+    let start_active = menu_open && !search_open;
+    if start_active {
+        fill_rrect(
+            canvas,
+            cw,
+            ch,
+            menu_x,
+            y0,
+            TB_BTN_W as i32,
+            TB_BTN_H as i32,
+            4,
+            0xFF_2E_2E_2E,
+        );
+    }
+    let emb = 26;
+    draw_emblem(
+        canvas,
+        cw,
+        ch,
+        menu_x + (TB_BTN_W as i32 - emb) / 2,
+        y0 + (TB_BTN_H as i32 - emb) / 2,
+        emb,
+    );
+    if start_active {
+        let cx = menu_x + TB_BTN_W as i32 / 2;
+        fill_rrect(canvas, cw, ch, cx - 8, ch - 4, 16, 3, 1, th.accent);
+    }
+
+    // Pilule de recherche Win11 : loupe + « Rechercher », bord 1 px.
+    let sy = (ch - TB_SEARCH_H as i32) / 2;
+    let s_active = search_open;
+    fill_rrect(
+        canvas,
+        cw,
+        ch,
+        search_x,
+        sy,
+        TB_SEARCH_W as i32,
+        TB_SEARCH_H as i32,
+        6,
+        if s_active { 0xFF_4A_4A_4A } else { 0xFF_3A_3A_3A },
+    );
+    fill_rrect(
+        canvas,
+        cw,
+        ch,
+        search_x + 1,
+        sy + 1,
+        TB_SEARCH_W as i32 - 2,
+        TB_SEARCH_H as i32 - 2,
+        5,
+        if s_active { 0xFF_33_33_33 } else { 0xFF_28_28_28 },
+    );
+    yaor_ui::draw_icon(
+        canvas,
+        cw,
+        ch,
+        yaor_ui::Icon::Search,
+        search_x + 12,
+        sy + (TB_SEARCH_H as i32 - 16) / 2,
+        16,
+        if s_active { 0xFF_FF_FF_FF } else { 0xFF_D0_D0_D0 },
+    );
+    text::draw_text(
+        canvas,
+        cw,
+        ch,
+        "Rechercher",
+        search_x + 36,
+        sy + (TB_SEARCH_H as i32 - 12) / 2,
+        12,
+        Weight::Regular,
+        if s_active { 0xFF_FF_FF_FF } else { 0xFF_C8_C8_C8 },
+    );
+    if s_active {
+        let cx = search_x + TB_SEARCH_W as i32 / 2;
+        fill_rrect(canvas, cw, ch, cx - 8, ch - 4, 16, 3, 1, th.accent);
+    }
+
+    // Applications : tuile 40×40, icône réelle 24 px, indicateur d'état.
+    for (idx, entry) in items.iter().enumerate() {
+        let x0 = apps_x + idx as i32 * TB_BTN_STEP as i32;
+        if entry.activated {
+            fill_rrect(
+                canvas,
+                cw,
+                ch,
+                x0,
+                y0,
+                TB_BTN_W as i32,
+                TB_BTN_H as i32,
+                4,
+                0xFF_2D_2D_2D,
+            );
+        }
+        let ic = 24;
+        let ix = x0 + (TB_BTN_W as i32 - ic) / 2;
+        let iy = y0 + (TB_BTN_H as i32 - ic) / 2;
+        if !blit_app_icon(canvas, cw, ch, &entry.app_id, ix, iy, ic) {
+            yaor_ui::draw_tile(
+                canvas,
+                cw,
+                ch,
+                ix,
+                iy,
+                ic,
+                yaor_ui::app_style(&entry.app_id),
+                0xFFFFFFFF,
+            );
+        }
+        if !entry.minimized {
+            let cx = x0 + TB_BTN_W as i32 / 2;
+            let (iw, col) = if entry.activated {
+                (16, th.accent)
+            } else {
+                (6, 0xFF_8A_8A_8A)
+            };
+            fill_rrect(canvas, cw, ch, cx - iw / 2, ch - 4, iw, 3, 1, col);
+        }
+    }
+
+    // Tray + horloge empilée à droite (style Win11).
+    let (time, date, _) = clock_text();
+    let clock_w =
+        text::text_width(&time, 12, Weight::Bold).max(text::text_width(&date, 10, Weight::Regular));
+    let tray_x = paint_tray(canvas, cw, ch, cw - clock_w - 24, ch / 2, 16);
+    TB_TRAY_X.store(tray_x, std::sync::atomic::Ordering::Relaxed);
+    let tw = text::text_width(&time, 12, Weight::Bold);
+    let dw = text::text_width(&date, 10, Weight::Regular);
+    text::draw_text(
+        canvas,
+        cw,
+        ch,
+        &time,
+        cw - tw - 12,
+        7,
+        12,
+        Weight::Bold,
+        0xFF_FF_FF_FF,
+    );
+    text::draw_text(
+        canvas,
+        cw,
+        ch,
+        &date,
+        cw - dw - 12,
+        26,
+        10,
+        Weight::Regular,
+        0xFF_C5_C5_C5,
     );
 }
 
@@ -2102,6 +2914,7 @@ impl Panel {
             &self.search,
             &self.apps,
             self.power_open,
+            self.menu_all,
         );
         // Animation d'ouverture (spec § 4 : vertical-slide + fondu, ease-out
         // cubique, durée `[theme] anim_ms`) : glissement de 10 px et alpha
@@ -2397,8 +3210,12 @@ impl Panel {
         // réouverture (comme Windows 11 : volet neuf à chaque ouverture).
         self.search.clear();
         self.menu_search_mode = false;
+        self.menu_all = false;
         self.power_open = false;
         self.menu_anim = None;
+        // La taskbar reflète l'état du volet (indicateur Démarrer /
+        // recherche) : la repeindre à la fermeture.
+        self.draw_taskbar();
     }
 
     /// Redessine le volet menu ouvert (recherche, sous-menu power, pas de
@@ -2790,6 +3607,8 @@ impl Panel {
         // au configure) ; `anim_ms = 0` la coupe sans rien dessiner d'autre.
         self.menu_anim = Some(std::time::Instant::now());
         self.menu = Some(layer);
+        // Reflet de l'état ouvert sur la taskbar (Démarrer / recherche).
+        self.draw_taskbar();
         // Les deux surfaces sont exclusives au clavier : l'une ferme
         // l'autre (jamais superposées).
         self.close_jumplist();
@@ -3407,7 +4226,7 @@ impl PointerHandler for Panel {
                             && (x as i32) < menu_x + TB_BTN_W as i32;
                         let on_search = search_x >= 0
                             && (x as i32) >= search_x
-                            && (x as i32) < search_x + TB_BTN_W as i32;
+                            && (x as i32) < search_x + TB_SEARCH_W as i32;
                         if on_search {
                             eprintln!("{PROG}: [{:.3}] recherche : clic loupe", uptime());
                             if self.menu.is_some() && self.menu_search_mode {
@@ -3415,6 +4234,7 @@ impl PointerHandler for Panel {
                             } else if self.menu.is_some() {
                                 self.menu_search_mode = true;
                                 self.redraw_menu(qh);
+                                self.draw_taskbar();
                             } else {
                                 self.open_menu_mode(qh, true);
                             }
@@ -3522,9 +4342,51 @@ impl PointerHandler for Panel {
                                 }
                                 return;
                             }
-                            // Champ de recherche : la saisie est native
-                            // (clavier exclusif du volet) — plus de
-                            // redirection vers fuzzel.
+                            // Champ de recherche : clic = mode recherche
+                            // actif (la saisie reste native, clavier
+                            // exclusif du volet).
+                            if win11_look() && (24..MENU_W as i32 - 24).contains(&x)
+                                && (18..54).contains(&y)
+                            {
+                                if !self.menu_search_mode {
+                                    self.menu_search_mode = true;
+                                    self.redraw_menu(qh);
+                                    self.draw_taskbar();
+                                }
+                                continue;
+                            }
+                            // Vue « Toutes les applications » (Win11) : clic
+                            // sur une ligne de la liste complète = lancement.
+                            if win11_look() && self.menu_all && self.search.is_empty() {
+                                let bottom = MENU_H as i32 - MENU_FOOTER_H - 8;
+                                let y0 = 64;
+                                if y >= y0 && y < bottom {
+                                    let idx = ((y - y0) / MENU_ROW_H) as usize;
+                                    let app = yaor_assets::apps::filter(&self.apps, "")
+                                        .into_iter()
+                                        .nth(idx)
+                                        .cloned();
+                                    if let Some(app) = app {
+                                        eprintln!(
+                                            "{PROG}: [{:.3}] menu : toutes-les-apps {}",
+                                            uptime(),
+                                            app.name
+                                        );
+                                        self.launch_catalog_app(&app);
+                                        return;
+                                    }
+                                }
+                            }
+                            // Bouton « Toutes les applications » (Win11) :
+                            // bascule épinglées → liste complète.
+                            if win11_look() && self.search.is_empty() && !self.menu_all {
+                                let br = all_apps_btn_rect(MENU_W as i32);
+                                if br.contains((x, y)) {
+                                    eprintln!("{PROG}: [{:.3}] menu : toutes les applications", uptime());
+                                    self.menu_all = true;
+                                    self.redraw_menu(qh);
+                                }
+                            }
                             // Grille ÉPINGLÉES : tuiles (même géométrie
                             // que draw_menu), dessinée uniquement quand
                             // la recherche est vide.
@@ -3642,12 +4504,8 @@ impl PointerHandler for Panel {
                             }
                             // Bouton power : ouvre/replie le sous-menu
                             // d'alimentation (actions réelles, v0.8 lot A).
-                            let uy = MENU_H as i32 - MENU_FOOTER_H;
-                            if x >= MENU_W as i32 - 54
-                                && x < MENU_W as i32 - 20
-                                && y >= uy + 8
-                                && y < uy + 42
-                            {
+                            let (pbx, pby, pbw, pbh) = power_button_rect();
+                            if x >= pbx && x < pbx + pbw && y >= pby && y < pby + pbh {
                                 self.power_open = !self.power_open;
                                 eprintln!(
                                     "{PROG}: [{:.3}] menu : power {}",
@@ -4067,6 +4925,7 @@ fn main() -> std::process::ExitCode {
         apps: yaor_assets::applications(),
         search: String::new(),
         menu_search_mode: false,
+        menu_all: false,
         power_open: false,
         dialog: None,
         dialog_sel: 0,
@@ -4193,6 +5052,7 @@ mod tests {
     /// ou les résultats filtrés ; le clic retombe sur la bonne ligne.
     #[test]
     fn liste_du_menu_et_clic_concordent() {
+        let _g = WIN11_TEST_LOCK.lock().unwrap();
         let apps = apps_de_test();
         // Recherche vide : pas de liste (sections ÉPINGLÉES + Recommandé,
         // planche `classique/03`) — la sentinelle laisse la zone vide.
@@ -4257,6 +5117,7 @@ mod tests {
     /// hauteur = entête + lignes + marge, libellé d'app lisible.
     #[test]
     fn jumplist_planche_03() {
+        let _g = WIN11_TEST_LOCK.lock().unwrap();
         assert_eq!(JUMPLIST_W, 300, "volet 300 px (arbitrage 16/12/2026)");
         let rows = vec![
             (JlRow::NewWindow, "Nouvelle fenêtre".to_string()),
@@ -4326,6 +5187,7 @@ mod tests {
     /// panique et la présence du contenu.
     #[test]
     fn apercu_menu_et_taskbar_en_verre() {
+        let _g = WIN11_TEST_LOCK.lock().unwrap();
         let assets = concat!(env!("CARGO_MANIFEST_DIR"), "/../yaor-assets/assets");
         let (sw, sh) = (1280i32, 720i32);
         let wall_path = format!("{assets}/fond_ecran.png");
@@ -4366,7 +5228,7 @@ mod tests {
             },
         ];
         let mut menu = vec![0u8; (mw * mh * 4) as usize];
-        paint_menu(&mut menu, mw, mh, true, "", &demo_apps, false);
+        paint_menu(&mut menu, mw, mh, true, "", &demo_apps, false, false);
         assert!(
             menu[((mh / 2 * mw + mw / 2) * 4 + 3) as usize] == 255,
             "menu opaque au centre"
@@ -4384,7 +5246,7 @@ mod tests {
         );
 
         let mut menu_no_tb = vec![0u8; (mw * mh * 4) as usize];
-        paint_menu(&mut menu_no_tb, mw, mh, false, "", &demo_apps, false);
+        paint_menu(&mut menu_no_tb, mw, mh, false, "", &demo_apps, false, false);
         assert_ne!(
             menu, menu_no_tb,
             "le flou du menu suit la présence de la taskbar"
@@ -4459,7 +5321,7 @@ mod tests {
                 let mut d = yaor_assets::wallpaper_argb(&wall_path, true, sw as u32, sh as u32)
                     .unwrap_or_else(|| vec![24u8; (sw * sh * 4) as usize]);
                 let mut m = vec![0u8; (mw * mh * 4) as usize];
-                paint_menu(&mut m, mw, mh, true, recherche, &demo_apps, power);
+                paint_menu(&mut m, mw, mh, true, recherche, &demo_apps, power, false);
                 yaor_ui::blit(
                     &mut d,
                     sw,
@@ -4491,7 +5353,7 @@ mod tests {
                 let mut d = yaor_assets::wallpaper_argb(&wall_path, true, sw as u32, sh as u32)
                     .unwrap_or_else(|| vec![24u8; (sw * sh * 4) as usize]);
                 let mut menu = vec![0u8; (mw * mh * 4) as usize];
-                paint_menu(&mut menu, mw, mh, true, "", &demo_apps, false);
+                paint_menu(&mut menu, mw, mh, true, "", &demo_apps, false, false);
                 yaor_ui::blit(
                     &mut d,
                     sw,
@@ -4617,5 +5479,134 @@ mod tests {
         assert_eq!(civil_from_unix(0), (1970, 1, 1, 0, 0));
         // Fin de journée : les minutes ne débordent pas sur l'heure.
         assert_eq!(civil_from_unix(86_399), (1970, 1, 1, 23, 59));
+    }
+
+    /// Sérialise les tests qui basculent `WIN11_LOOK` (statut global du
+    /// look Windows 11) : sans verrou, un test voisin qui peint le menu,
+    /// la taskbar ou la JumpList lirait le mauvais chemin de rendu.
+    static WIN11_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// Rendu Windows 11 neutre (profil Classique) vérifié AU PIXEL : le
+    /// volet menu est #2C2C2C opaque au centre, son coin haut-gauche est
+    /// transparent (masque prémultiplié), son filet supérieur #3A3A3A et
+    /// son champ de recherche #1F1F1F ; la taskbar est #1F1F1F avec filet
+    /// supérieur #2B2B2B et l'indicateur Démarrer est bleu #60CDFF.
+    /// `YAOR_WIN11_PREVIEW=<dir>` écrit en plus le menu et la taskbar en
+    /// PPM (revue visuelle par le porteur, l'agent ne lit pas d'image).
+    #[test]
+    fn rendu_classique_win11_neutre() {
+        let _g = WIN11_TEST_LOCK.lock().unwrap();
+        // Fond plat pour un rendu déterministe (kit verre absent) : le
+        // chemin opaque + masque prémultiplié est vérifié ici ; l'acrylic
+        // translucide (kit présent) est le chemin d'exécution réelle.
+        GLASS.configure(
+            &yaor_config::presets::preset("flat").unwrap(),
+            "/nonexistent",
+            true,
+        );
+        WIN11_LOOK.store(true, std::sync::atomic::Ordering::Relaxed);
+        let apps: Vec<yaor_assets::AppEntry> = Vec::new();
+        let (mw, mh) = (MENU_W as i32, MENU_H as i32);
+        let mut m = vec![0u8; (mw * mh * 4) as usize];
+        paint_menu(&mut m, mw, mh, true, "", &apps, false, false);
+        let at = |x, y| {
+            let i = ((y * mw + x) * 4) as usize;
+            (m[i + 2], m[i + 1], m[i], m[i + 3])
+        };
+        assert_eq!(at(mw / 2, mh / 2), (0x2C, 0x2C, 0x2C, 0xFF), "fond menu");
+        assert_eq!(at(0, 0), (0, 0, 0, 0), "coin arrondi transparent");
+        assert_eq!(at(mw / 2, 0), (0x3A, 0x3A, 0x3A, 0xFF), "filet haut");
+        // Champ de recherche : pixel de fond, hors icône et hors texte.
+        assert_eq!(at(400, 36), (0x1F, 0x1F, 0x1F, 0xFF), "champ recherche");
+
+        let (tw, th) = (1280i32, TASKBAR_H as i32);
+        let items = vec![TbItem {
+            app_id: String::new(),
+            activated: false,
+            minimized: false,
+        }];
+        let mut tb = vec![0u8; (tw * th * 4) as usize];
+        paint_taskbar(&mut tb, tw, th, &items, true, false);
+        let tat = |x, y| {
+            let i = ((y * tw + x) * 4) as usize;
+            (tb[i + 2], tb[i + 1], tb[i], tb[i + 3])
+        };
+        assert_eq!(tat(200, th / 2), (0x1F, 0x1F, 0x1F, 0xFF), "fond taskbar");
+        assert_eq!(tat(200, 0), (0x2B, 0x2B, 0x2B, 0xFF), "filet supérieur");
+        let menu_x = TB_MENU_X.load(std::sync::atomic::Ordering::Relaxed);
+        let cx = menu_x + TB_BTN_W as i32 / 2;
+        assert_eq!(tat(cx, th - 3), (0x60, 0xCD, 0xFF, 0xFF), "indicateur bleu");
+
+        if let Ok(dir) = std::env::var("YAOR_WIN11_PREVIEW") {
+            std::fs::create_dir_all(&dir).unwrap();
+            for (nom, buf, w, h) in [("menu", &m, mw, mh), ("taskbar", &tb, tw, th)] {
+                let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
+                for p in buf.chunks_exact(4) {
+                    out.extend_from_slice(&[p[2], p[1], p[0]]);
+                }
+                std::fs::write(format!("{dir}/win11-{nom}.ppm"), out).unwrap();
+            }
+            // Version ACRYLIC (verre neutre + vrai fond d'écran) : le
+            // chemin d'exécution réelle, translucide comme Windows 11.
+            let assets = concat!(env!("CARGO_MANIFEST_DIR"), "/../yaor-assets/assets");
+            let wall = format!("{assets}/fond_ecran.png");
+            let (sw, sh) = (1280i32, 800i32);
+            let mut g = yaor_config::presets::preset("glass-braise").unwrap();
+            g.style = "glass".to_string();
+            g.glass_tint = "#202020".to_string();
+            g.glass_opacity = 0.90;
+            g.glass_saturation = 1.0;
+            g.glass_blur = 32;
+            g.glass_border = "#FFFFFF20".to_string();
+            g.glass_highlight = 0.0;
+            g.glass_grain = 0.0;
+            g.corner_radius = 8;
+            GLASS.configure(&g, &wall, true);
+            GLASS.set_screen(sw, sh);
+            let mut d = yaor_assets::wallpaper_argb(&wall, true, sw as u32, sh as u32)
+                .unwrap_or_else(|| vec![24u8; (sw * sh * 4) as usize]);
+            let mut m2 = vec![0u8; (mw * mh * 4) as usize];
+            paint_menu(&mut m2, mw, mh, true, "", &apps, false, false);
+            yaor_ui::blit(
+                &mut d,
+                sw,
+                sh,
+                (sw - mw) / 2,
+                sh - TASKBAR_H as i32 - MENU_GAP - mh,
+                &m2,
+                mw,
+                mh,
+            );
+            let mut tb2 = vec![0u8; (tw * th * 4) as usize];
+            paint_taskbar(&mut tb2, tw, th, &items, true, false);
+            yaor_ui::blit(&mut d, sw, sh, 0, sh - th, &tb2, tw, th);
+            let mut out = format!("P6\n{sw} {sh}\n255\n").into_bytes();
+            for p in d.chunks_exact(4) {
+                out.extend_from_slice(&[p[2], p[1], p[0]]);
+            }
+            std::fs::write(format!("{dir}/win11-acrylic.ppm"), out).unwrap();
+            // Vue « Toutes les applications » (catalogue réel, acrylic).
+            let real = yaor_assets::applications();
+            let mut m3 = vec![0u8; (mw * mh * 4) as usize];
+            paint_menu(&mut m3, mw, mh, true, "", &real, false, true);
+            let mut d3 = yaor_assets::wallpaper_argb(&wall, true, sw as u32, sh as u32)
+                .unwrap_or_else(|| vec![24u8; (sw * sh * 4) as usize]);
+            yaor_ui::blit(
+                &mut d3,
+                sw,
+                sh,
+                (sw - mw) / 2,
+                sh - TASKBAR_H as i32 - MENU_GAP - mh,
+                &m3,
+                mw,
+                mh,
+            );
+            let mut out = format!("P6\n{sw} {sh}\n255\n").into_bytes();
+            for p in d3.chunks_exact(4) {
+                out.extend_from_slice(&[p[2], p[1], p[0]]);
+            }
+            std::fs::write(format!("{dir}/win11-allapps.ppm"), out).unwrap();
+        }
+        WIN11_LOOK.store(false, std::sync::atomic::Ordering::Relaxed);
     }
 }

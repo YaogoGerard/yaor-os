@@ -250,7 +250,12 @@ impl Desktop {
     fn reload_config(&mut self) {
         let (cfg, _src) = yaor_config::DesktopConfig::load();
         let visible = desktop_visible(cfg.profile.name);
-        self.theme = Theme::from_config(&cfg.theme);
+        // Classique : palette Windows 11 neutre pour le menu contextuel.
+        self.theme = if matches!(cfg.profile.name, Some(yaor_config::Profile::Classic)) {
+            Theme::WIN11
+        } else {
+            Theme::from_config(&cfg.theme)
+        };
         eprintln!(
             "{PROG}: [{:.3}] rechargement : profil {} - icônes {} ({} app(s))",
             uptime(),
@@ -932,7 +937,11 @@ fn main() -> std::process::ExitCode {
         compositor,
         layer_shell,
         layer,
-        theme: Theme::from_config(&cfg.theme),
+        theme: if matches!(cfg.profile.name, Some(yaor_config::Profile::Classic)) {
+            Theme::WIN11
+        } else {
+            Theme::from_config(&cfg.theme)
+        },
         apps,
         lay,
         screen: (0, 0),

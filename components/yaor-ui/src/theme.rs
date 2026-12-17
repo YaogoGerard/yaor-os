@@ -56,6 +56,34 @@ impl Theme {
         text_muted: 0xFF_8C_8C_98,
     };
 
+    /// Palette Windows 11 sombre (profil Classique) : neutres #202020 /
+    /// #2B2B2B, accent bleu clair #60CDFF, bordures discrètes. Utilisée
+    /// par les clients du bureau quand le profil élu est Classique.
+    pub const WIN11: Theme = Theme {
+        panel_bg: 0xFF_20_20_20,
+        accent: 0xFF_60_CD_FF,
+        accent_dark: 0xFF_2E_8E_C8,
+        button_bg: 0xFF_2D_2D_2D,
+        text_fg: 0xFF_FF_FF_FF,
+        text_gray: 0xFF_C5_C5_C5,
+        separator: 0xFF_33_33_33,
+        ok: 0xFF_6C_CC_5F,
+        warn: 0xFF_FC_E1_00,
+        danger: 0xFF_FF_99_A4,
+        accent_light: 0xFF_99_EB_FF,
+        accent_deep: 0xFF_00_4C_99,
+        surface: 0xFF_20_20_20,
+        surface_content: 0xFF_1F_1F_1F,
+        surface_elevated: 0xFF_2D_2D_2D,
+        surface_card: 0xFF_2B_2B_2B,
+        text_muted: 0xFF_8A_8A_8A,
+    };
+
+    /// Palette Windows 11 sombre (Classique).
+    pub fn win11() -> Theme {
+        Theme::WIN11
+    }
+
     /// Résout `[theme]` : chaque couleur valide est reprise, chaque
     /// chaîne invalide retombe sur la canonique correspondante.
     pub fn from_config(t: &yaor_config::ThemeConfig) -> Theme {

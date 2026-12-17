@@ -1574,9 +1574,9 @@ impl Model {
             let col = if enabled { th.text_fg } else { th.text_muted };
             p.icon(
                 icon,
-                rect.x + (rect.w - 15) / 2,
-                rect.y + (rect.h - 15) / 2,
-                15,
+                rect.x + (rect.w - 17) / 2,
+                rect.y + (rect.h - 17) / 2,
+                17,
                 col,
             );
             if enabled {
@@ -2877,9 +2877,17 @@ pub fn layout_with(w: i32, h: i32, geom: &Geometry) -> Layout {
 
 /// Colonnes de la liste : NOM (flexible), MODIFIÉ LE, TAILLE.
 pub fn list_columns(list_w: i32) -> Vec<TableColumn<'static>> {
-    let date = 150;
-    let size = 90;
-    let name = (list_w - date - size).max(120);
+    // Colonnes bornées à la largeur du volet liste : sur une fenêtre
+    // étroite (min 720 px), les colonnes ne débordent pas sur le
+    // panneau d'aperçu.
+    let (date, size) = if list_w < 360 {
+        (84, 56)
+    } else if list_w < 520 {
+        (112, 68)
+    } else {
+        (150, 90)
+    };
+    let name = (list_w - date - size).max(80);
     vec![
         TableColumn {
             label: "NOM",

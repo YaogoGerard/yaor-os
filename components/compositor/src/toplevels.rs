@@ -91,6 +91,9 @@ impl ForeignToplevelState {
 fn toplevel_windows(state: &Yaor) -> Vec<WindowElement> {
     let mut out: Vec<WindowElement> = Vec::new();
     let push = |w: WindowElement, out: &mut Vec<WindowElement>| {
+        if !w.alive() {
+            return;
+        }
         if !out.iter().any(|e| policy::same_window(e, &w)) {
             out.push(w);
         }

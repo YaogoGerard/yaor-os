@@ -75,8 +75,18 @@ pub fn btn_w() -> u32 {
         46
     }
 }
-/// Épaisseur de la bordure de focus (px logiques).
+/// Épaisseur nominale de la bordure (verre / tiling). Classique Win11 : 1 px.
 pub const BORDER_W: i32 = 2;
+
+/// Épaisseur effective de la bordure de fenêtre : 1 px neutre en
+/// Classique (Win11), 2 px ailleurs.
+pub fn border_w() -> i32 {
+    if crate::config::chrome_win11() {
+        1
+    } else {
+        BORDER_W
+    }
+}
 
 // --- 1d.ssd : coins arrondis, pastilles, ombre ------------------------------
 
@@ -94,12 +104,16 @@ pub(crate) fn corner_r() -> i32 {
         8
     }
 }
-/// Couleur de la bordure de fenêtre. Plat (v0.6) : liseré accent plein.
-/// Verre (v0.7) : bordure discrète et OPAQUE (accent assombri au focus,
-/// séparateur sinon) — l'alpha d'un SolidColorBuffer n'est pas prémultiplié
-/// de façon portable, donc le verre n'en utilise pas ici ; le vrai liseré
-/// lumineux est peint dans la barre de titre par `yaor_ui::glass`.
+/// Couleur de la bordure de fenêtre.
+/// - Classique (Win11) : filet neutre discret, gris clair au focus /
+///   gris sombre inactif (plus d'accent orange autour de la fenêtre).
+/// - Verre (v0.7) : bordure discrète et OPAQUE (accent assombri au focus,
+///   séparateur sinon).
+/// - Plat : liseré accent plein.
 pub(crate) fn frame_color(focused: bool) -> u32 {
+    if crate::config::chrome_win11() {
+        return if focused { 0xFF_3F_3F_3F } else { 0xFF_2A_2A_2A };
+    }
     let p = crate::config::palette();
     if crate::config::theme_glass() {
         if focused {
@@ -178,6 +192,9 @@ pub struct DecorationState {
     /// premier `render_elements`, pas à la création de l'état, pour que
     /// l'animation commence quand la fenêtre devient visible.
     pub opened_at: Option<std::time::Instant>,
+    /// Fenêtre neuve en attente de son premier commit dimensionné : elle
+    /// est alors recentrée sur sa taille réelle (voir policy::settle_window).
+    pub placement_pending: bool,
     pub border: Border,
     /// Ombre douce (1d.ssd) : cache (largeur, hauteur totale, focus).
     pub shadow: Option<((u64, i32, i32, bool), MemoryRenderBuffer)>,
@@ -290,46 +307,52 @@ fn header_pixels(
     let mut px = vec![0u8; (4 * (w * h)) as usize];
 
     let p = crate::config::palette();
-    let rayon = p.corner_radius;
+    let win11 = crate::config::chrome_win11();
+    let bw = border_w();
+    // Coins cohérents avec les anneaux du bas (corner_r, pas le rayon brut
+    // du thème invité).
+    let rayon = corner_r();
 
-    if let Some((backdrop, params)) = material {
-        // VERRE (v0.7) : fond d'écran flouté sous la barre + teinte + liseré
-        // spéculaire. Le rectangle déborde de `rayon` sous la barre : les
-        // coins bas arrondis tombent hors du buffer, seuls les coins hauts
-        // restent arrondis (la barre se raccorde au corps de la fenêtre).
-        yaor_ui::glass::paint(
-            &mut px,
-            w,
-            h,
-            yaor_ui::Rect { x: 0, y: 0, w, h: h + rayon },
-            rayon,
-            origin,
-            backdrop,
-            params,
-            true,
-        );
+    if !win11 && material.is_some() {
+        if let Some((backdrop, params)) = material {
+            // VERRE (v0.7) : fond d'écran flouté sous la barre + teinte + liseré
+            // spéculaire. Le rectangle déborde de `rayon` sous la barre : les
+            // coins bas arrondis tombent hors du buffer, seuls les coins hauts
+            // restent arrondis (la barre se raccorde au corps de la fenêtre).
+            yaor_ui::glass::paint(
+                &mut px,
+                w,
+                h,
+                yaor_ui::Rect { x: 0, y: 0, w, h: h + rayon },
+                rayon,
+                origin,
+                backdrop,
+                params,
+                true,
+            );
+        }
     } else {
         // 1) anneau extérieur : silhouette arrondie en haut, couleur bordure.
-        let border = if focused { p.accent } else { p.accent_dark };
+        let border = frame_color(focused);
         for y in 0..h {
             for x in 0..w {
                 let a = rounded_top_alpha(x, y, w, h, rayon);
                 over_px(&mut px, w, h, x, y, border, a);
             }
         }
-        // 2) fond intérieur (encart 2 px, rayon réduit) — les 2 px du bas
-        //    restent bordure pleine : soulignement ambre de la barre
-        //    (anneau continu autour de la fenêtre, design Classique).
-        for y in BORDER_W..h - BORDER_W {
-            for x in BORDER_W..w - BORDER_W {
+        // 2) fond intérieur (encart bw px, rayon réduit) — les bw px du bas
+        //    restent bordure pleine (filet sous la barre).
+        let bg = if win11 { 0xFF_20_20_20 } else { p.panel_bg };
+        for y in bw..h - bw {
+            for x in bw..w - bw {
                 let a = rounded_top_alpha(
-                    x - BORDER_W,
-                    y - BORDER_W,
-                    w - 2 * BORDER_W,
-                    h - 2 * BORDER_W,
-                    (rayon - BORDER_W).max(0),
+                    x - bw,
+                    y - bw,
+                    w - 2 * bw,
+                    h - 2 * bw,
+                    (rayon - bw).max(0),
                 );
-                over_px(&mut px, w, h, x, y, p.panel_bg, a);
+                over_px(&mut px, w, h, x, y, bg, a);
             }
         }
     }
@@ -393,18 +416,30 @@ fn header_pixels(
         }
     } else {
         // 3b) Boutons de légende Windows 11 : à DROITE, plats, glyphes
-        //     toujours visibles, fond de survol discret (rouge Windows
-        //     pour fermer). Ordre de gauche à droite : − □ ×.
-        let glyph = if focused { p.text_fg } else { p.text_gray };
+        //     toujours visibles, fond de survol discret (gris neutre ;
+        //     rouge Windows pour fermer). Ordre de gauche à droite : − □ ×.
+        let glyph = if win11 {
+            if focused { 0xFF_FF_FF_FF } else { 0xFF_9A_9A_9A }
+        } else if focused {
+            p.text_fg
+        } else {
+            p.text_gray
+        };
         let bw = btn_w() as i32;
         for i in 0..3 {
             let x0 = w - (3 - i) * bw;
             let hover = [min_hover, max_hover, close_hover][i as usize];
             let cx = x0 + bw / 2;
             if hover {
-                // Planche `classique/01` : cellule pleine au survol ; le
-                // fermer prend le rouge danger des jetons (#E85C4A).
-                let bg = if i == 2 { 0xFF_E8_5C_4A } else { p.button_bg };
+                // Cellule pleine au survol ; le fermer prend le rouge
+                // Windows 11 (#C42B1C en Classique, rouge danger sinon).
+                let bg = if i == 2 {
+                    if win11 { 0xFF_C4_2B_1C } else { 0xFF_E8_5C_4A }
+                } else if win11 {
+                    0xFF_2F_2F_2F
+                } else {
+                    p.button_bg
+                };
                 for y in 0..h {
                     for x in x0..x0 + bw {
                         over_px(&mut px, w, h, x, y, bg, 1.0);
@@ -439,7 +474,13 @@ fn header_pixels(
     // 4) titre : centré en macOS-like, à gauche en Classique (Windows).
     if !title.is_empty() {
         let tw = yaor_ui::text::text_width(title, 11, yaor_ui::text::Weight::Regular);
-        let color = if focused { p.text_fg } else { p.text_gray };
+        let color = if win11 {
+            if focused { 0xFF_FF_FF_FF } else { 0xFF_9A_9A_9A }
+        } else if focused {
+            p.text_fg
+        } else {
+            p.text_gray
+        };
         // Réserve macOS : la zone des feux (3 × 24 px) plus une marge de
         // chaque côté — le titre centré ne chevauche jamais les pastilles.
         // (L'ancienne réserve « 6 × BUTTON_W » par côté effaçait le titre
@@ -494,8 +535,7 @@ pub struct Border {
 /// coin carré du client est assombrie au lieu d'être découpée).
 /// `bottom_right` : centre du cercle en (0,0) local sinon (R,0).
 fn corner_buffer(focused: bool, bottom_right: bool) -> MemoryRenderBuffer {
-    let p = crate::config::palette();
-    let r = p.corner_radius;
+    let r = corner_r();
     let mut px = vec![0u8; (4 * (r * r)) as usize];
     let border = frame_color(focused);
     let (ccx, ccy) = if bottom_right { (0.0, 0.0) } else { (r as f64, 0.0) };
@@ -510,7 +550,7 @@ fn corner_buffer(focused: bool, bottom_right: bool) -> MemoryRenderBuffer {
             }
             // quart d'anneau bordure
             let ring = (r as f64 + 0.5 - d).clamp(0.0, 1.0)
-                * (d - (r - BORDER_W) as f64 + 0.5).clamp(0.0, 1.0);
+                * (d - (r - border_w()) as f64 + 0.5).clamp(0.0, 1.0);
             over_px(&mut px, r, r, lx, ly, border, ring);
         }
     }
@@ -684,18 +724,18 @@ impl Border {
     /// rendu de l'élément (SSD actif). Les anneaux de coins ne sont
     /// reconstruits qu'au changement de focus.
     pub fn redraw(&mut self, width: i32, surface_h: i32, focused: bool) {
-        let p = crate::config::palette();
         let color = crate::config::Palette::rgba(frame_color(focused));
-        // soulignement de la barre de titre (2 px sous le fond)
-        self.top.update((width, BORDER_W), color);
+        let bw = border_w();
+        // filet sous la barre de titre
+        self.top.update((width, bw), color);
         // gauche/droite descendent jusqu'au bas de la bordure basse
         // (recouvrent les angles) ; la basse déborde d'un trait de
         // chaque côté pour fermer le cadre.
-        self.left.update((BORDER_W, surface_h + BORDER_W), color);
-        self.right.update((BORDER_W, surface_h + BORDER_W), color);
-        self.bottom.update((width + 2 * BORDER_W, BORDER_W), color);
+        self.left.update((bw, surface_h + bw), color);
+        self.right.update((bw, surface_h + bw), color);
+        self.bottom.update((width + 2 * bw, bw), color);
 
-        let corners_key = (crate::config::theme_epoch(), surface_h, focused, p.corner_radius);
+        let corners_key = (crate::config::theme_epoch(), surface_h, focused, corner_r());
         if self.corners_cache != Some(corners_key) {
             self.corner_bl = corner_buffer(focused, false);
             self.corner_br = corner_buffer(focused, true);
@@ -847,6 +887,7 @@ impl WindowElement {
                 maximized_pre_size: None,
                 maximized_pre_loc: None,
                 opened_at: None,
+                placement_pending: false,
                 header_bar: HeaderBar {
                     pointer_loc: None,
                     width: 0,
@@ -989,11 +1030,11 @@ mod tests {
         assert!(r2 < 180, "pas de pastille rouge à gauche en Classique");
         let (r3, g3, b3) = at(&win, w - btn_w() as i32 / 2, h / 2);
         assert!(r3 > 150 && g3 > 150 && b3 > 150, "croix claire à droite");
-        // Survol « fermer » : cellule pleine en rouge danger (#E85C4A).
+        // Survol « fermer » : cellule pleine en rouge Windows 11 (#C42B1C).
         let close = header_pixels(w, "Fichiers", true, false, false, true, false, (0, 0), None);
         let (r4, g4, b4) = at(&close, w - btn_w() as i32 / 2 + 12, h - 6);
-        assert!(r4 > 200 && g4 > 70 && g4 < 120 && b4 > 60 && b4 < 110,
-            "survol fermer rouge danger : {r4},{g4},{b4}");
+        assert!(r4 > 150 && g4 < 90 && b4 < 70,
+            "survol fermer rouge Windows : {r4},{g4},{b4}");
 
         if let Ok(dir) = std::env::var("YAOR_PREVIEW_DIR") {
             std::fs::create_dir_all(&dir).unwrap();

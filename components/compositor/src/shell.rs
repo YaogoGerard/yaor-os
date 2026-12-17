@@ -90,6 +90,9 @@ impl smithay::wayland::compositor::CompositorHandler for Yaor {
                 .cloned();
             if let Some(window) = toplevel_window {
                 window.on_commit();
+                // Recentrage sur la taille réelle après le premier commit
+                // (les apps imposent souvent un minimum > 640×480).
+                crate::policy::settle_window(self, &window);
                 // Focus initial (v0.7.1) : une fenêtre qui se mappe prend le
                 // clavier sans attendre un clic. Les profils en dépendent :
                 // la barre macOS-like (nom de l'app active) et la barre
@@ -275,12 +278,16 @@ impl XdgShellHandler for Yaor {
         // Taille initiale : le compositor guide les clients (à la configure
         // initiale, avant le premier commit — le client suit via xdg).
         // Démontre aussi la gestion de la taille à chaque nouvelle fenêtre
-        // (QA : deux fenêtres 640x480 simultanées).
-        surface.with_pending_state(|state| state.size = Some((640, 480).into()));
+        // (QA : deux fenêtres 640x480 simultanées). Bornée à la zone utile
+        // (jamais plus grande que l'écran de travail).
+        surface.with_pending_state(|state| state.size = Some(crate::policy::initial_window_size(self)));
         // Enveloppe + décorations serveur en flottant (jalon 1b.b) :
         // l'élément porte sa barre de titre dans l'espace.
         let window = crate::element::WindowElement(window);
         window.set_ssd(crate::config::layout_mode() == yaor_config::LayoutMode::Floating);
+        // Placement provisoire : recentré sur la taille RÉELLE au premier
+        // commit (le client peut imposer un minimum plus grand que 640×480).
+        window.decoration_state().placement_pending = true;
         let position = crate::policy::next_window_location(self);
         // Recensement tiling (v0.5) avant la pose dans l'espace : la
         // boucle re-tile à la frame suivante selon la configuration.
@@ -390,6 +397,14 @@ impl XdgShellHandler for Yaor {
 
     fn grab(&mut self, _surface: PopupSurface, _seat: wl_seat::WlSeat, _serial: Serial) {
         // v0.4 : pas de grab popups ; viendra au moment des menus.
+    }
+
+    fn toplevel_destroyed(&mut self, _surface: ToplevelSurface) {
+        // Client détruit / déconnecté : purger les éléments morts de l'espace
+        // puis republier la liste foreign-toplevel (le panel retire l'icône
+        // de la taskbar — sans attendre un autre commit).
+        self.space.refresh();
+        crate::toplevels::publish_all(self);
     }
 }
 

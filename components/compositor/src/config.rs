@@ -184,6 +184,15 @@ pub fn is_macos() -> bool {
     config_state().read().unwrap().profile.name == Some(Profile::Macos)
 }
 
+/// Vrai quand la décoration suit la grammaire Windows 11 neutre
+/// (profil Classique, ou aucun profil élu — le défaut).
+pub fn chrome_win11() -> bool {
+    !matches!(
+        config_state().read().unwrap().profile.name,
+        Some(Profile::Macos) | Some(Profile::Tiling)
+    )
+}
+
 /// Vrai quand le profil élu est Tiling : les décorations serveur suivent
 /// alors leur grammaire (barre de panneau 26, coins 10 — planche Tiling).
 pub fn is_tiling() -> bool {

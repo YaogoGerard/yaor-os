@@ -468,13 +468,14 @@ where
             );
             vec.extend(header_elems);
 
-            // 3) bordure de focus : soulignement de barre (top), puis
+            // 3) bordure de focus : filet de barre (top), puis
             //    gauche/droite/bas autour de la surface
+            let bw = ssd::border_w();
             for (buffer, x, y) in [
-                (&state.border.top, 0, ssd::header_h() - crate::ssd::BORDER_W),
-                (&state.border.left, -crate::ssd::BORDER_W, ssd::header_h()),
+                (&state.border.top, 0, ssd::header_h() - bw),
+                (&state.border.left, -bw, ssd::header_h()),
                 (&state.border.right, width, ssd::header_h()),
-                (&state.border.bottom, -crate::ssd::BORDER_W, h_total),
+                (&state.border.bottom, -bw, h_total),
             ] {
                 vec.push(WindowRenderElement::Decoration(
                     SolidColorRenderElement::from_buffer(

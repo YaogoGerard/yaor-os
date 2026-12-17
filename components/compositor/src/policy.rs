@@ -122,6 +122,72 @@ pub fn next_window_location(state: &mut Yaor) -> (i32, i32) {
 /// déjà présente (lisible quand plusieurs naissent d'affilée), bornée
 /// à l'intérieur de la zone utile. Le grab move/resize la place
 /// ensuite librement — sa position n'est plus jamais réécrite.
+/// Zone utile (hors barres/panneaux exclusifs) de la sortie sous le
+/// pointeur, ou de la première sortie en repli.
+fn usable_zone(state: &Yaor) -> Option<Rectangle<i32, Logical>> {
+    let o = output_under(state)?;
+    let geo = state.space.output_geometry(o)?;
+    let map = smithay::desktop::layer_map_for_output(o);
+    let zone = map.non_exclusive_zone();
+    Some(Rectangle::new(geo.loc + zone.loc, zone.size))
+}
+
+/// Taille initiale demandée à une nouvelle fenêtre : 640×480, bornée à la
+/// zone utile (une sortie plus petite ne se voit jamais demander une
+/// fenêtre plus grande qu'elle).
+pub fn initial_window_size(state: &mut Yaor) -> Size<i32, Logical> {
+    let mut size = Size::from((640, 480));
+    if let Some(usable) = usable_zone(state) {
+        if usable.size.w > 0 {
+            size.w = size.w.min(usable.size.w);
+        }
+        if usable.size.h > 0 {
+            size.h = size.h.min(usable.size.h);
+        }
+    }
+    size
+}
+
+/// Recentre une fenêtre flottante sur sa taille RÉELLE après son premier
+/// commit : le placement initial (new_toplevel) se fait avant que le client
+/// n'ait annoncé sa taille (souvent un minimum plus grand que 640×480) et
+/// la fenêtre débordait alors de la sortie. Ne s'applique qu'une seule fois
+/// (drapeau `placement_pending`), et jamais en tiling (la politique de
+/// tuilage pilote la géométrie).
+pub fn settle_window(state: &mut Yaor, window: &WindowElement) {
+    let pending = window.decoration_state().placement_pending;
+    if !pending {
+        return;
+    }
+    if crate::config::layout_mode() != LayoutMode::Floating {
+        window.decoration_state().placement_pending = false;
+        return;
+    }
+    let Some(geo) = state.space.element_geometry(window) else {
+        return;
+    };
+    if geo.size.w <= 0 || geo.size.h <= 0 {
+        // Premier commit vide (handshake xdg) : attendre la vraie taille.
+        return;
+    }
+    window.decoration_state().placement_pending = false;
+    let Some(usable) = usable_zone(state) else {
+        return;
+    };
+    const MARGIN: i32 = 8;
+    let min_x = usable.loc.x + MARGIN;
+    let min_y = usable.loc.y + MARGIN;
+    let ideal_x = usable.loc.x + (usable.size.w - geo.size.w).max(0) / 2;
+    let ideal_y = usable.loc.y + (usable.size.h - geo.size.h).max(0) / 2;
+    let max_x = (usable.loc.x + usable.size.w - geo.size.w - MARGIN).max(min_x);
+    let max_y = (usable.loc.y + usable.size.h - geo.size.h - MARGIN).max(min_y);
+    let x = ideal_x.clamp(min_x, max_x);
+    let y = ideal_y.clamp(min_y, max_y);
+    if x != geo.loc.x || y != geo.loc.y {
+        state.space.map_element(window.clone(), (x, y), false);
+    }
+}
+
 fn floating_location(state: &Yaor) -> (i32, i32) {
     const FLOATING_STEP: i32 = 24;
     let count = state.space.elements().count() as i32;

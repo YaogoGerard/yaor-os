@@ -126,9 +126,14 @@ impl XwmHandler for Yaor {
         if !window.is_override_redirect() {
             window.set_mapped(false).unwrap();
         }
+        self.space.refresh();
+        crate::toplevels::publish_all(self);
     }
 
-    fn destroyed_window(&mut self, _xwm: XwmId, _window: X11Surface) {}
+    fn destroyed_window(&mut self, _xwm: XwmId, _window: X11Surface) {
+        self.space.refresh();
+        crate::toplevels::publish_all(self);
+    }
 
     fn configure_request(
         &mut self,

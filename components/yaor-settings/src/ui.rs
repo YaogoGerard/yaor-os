@@ -563,7 +563,14 @@ impl Model {
     /// Émet les ordres de dessin vers un `Painter`.
     pub fn paint(&self, p: &mut dyn Painter) {
         let (w, h) = p.size();
-        let th = Theme::from_config(&self.theme);
+        // Profil Classique sombre : palette Windows 11 neutre (accent
+        // bleu clair #60CDFF) ; le mode clair « Papier » et les autres
+        // profils gardent le thème configuré.
+        let th = if self.effective_profile() == Profile::Classic && !self.is_light() {
+            Theme::WIN11
+        } else {
+            Theme::from_config(&self.theme)
+        };
         let r = self.radius();
         p.fill_rect(rect(0, 0, w, h), th.panel_bg);
 
@@ -629,8 +636,10 @@ impl Model {
                 }
                 Profile::Classic => {
                     if sel {
-                        p.fill_rrect(nr, 6, yaor_ui::widgets::tint(th.accent, 0x26));
-                        p.fill_rrect(rect(nr.x, nr.y + 10, 3, 20), 1, th.accent);
+                        // Windows 11 : ligne neutre #2F2F2F + barre
+                        // d'accent 3 px, icône et texte blancs.
+                        p.fill_rrect(nr, 6, 0xFF_2F_2F_2F);
+                        p.fill_rrect(rect(nr.x, nr.y + (nr.h - 18) / 2, 3, 18), 2, th.accent);
                         fg = th.text_fg;
                     } else {
                         fg = th.text_fg;
@@ -640,7 +649,7 @@ impl Model {
                         nr.x + 12,
                         nr.y + 10,
                         20,
-                        if sel { th.accent } else { fg },
+                        if sel { th.text_fg } else { th.text_gray },
                     );
                     p.text(
                         name,
@@ -687,15 +696,8 @@ impl Model {
     }
 
     fn page_header(&self, p: &mut dyn Painter, th: &Theme, w: i32, title: &str, subtitle: &str) {
-        p.text(title, self.left(w), 26, 24, Weight::Bold, th.text_fg);
-        p.text(
-            subtitle,
-            self.left(w),
-            60,
-            12,
-            Weight::Regular,
-            th.text_gray,
-        );
+        p.text(title, self.left(w), 22, 26, Weight::Bold, th.text_fg);
+        p.text(subtitle, self.left(w), 58, 12, Weight::Regular, th.text_gray);
     }
 
     fn paint_account(&self, p: &mut dyn Painter, th: &Theme, w: i32) {
@@ -717,6 +719,12 @@ impl Model {
         ];
         for (i, (k, v)) in rows.iter().enumerate() {
             let y = 222 + i as i32 * 38;
+            if i > 0 {
+                p.fill_rect(
+                    rect(lx + 18, y - 6, self.cw(w) - 36, 1),
+                    yaor_ui::widgets::hairline(0x10),
+                );
+            }
             p.text(k, lx + 18, y, 12, Weight::Regular, th.text_gray);
             let shown = fit_text(p, v, self.cw(w) - 150, 12, Weight::Bold);
             let vw = p.text_width(&shown, 12, Weight::Bold);
