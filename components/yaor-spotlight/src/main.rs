@@ -76,6 +76,9 @@ struct App {
     overlay: Option<Overlay>,
     spotlight: Spotlight,
     theme: Theme,
+    style: ui::SpotStyle,
+    /// Libellé du profil (journal, au configure).
+    profile_label: &'static str,
     /// Racine de la recherche de fichiers (palier 2) : le dossier
     /// personnel ; bornes dans `ui::search_files`.
     home: std::path::PathBuf,
@@ -109,7 +112,7 @@ impl App {
             let mut cpu =
                 CpuPainter::new_premul(canvas, w, h).with_glass(kit.as_deref(), (surf.x, surf.y));
             let mut p = Translated::new(&mut cpu, -surf.x, -surf.y);
-            spotlight.paint(&mut p, theme, sw, sh);
+            spotlight.paint_with(&mut p, theme, self.style, sw, sh);
         });
     }
 
@@ -305,7 +308,7 @@ impl LayerShellHandler for App {
             if ov.on_catcher_configure(size, &self.shm) {
                 // Première configuration du bouchon : la carte naît (carte
                 // Spotlight centrée + marge d'ombre yaor-overlay).
-                let (card, _, _, _) = self.spotlight.layout(size.0, size.1);
+                let (card, _, _, _) = self.spotlight.layout_with(self.style, size.0, size.1);
                 let surf = surface_for(card, size);
                 ov.open_card(
                     qh,
@@ -323,13 +326,14 @@ impl LayerShellHandler for App {
                 };
                 ov.set_input_rects(&self.compositor, &[local]);
                 eprintln!(
-                    "{PROG}: [{:.3}] configuré {}x{} (carte {}x{}, {} applications, verre : {})",
+                    "{PROG}: [{:.3}] configuré {}x{} (carte {}x{}, {} applications, profil : {}, verre : {})",
                     uptime(),
                     size.0,
                     size.1,
                     surf.w,
                     surf.h,
                     self.spotlight.apps.len(),
+                    self.profile_label,
                     if GLASS.kit().is_some() {
                         "actif"
                     } else {
@@ -372,7 +376,7 @@ impl PointerHandler for App {
             let (x, y) = (ev.position.0 as i32 + s.x, ev.position.1 as i32 + s.y);
             match ev.kind {
                 PointerEventKind::Motion { .. } => {
-                    if let Ok(i) = self.spotlight.hit(sw, sh, x, y) {
+                    if let Ok(i) = self.spotlight.hit_with(self.style, sw, sh, x, y) {
                         if i != self.spotlight.selected {
                             self.spotlight.selected = i;
                             self.draw();
@@ -380,7 +384,7 @@ impl PointerHandler for App {
                     }
                 }
                 PointerEventKind::Press { button, .. } if button == BTN_LEFT => {
-                    if let Ok(i) = self.spotlight.hit(sw, sh, x, y) {
+                    if let Ok(i) = self.spotlight.hit_with(self.style, sw, sh, x, y) {
                         self.spotlight.selected = i;
                         // Clic = la sélection : app lancée, dossier ouvert.
                         let o = self.spotlight.commit();
@@ -624,6 +628,8 @@ fn main() -> std::process::ExitCode {
         overlay: None,
         spotlight: Spotlight::new(apps),
         theme: Theme::from_config(&cfg.theme),
+        style: ui::SpotStyle::for_profile(cfg.profile.name),
+        profile_label: cfg.profile.name.map(|p| p.as_str()).unwrap_or("aucun"),
         home,
         files_role: cfg.clients.for_profile(cfg.profile.name).files.clone(),
         terminal_role: cfg.clients.for_profile(cfg.profile.name).terminal.clone(),

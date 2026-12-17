@@ -53,9 +53,38 @@ use wayland_client::{
     },
     Connection, Dispatch, Proxy, QueueHandle,
 };
+use yaor_config::Profile;
 use yaor_ui::{CpuPainter, Painter};
 
 use vt::{Vt, DEFAULT_BG, SELECTION_BG};
+
+/// Style du terminal selon le profil : marge intérieure et fond.
+/// Classique : fond `#17171D` (surface fenêtre, pad 8) ; macOS-like :
+/// contenu `#0F0F13` (pad 10) ; Tiling : `#0C0C10` (jetons Tiling).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ShellStyle {
+    pad: i32,
+    bg: u32,
+}
+
+impl ShellStyle {
+    fn for_profile(profile: Option<Profile>) -> Self {
+        match profile {
+            Some(Profile::Macos) => Self {
+                pad: 10,
+                bg: 0xFF0F_0F13,
+            },
+            Some(Profile::Tiling) => Self {
+                pad: 8,
+                bg: 0xFF0C_0C10,
+            },
+            Some(Profile::Classic) | None => Self {
+                pad: PAD,
+                bg: DEFAULT_BG,
+            },
+        }
+    }
+}
 
 const PROG: &str = "yaor-terminal";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -127,6 +156,9 @@ struct App {
     mono: Option<font::MonoFont>,
     cell_w: i32,
     cell_h: i32,
+    /// Style selon le profil courant (marge + fond) — rechargé au SIGHUP.
+    style: ShellStyle,
+    profile: Option<Profile>,
     /// PTY : fd maître + pid du shell.
     master: RawFd,
     pid: libc::pid_t,
@@ -157,6 +189,8 @@ impl App {
             &mut self.mono,
             self.cell_w,
             self.cell_h,
+            self.style.pad,
+            self.style.bg,
         );
         self.window.wl_surface().damage_buffer(0, 0, w, h);
         buffer
@@ -169,8 +203,8 @@ impl App {
     fn resize_to_window(&mut self) {
         let w = self.width as i32;
         let h = self.height as i32;
-        let cols = ((w - 2 * PAD) / self.cell_w).max(1);
-        let rows = ((h - 2 * PAD) / self.cell_h).max(1);
+        let cols = ((w - 2 * self.style.pad) / self.cell_w).max(1);
+        let rows = ((h - 2 * self.style.pad) / self.cell_h).max(1);
         if (cols as usize, rows as usize) == (self.term.grid.cols, self.term.grid.rows) {
             return;
         }
@@ -186,6 +220,21 @@ impl App {
         };
         // SAFETY : ioctl sur le fd maître qu'on possède.
         unsafe { libc::ioctl(self.master, libc::TIOCSWINSZ, &ws) };
+    }
+
+    /// Recharge le profil (SIGHUP relayé par le compositor) : marge et
+    /// fond suivent le profil, la grille est recalculée.
+    fn reload(&mut self) {
+        let (cfg, _) = yaor_config::DesktopConfig::load();
+        self.profile = cfg.profile.name;
+        self.style = ShellStyle::for_profile(cfg.profile.name);
+        eprintln!(
+            "{PROG}: [{:.3}] profil : {}",
+            uptime(),
+            cfg.profile.name.map(|p| p.as_str()).unwrap_or("aucun")
+        );
+        self.resize_to_window();
+        self.draw();
     }
 
     /// Écrit des octets vers le shell (PTY maître, O_NONBLOCK — posé
@@ -261,11 +310,13 @@ fn paint(
     mono: &mut Option<font::MonoFont>,
     cell_w: i32,
     cell_h: i32,
+    pad: i32,
+    bg: u32,
 ) {
     let mut cpu = CpuPainter::new_premul(canvas, w, h);
     // Fond du terminal (palette, jamais le thème — un shell garde sa
     // lisibilité quel que soit le préset).
-    cpu.fill_rect(yaor_ui::Rect { x: 0, y: 0, w, h }, DEFAULT_BG);
+    cpu.fill_rect(yaor_ui::Rect { x: 0, y: 0, w, h }, bg);
     let (cols, rows) = (term.grid.cols, term.grid.rows);
     // Défilement : la vue montre l'historique + le haut de la fenêtre.
     let live = term.grid.view_off == 0;
@@ -278,15 +329,15 @@ fn paint(
             let Some(cell) = row.get(x).copied() else {
                 continue;
             };
-            let cx = PAD + x as i32 * cell_w;
-            let cy = PAD + y as i32 * cell_h;
+            let cx = pad + x as i32 * cell_w;
+            let cy = pad + y as i32 * cell_h;
             let rect = yaor_ui::Rect {
                 x: cx,
                 y: cy,
                 w: cell_w,
                 h: cell_h,
             };
-            let (fg, bg) = if cell.inverse {
+            let (fg, cell_bg) = if cell.inverse {
                 (cell.bg, cell.fg)
             } else {
                 (cell.fg, cell.bg)
@@ -295,9 +346,9 @@ fn paint(
             let selected = term.grid.sel_has(doc, x);
             if selected {
                 cpu.fill_rect(rect, SELECTION_BG);
-            } else if bg != DEFAULT_BG || cell.inverse {
+            } else if cell_bg != bg || cell.inverse {
                 // Fond de cellule seulement s'il diffère du fond global.
-                cpu.fill_rect(rect, bg);
+                cpu.fill_rect(rect, cell_bg);
             }
             // Curseur : bloc plein (fg), glyphe renversé — seulement en
             // vue live (défilé : le curseur est hors écran).
@@ -309,7 +360,7 @@ fn paint(
             if cell.c == ' ' {
                 continue;
             }
-            let gcolor = if cursor_here { bg } else { fg };
+            let gcolor = if cursor_here { cell_bg } else { fg };
             let mut painted = false;
             if let Some(m) = mono.as_mut() {
                 if let Some(g) = m.glyph(cell.c, gcolor) {
@@ -409,8 +460,8 @@ impl ShmHandler for App {
 impl App {
     /// Cellule sous le pointeur : (ligne du document, colonne).
     fn cell_at(&self, x: i32, y: i32) -> Option<(usize, usize)> {
-        let col = ((x - PAD) / self.cell_w).max(0) as usize;
-        let row = ((y - PAD) / self.cell_h).max(0) as usize;
+        let col = ((x - self.style.pad) / self.cell_w).max(0) as usize;
+        let row = ((y - self.style.pad) / self.cell_h).max(0) as usize;
         if col >= self.term.grid.cols || row >= self.term.grid.rows {
             return None;
         }
@@ -964,7 +1015,9 @@ mod tests {
             .map(|f| (f.cell_w, f.cell_h))
             .unwrap_or(FALLBACK_CELL);
         let mut buf = vec![0u8; (w * h * 4) as usize];
-        paint(&mut buf, w, h, &mut term, &mut mono, cw, ch);
+        paint(
+            &mut buf, w, h, &mut term, &mut mono, cw, ch, PAD, DEFAULT_BG,
+        );
         // Encre présente : des pixels diffèrent du fond (glyphes ou
         // repli bitmap — jamais qu'un fond uni).
         let bg = [
@@ -1132,9 +1185,19 @@ fn main() -> std::process::ExitCode {
         }
     };
 
+    // Profil courant : marge et fond du terminal (rechargés au SIGHUP).
+    let (cfg, _) = yaor_config::DesktopConfig::load();
+    let profile = cfg.profile.name;
+    let style = ShellStyle::for_profile(profile);
+    eprintln!(
+        "{PROG}: [{:.3}] profil : {}",
+        uptime(),
+        profile.map(|p| p.as_str()).unwrap_or("aucun")
+    );
+
     // Grille initiale aux dimensions de la fenêtre avant configure.
-    let cols = ((960 - 2 * PAD) / cell_w).max(1) as usize;
-    let rows = ((600 - 2 * PAD) / cell_h).max(1) as usize;
+    let cols = ((960 - 2 * style.pad) / cell_w).max(1) as usize;
+    let rows = ((600 - 2 * style.pad) / cell_h).max(1) as usize;
     let term = Vt::new(cols, rows);
 
     // PTY : forkpty + shell interactif ($SHELL ou /bin/sh).
@@ -1206,6 +1269,8 @@ fn main() -> std::process::ExitCode {
         mono,
         cell_w,
         cell_h,
+        style,
+        profile,
         master,
         pid,
         mods: Modifiers::default(),
@@ -1224,13 +1289,17 @@ fn main() -> std::process::ExitCode {
         }
     }
 
+    // SIGHUP (relayé par le compositor) : le terminal se restyle
+    // comme le panel, le dock et les réglages.
+    let hup_tube = yaor_config::hup::install();
+
     let wl_fd = conn.backend().poll_fd().as_raw_fd();
     while !app.exit {
-        // SAFETY : poll sur les deux fds possédés (wayland + PTY
-        // maître). Le pty sonde aussi POLLHUP/POLLERR : à la mort du
-        // shell, poll ne positionne QUE POLLHUP (test empirique —
-        // revue 16/12/2026 C2).
-        let mut fds = [
+        // SAFETY : poll sur les fds possédés (wayland, PTY maître et,
+        // le cas échéant, le tube de réveil SIGHUP). Le pty sonde aussi
+        // POLLHUP/POLLERR : à la mort du shell, poll ne positionne QUE
+        // POLLHUP (test empirique — revue 16/12/2026 C2).
+        let mut fds = vec![
             libc::pollfd {
                 fd: wl_fd,
                 events: libc::POLLIN,
@@ -1242,7 +1311,14 @@ fn main() -> std::process::ExitCode {
                 revents: 0,
             },
         ];
-        let n = unsafe { libc::poll(fds.as_mut_ptr(), 2, 100) };
+        if let Some(t) = hup_tube {
+            fds.push(libc::pollfd {
+                fd: t,
+                events: libc::POLLIN,
+                revents: 0,
+            });
+        }
+        let n = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, 100) };
         if n > 0 {
             if fds[1].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
                 if !app.drain_pty() {
@@ -1279,6 +1355,12 @@ fn main() -> std::process::ExitCode {
                     break;
                 }
                 let _ = conn.flush();
+            }
+            if let Some(t) = hup_tube {
+                if fds[2].revents & libc::POLLIN != 0 {
+                    yaor_config::hup::drain(t);
+                    app.reload();
+                }
             }
         }
     }

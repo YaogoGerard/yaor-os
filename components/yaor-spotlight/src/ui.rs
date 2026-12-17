@@ -29,6 +29,39 @@ pub const RADIUS: i32 = 16;
 /// Rangée de résultat — planche : « rangée 44 · rayon 8 ».
 pub const ROW_H: i32 = 44;
 pub const ROW_RADIUS: i32 = 8;
+
+/// Géométrie de la carte Spotlight selon le profil courant : macOS-like
+/// = planche `cupertino/05` (640 × 400, rayon 16, rangée 8) ; Classique
+/// = 600 / rayon 16 (menu Démarrer des jetons) ; Tiling = 560 / rayon 12
+/// (planche tiling/03).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpotStyle {
+    pub card_w: i32,
+    pub radius: i32,
+    pub row_radius: i32,
+}
+
+impl SpotStyle {
+    pub const fn for_profile(profile: Option<yaor_config::Profile>) -> Self {
+        match profile {
+            Some(yaor_config::Profile::Classic) => Self {
+                card_w: 600,
+                radius: 16,
+                row_radius: 6,
+            },
+            Some(yaor_config::Profile::Tiling) => Self {
+                card_w: 560,
+                radius: 12,
+                row_radius: 6,
+            },
+            Some(yaor_config::Profile::Macos) | None => Self {
+                card_w: CARD_W,
+                radius: RADIUS,
+                row_radius: ROW_RADIUS,
+            },
+        }
+    }
+}
 const PAD: i32 = 16;
 const SEARCH_H: i32 = 44;
 const HINT_H: i32 = 22;
@@ -211,10 +244,20 @@ impl Spotlight {
 
     /// (carte, champ de recherche, rangées, indice) — coordonnées écran.
     pub fn layout(&self, sw: i32, sh: i32) -> (Rect, Rect, Vec<(usize, Rect)>, Rect) {
+        self.layout_with(SpotStyle::for_profile(None), sw, sh)
+    }
+
+    /// Idem, pour le style du profil courant.
+    pub fn layout_with(
+        &self,
+        style: SpotStyle,
+        sw: i32,
+        sh: i32,
+    ) -> (Rect, Rect, Vec<(usize, Rect)>, Rect) {
         let card = Rect {
-            x: (sw - CARD_W) / 2,
+            x: (sw - style.card_w) / 2,
             y: (sh - CARD_H) / 2,
-            w: CARD_W,
+            w: style.card_w,
             h: CARD_H,
         };
         let search = Rect {
@@ -250,7 +293,19 @@ impl Spotlight {
 
     /// Résultat sous le pointeur (`Err(true)` : dehors de la carte).
     pub fn hit(&self, sw: i32, sh: i32, x: i32, y: i32) -> Result<usize, bool> {
-        let (card, _, rows, _) = self.layout(sw, sh);
+        self.hit_with(SpotStyle::for_profile(None), sw, sh, x, y)
+    }
+
+    /// Idem, pour le style du profil courant.
+    pub fn hit_with(
+        &self,
+        style: SpotStyle,
+        sw: i32,
+        sh: i32,
+        x: i32,
+        y: i32,
+    ) -> Result<usize, bool> {
+        let (card, _, rows, _) = self.layout_with(style, sw, sh);
         let inside = |r: &Rect| x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
         if !inside(&card) {
             return Err(true);
@@ -264,18 +319,23 @@ impl Spotlight {
     // --- rendu ----------------------------------------------------------------------------
 
     pub fn paint(&self, p: &mut dyn Painter, th: &Theme, sw: i32, sh: i32) {
-        let (card, search, rows, hint) = self.layout(sw, sh);
+        self.paint_with(p, th, SpotStyle::for_profile(None), sw, sh)
+    }
+
+    /// Idem, pour le style du profil courant.
+    pub fn paint_with(&self, p: &mut dyn Painter, th: &Theme, style: SpotStyle, sw: i32, sh: i32) {
+        let (card, search, rows, hint) = self.layout_with(style, sw, sh);
         // Ombre (planche `0 24 60`), carte verre, liseré `#FFFFFF8C`.
-        p.shadow(card, RADIUS, SHADOW_BLUR, SHADOW_OFFSET, SHADOW_COLOR);
-        p.glass(card, RADIUS, th.surface_elevated);
-        p.stroke_rrect(card, RADIUS, 1, 0x8C_FFFF_FF);
+        p.shadow(card, style.radius, SHADOW_BLUR, SHADOW_OFFSET, SHADOW_COLOR);
+        p.glass(card, style.radius, th.surface_elevated);
+        p.stroke_rrect(card, style.radius, 1, 0x8C_FFFF_FF);
 
         // Champ de recherche (rangée 44 · rayon 8) : loupe + requête /
         // invite (planche : « Essayez « maquettes » ou ⌘K » ; la mention
         // « ⌘K » est omise — le raccourci YAOR est Mod+Espace, connu du
         // bureau ; pas de raccourci simulé).
-        p.fill_rrect(search, ROW_RADIUS, th.surface_content);
-        p.stroke_rrect(search, ROW_RADIUS, 1, hairline(0x14));
+        p.fill_rrect(search, style.row_radius, th.surface_content);
+        p.stroke_rrect(search, style.row_radius, 1, hairline(0x14));
         p.icon(
             Icon::Search,
             search.x + 12,
@@ -330,8 +390,8 @@ impl Spotlight {
             let sel = *i == self.selected;
             if sel {
                 // Sélection clavier : ambre 20 % (0x33) + filet (planche).
-                p.fill_rrect(*r, ROW_RADIUS, tint(th.accent, 0x33));
-                p.stroke_rrect(*r, ROW_RADIUS, 1, th.accent);
+                p.fill_rrect(*r, style.row_radius, tint(th.accent, 0x33));
+                p.stroke_rrect(*r, style.row_radius, 1, th.accent);
             }
             let (name, sub, fg, sub_fg) = match hit {
                 Hit::App(app) => (

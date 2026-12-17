@@ -40,26 +40,29 @@ use wayland_client::{
     protocol::{wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
     Connection, QueueHandle,
 };
-use yaor_notify::ui::{self, StackLayout};
 use yaor_notify::dbus::{Incoming, Server, REASON_CLOSED, REASON_DISMISSED, REASON_EXPIRED};
+use yaor_notify::ui::{self, StackLayout, ToastStyle};
 use yaor_notify::{append_history, decode, socket_path, Center, Notification};
 use yaor_ui::{CpuPainter, Recorder, Theme};
 
 const PROG: &str = "yaor-notifyd";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const BTN_LEFT: u32 = 0x110;
-/// Marges de la pile par rapport au coin haut-droit de l'écran.
-const MARGIN_TOP: i32 = 40;
-const MARGIN_RIGHT: i32 = 12;
 
 static GLASS: yaor_ui::GlassState = yaor_ui::GlassState::new(yaor_assets::wallpaper_argb);
 
 fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 fn uptime() -> f64 {
-    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
     // SAFETY : clock_gettime écrit dans `ts`, valide.
     unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
     ts.tv_sec as f64 + ts.tv_nsec as f64 / 1e9
@@ -82,6 +85,7 @@ struct Daemon {
     /// nom est libre. `None` : un autre démon le tient, YN1 reste seul.
     bus: Option<Server>,
     layout: StackLayout,
+    style: ToastStyle,
     theme: Theme,
     dir: PathBuf,
     pointer: Option<wl_pointer::WlPointer>,
@@ -100,10 +104,14 @@ impl Daemon {
             }
             self.size = (0, 0);
             self.configured = false;
-            self.layout = StackLayout { rects: Vec::new(), width: 0, height: 0 };
+            self.layout = StackLayout {
+                rects: Vec::new(),
+                width: 0,
+                height: 0,
+            };
             return;
         }
-        self.layout = ui::layout(&Recorder::new(1, 1), &toasts);
+        self.layout = ui::layout_with(&Recorder::new(1, 1), &toasts, self.style);
         let want = (self.layout.width, self.layout.height);
         let layer = match self.layer.clone() {
             Some(l) => l,
@@ -118,22 +126,32 @@ impl Daemon {
                     Some("yaor-notifyd"),
                     None,
                 );
-                l.set_anchor(Anchor::TOP | Anchor::RIGHT);
-                l.set_margin(MARGIN_TOP, MARGIN_RIGHT, 0, 0);
-                l.set_exclusive_zone(-1);
-                l.set_keyboard_interactivity(KeyboardInteractivity::None);
                 self.layer = Some(l.clone());
                 self.configured = false;
                 l
             }
         };
+        // Ancrage et marges suivent le profil (rechargés à chaud) :
+        // Classique = bas-droite au-dessus de la taskbar 48 ; Tiling =
+        // haut-droite sous la barre 36 ; macOS-like = haut-droite.
+        if self.style.anchored_bottom {
+            layer.set_anchor(Anchor::BOTTOM | Anchor::RIGHT);
+            layer.set_margin(0, self.style.margin_right, self.style.margin_bottom, 0);
+        } else {
+            layer.set_anchor(Anchor::TOP | Anchor::RIGHT);
+            layer.set_margin(self.style.margin_top, self.style.margin_right, 0, 0);
+        }
+        layer.set_exclusive_zone(-1);
+        layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         // Les clics ne sont reçus que sur les cartes : la marge d'ombre et
         // le reste de la surface laissent passer les clics.
         if let Ok(region) = Region::new(&self.compositor) {
             for (_, r) in &self.layout.rects {
                 region.add(r.x, r.y, r.w, r.h);
             }
-            layer.wl_surface().set_input_region(Some(region.wl_region()));
+            layer
+                .wl_surface()
+                .set_input_region(Some(region.wl_region()));
         }
         if want != self.size {
             self.size = want;
@@ -147,7 +165,9 @@ impl Daemon {
     }
 
     fn draw(&mut self) {
-        let Some(layer) = self.layer.clone() else { return };
+        let Some(layer) = self.layer.clone() else {
+            return;
+        };
         let (w, h) = self.size;
         if w <= 0 || h <= 0 {
             return;
@@ -161,20 +181,35 @@ impl Daemon {
             .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
             .expect("création du buffer de notifications");
         canvas.fill(0);
-        let (sw, _) = GLASS.screen();
+        let screen = GLASS.screen();
         let kit = GLASS.kit();
+        let origin = self.style.origin(screen, (w, h));
         {
-            let mut p = CpuPainter::new_premul(canvas, w, h).with_glass(kit.as_deref(), (sw - w - MARGIN_RIGHT, MARGIN_TOP));
-            ui::paint_stack(&mut p, &self.theme, &self.layout, self.center.toasts(), self.hover, now_ms());
+            let mut p = CpuPainter::new_premul(canvas, w, h).with_glass(kit.as_deref(), origin);
+            ui::paint_stack(
+                &mut p,
+                &self.theme,
+                &self.layout,
+                self.style.radius,
+                self.center.toasts(),
+                self.hover,
+                now_ms(),
+            );
         }
         layer.wl_surface().damage_buffer(0, 0, w, h);
-        buffer.attach_to(layer.wl_surface()).expect("attach notifications");
+        buffer
+            .attach_to(layer.wl_surface())
+            .expect("attach notifications");
         layer.commit();
     }
 
     fn note_output(&mut self, qh: &QueueHandle<Self>, output: &wl_output::WlOutput) {
-        let Some(info) = self.output_state.info(output) else { return };
-        let size = info.logical_size.or_else(|| info.modes.iter().find(|m| m.current).map(|m| m.dimensions));
+        let Some(info) = self.output_state.info(output) else {
+            return;
+        };
+        let size = info
+            .logical_size
+            .or_else(|| info.modes.iter().find(|m| m.current).map(|m| m.dimensions));
         if let Some((w, h)) = size {
             if GLASS.set_screen(w, h) && GLASS.kit().is_some() && self.layer.is_some() {
                 self.apply(qh);
@@ -185,8 +220,22 @@ impl Daemon {
     fn reload_config(&mut self, qh: &QueueHandle<Self>) {
         let (cfg, _) = yaor_config::DesktopConfig::load();
         self.theme = Theme::from_config(&cfg.theme);
-        GLASS.configure(&cfg.theme, &cfg.wallpaper.path, cfg.wallpaper.fit == yaor_config::ImageFit::Cover);
-        eprintln!("{PROG}: [{:.3}] thème rechargé (verre : {})", uptime(), if GLASS.kit().is_some() { "actif" } else { "plat" });
+        self.style = ToastStyle::for_profile(cfg.profile.name);
+        GLASS.configure(
+            &cfg.theme,
+            &cfg.wallpaper.path,
+            cfg.wallpaper.fit == yaor_config::ImageFit::Cover,
+        );
+        eprintln!(
+            "{PROG}: [{:.3}] thème rechargé (verre : {}, profil : {})",
+            uptime(),
+            if GLASS.kit().is_some() {
+                "actif"
+            } else {
+                "plat"
+            },
+            cfg.profile.name.map(|p| p.as_str()).unwrap_or("aucun")
+        );
         if self.layer.is_some() {
             self.apply(qh);
         }
@@ -249,11 +298,39 @@ impl Daemon {
 // --------------------------------------------------------------------- sctk
 
 impl CompositorHandler for Daemon {
-    fn scale_factor_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: i32) {}
-    fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: wl_output::Transform) {}
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: i32,
+    ) {
+    }
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
     fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
-    fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
-    fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
 }
 
 impl OutputHandler for Daemon {
@@ -283,7 +360,14 @@ impl LayerShellHandler for Daemon {
         self.configured = false;
     }
 
-    fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &LayerSurface, configure: LayerSurfaceConfigure, _: u32) {
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &LayerSurface,
+        configure: LayerSurfaceConfigure,
+        _: u32,
+    ) {
         if configure.new_size.0 > 0 && configure.new_size.1 > 0 {
             self.size = (configure.new_size.0 as i32, configure.new_size.1 as i32);
         }
@@ -293,8 +377,16 @@ impl LayerShellHandler for Daemon {
 }
 
 impl PointerHandler for Daemon {
-    fn pointer_frame(&mut self, _: &Connection, qh: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[PointerEvent]) {
-        let Some(layer) = self.layer.clone() else { return };
+    fn pointer_frame(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        _: &wl_pointer::WlPointer,
+        events: &[PointerEvent],
+    ) {
+        let Some(layer) = self.layer.clone() else {
+            return;
+        };
         for ev in events {
             if &ev.surface != layer.wl_surface() {
                 continue;
@@ -340,12 +432,24 @@ impl SeatHandler for Daemon {
         &mut self.seat_state
     }
     fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
-    fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat, cap: Capability) {
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
         if cap == Capability::Pointer && self.pointer.is_none() {
             self.pointer = self.seat_state.get_pointer(qh, &seat).ok();
         }
     }
-    fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat, cap: Capability) {
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
         if cap == Capability::Pointer {
             if let Some(p) = self.pointer.take() {
                 p.release();
@@ -419,7 +523,11 @@ fn main() -> std::process::ExitCode {
     let pool = SlotPool::new(360 * 300 * 4, &shm).expect("pool");
 
     let (cfg, _) = yaor_config::DesktopConfig::load();
-    GLASS.configure(&cfg.theme, &cfg.wallpaper.path, cfg.wallpaper.fit == yaor_config::ImageFit::Cover);
+    GLASS.configure(
+        &cfg.theme,
+        &cfg.wallpaper.path,
+        cfg.wallpaper.fit == yaor_config::ImageFit::Cover,
+    );
     // Interface standard (ADR-032). Sans bus ou si mako tient déjà le nom,
     // le démon continue en YN1 : jamais d'échec de démarrage pour ça.
     let bus = match Server::install() {
@@ -432,7 +540,10 @@ fn main() -> std::process::ExitCode {
             Some(s)
         }
         Err(e) => {
-            eprintln!("{PROG}: [{:.3}] D-Bus indisponible ({e}) : YN1 seul", uptime());
+            eprintln!(
+                "{PROG}: [{:.3}] D-Bus indisponible ({e}) : YN1 seul",
+                uptime()
+            );
             None
         }
     };
@@ -449,7 +560,12 @@ fn main() -> std::process::ExitCode {
         configured: false,
         center: Center::new(),
         bus,
-        layout: StackLayout { rects: Vec::new(), width: 0, height: 0 },
+        layout: StackLayout {
+            rects: Vec::new(),
+            width: 0,
+            height: 0,
+        },
+        style: ToastStyle::for_profile(cfg.profile.name),
         theme: Theme::from_config(&cfg.theme),
         dir,
         pointer: None,
@@ -457,14 +573,24 @@ fn main() -> std::process::ExitCode {
         exit: false,
     };
     let hup_tube = yaor_config::hup::install();
-    eprintln!("{PROG}: [{:.3}] prêt (verre : {})", uptime(), if GLASS.kit().is_some() { "actif" } else { "plat" });
+    eprintln!(
+        "{PROG}: [{:.3}] prêt (verre : {})",
+        uptime(),
+        if GLASS.kit().is_some() {
+            "actif"
+        } else {
+            "plat"
+        }
+    );
 
     while !d.exit {
         if event_queue.dispatch_pending(&mut d).is_err() {
             break;
         }
         let _ = conn.flush();
-        let Some(guard) = event_queue.prepare_read() else { continue };
+        let Some(guard) = event_queue.prepare_read() else {
+            continue;
+        };
 
         let timeout = match d.center.next_deadline() {
             Some(dl) => dl.saturating_sub(now_ms()).min(60_000) as i32,
@@ -472,15 +598,31 @@ fn main() -> std::process::ExitCode {
         };
         let bus_fd = d.bus.as_ref().map(|b| b.fd()).filter(|fd| *fd >= 0);
         let mut fds = vec![
-            libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 },
-            libc::pollfd { fd: listener.as_raw_fd(), events: libc::POLLIN, revents: 0 },
+            libc::pollfd {
+                fd: guard.connection_fd().as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: listener.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
         ];
         let bus_index = bus_fd.map(|fd| {
-            fds.push(libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
+            fds.push(libc::pollfd {
+                fd,
+                events: libc::POLLIN,
+                revents: 0,
+            });
             fds.len() - 1
         });
         if let Some(t) = hup_tube {
-            fds.push(libc::pollfd { fd: t, events: libc::POLLIN, revents: 0 });
+            fds.push(libc::pollfd {
+                fd: t,
+                events: libc::POLLIN,
+                revents: 0,
+            });
         }
         poll(&mut fds, timeout);
 
@@ -516,7 +658,9 @@ fn main() -> std::process::ExitCode {
         };
         for inc in incoming {
             match inc {
-                Incoming::Notify { id, replaces, n, .. } => {
+                Incoming::Notify {
+                    id, replaces, n, ..
+                } => {
                     d.receive(&qh, n, Some(id as u64), replaces);
                 }
                 Incoming::Close { id } => {
@@ -545,7 +689,10 @@ fn main() -> std::process::ExitCode {
             }
         }
         if let Some(t) = hup_tube {
-            if fds.last().is_some_and(|f| f.fd == t && f.revents & libc::POLLIN != 0) {
+            if fds
+                .last()
+                .is_some_and(|f| f.fd == t && f.revents & libc::POLLIN != 0)
+            {
                 yaor_config::hup::drain(t);
                 d.reload_config(&qh);
             }

@@ -77,6 +77,7 @@ struct App {
     overlay: Option<Overlay>,
     palette: Palette,
     theme: Theme,
+    style: ui::PaletteStyle,
     seat_object: Option<wl_seat::WlSeat>,
     pointer: Option<wl_pointer::WlPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
@@ -99,7 +100,7 @@ impl App {
             let mut cpu =
                 CpuPainter::new_premul(canvas, w, h).with_glass(kit.as_deref(), (surf.x, surf.y));
             let mut p = Translated::new(&mut cpu, -surf.x, -surf.y);
-            palette.paint(&mut p, theme, sw, 0);
+            palette.paint_with(&mut p, theme, self.style, sw, 0);
         });
     }
 
@@ -222,7 +223,7 @@ impl LayerShellHandler for App {
             if ov.on_catcher_configure(size, &self.shm) {
                 // Première configuration du bouchon : le ruban naît (haut,
                 // centré — planche tiling/03).
-                let (card, _, _, _, _) = self.palette.layout(size.0);
+                let (card, _, _, _, _) = self.palette.layout_with(self.style, size.0);
                 let surf = surface_for(card, size);
                 ov.open_card(
                     qh,
@@ -287,7 +288,7 @@ impl PointerHandler for App {
             let (x, y) = (ev.position.0 as i32 + s.x, ev.position.1 as i32 + s.y);
             match ev.kind {
                 PointerEventKind::Motion { .. } => {
-                    if let Ok(Hit::Row(i)) = self.palette.hit(sw, 0, x, y) {
+                    if let Ok(Hit::Row(i)) = self.palette.hit_with(self.style, sw, 0, x, y) {
                         if i != self.palette.selected {
                             self.palette.selected = i;
                             self.draw();
@@ -295,7 +296,7 @@ impl PointerHandler for App {
                     }
                 }
                 PointerEventKind::Press { button, .. } if button == BTN_LEFT => {
-                    match self.palette.hit(sw, 0, x, y) {
+                    match self.palette.hit_with(self.style, sw, 0, x, y) {
                         Ok(Hit::Category(c)) => {
                             self.palette.category = c;
                             self.palette.selected = 0;
@@ -515,10 +516,11 @@ fn main() -> std::process::ExitCode {
 
     let apps = yaor_assets::applications();
     eprintln!(
-        "{PROG}: [{:.3}] {} applications, {} espaces au catalogue",
+        "{PROG}: [{:.3}] {} applications, {} espaces au catalogue (profil : {})",
         uptime(),
         apps.len(),
-        cfg.keys.workspace.len()
+        cfg.keys.workspace.len(),
+        cfg.profile.name.map(|p| p.as_str()).unwrap_or("aucun")
     );
 
     let mut app = App {
@@ -531,6 +533,7 @@ fn main() -> std::process::ExitCode {
         overlay: None,
         palette: Palette::new(cfg.keys.workspace.clone(), apps),
         theme: Theme::from_config(&cfg.theme),
+        style: ui::PaletteStyle::for_profile(cfg.profile.name),
         seat_object: None,
         pointer: None,
         keyboard: None,

@@ -12,6 +12,7 @@
 
 use std::path::{Path, PathBuf};
 
+use yaor_config::Profile;
 use yaor_ui::icons::Icon;
 use yaor_ui::text::Weight;
 use yaor_ui::widgets::{self, TableColumn};
@@ -277,8 +278,72 @@ struct TabSnapshot {
     error: Option<String>,
 }
 
+/// Géométrie de l'explorateur selon le profil courant : planche
+/// `classique/06` par défaut (volets 240 / 280, ligne 30), Finder
+/// macOS-like (volet 196, aperçu 252, ligne 28) et Tiling (arbre 240,
+/// détail 320, rangée 28) — `tiling/06`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Geometry {
+    pub nav_w: i32,
+    pub preview_w: i32,
+    pub row_h: i32,
+    pub row_compact: i32,
+    pub row_tree: i32,
+    pub nav_item_h: i32,
+    pub nav_radius: i32,
+    pub row_radius: i32,
+    pub tile_radius: i32,
+    /// Classique : barre ambre à gauche de l'item courant (Windows 11).
+    pub nav_accent_bar: bool,
+}
+
+impl Geometry {
+    pub const fn for_profile(profile: Option<Profile>) -> Self {
+        match profile {
+            Some(Profile::Macos) => Self {
+                nav_w: 196,
+                preview_w: 252,
+                row_h: 28,
+                row_compact: 24,
+                row_tree: 28,
+                nav_item_h: 28,
+                nav_radius: 6,
+                row_radius: 6,
+                tile_radius: 10,
+                nav_accent_bar: false,
+            },
+            Some(Profile::Tiling) => Self {
+                nav_w: 240,
+                preview_w: 320,
+                row_h: 28,
+                row_compact: 22,
+                row_tree: 28,
+                nav_item_h: 26,
+                nav_radius: 4,
+                row_radius: 2,
+                tile_radius: 4,
+                nav_accent_bar: true,
+            },
+            Some(Profile::Classic) | None => Self {
+                nav_w: NAV_W,
+                preview_w: PREVIEW_W,
+                row_h: ROW_H,
+                row_compact: ROW_COMPACT,
+                row_tree: ROW_TREE,
+                nav_item_h: 28,
+                nav_radius: 6,
+                row_radius: 4,
+                tile_radius: 8,
+                nav_accent_bar: true,
+            },
+        }
+    }
+}
+
 pub struct Model {
     pub theme: Theme,
+    pub profile: Option<Profile>,
+    geom: Geometry,
     pub path: PathBuf,
     pub entries: Vec<Entry>,
     pub selected: Option<usize>,
@@ -324,6 +389,8 @@ impl Model {
     pub fn new(theme: Theme, start: PathBuf) -> Model {
         let mut m = Model {
             theme,
+            profile: None,
+            geom: Geometry::for_profile(None),
             path: start.clone(),
             entries: Vec::new(),
             selected: None,
@@ -349,6 +416,18 @@ impl Model {
         // Un premier onglet (l'état chargé à plat est son instantané).
         m.tabs.push(m.snapshot_current());
         m
+    }
+
+    /// Applique le profil courant (au démarrage et au SIGHUP) : la
+    /// géométrie des volets et la hauteur des rangées suivent le profil.
+    pub fn set_profile(&mut self, profile: Option<Profile>) {
+        self.profile = profile;
+        self.geom = Geometry::for_profile(profile);
+    }
+
+    /// Disposition de la fenêtre pour ce modèle (profil inclus).
+    pub fn layout(&self, w: i32, h: i32) -> Layout {
+        layout_with(w, h, &self.geom)
     }
 
     // --- Onglets (barre d'onglets 40 — planche 06) ----------------------------------
@@ -798,15 +877,17 @@ impl Model {
     /// à [`Model::move_sel`] / [`Model::scroll_by`]. Dépend du mode de
     /// vue : lignes (liste/compacte) ou cases de tuiles (icônes).
     pub fn visible_count(&self, w: i32, h: i32) -> usize {
-        self.visible_count_l(layout(w, h).list)
+        self.visible_count_l(self.layout(w, h).list)
     }
 
     /// Entrées visibles pour un rect de liste donné (peinture).
     fn visible_count_l(&self, list: Rect) -> usize {
         match self.view {
-            ViewMode::List => ((list.h - widgets::TABLE_HEADER_H) / ROW_H).max(0) as usize,
-            ViewMode::Compact => (list.h / ROW_COMPACT).max(0) as usize,
-            ViewMode::Tree => (list.h / ROW_TREE).max(0) as usize,
+            ViewMode::List => {
+                ((list.h - widgets::TABLE_HEADER_H) / self.geom.row_h).max(0) as usize
+            }
+            ViewMode::Compact => (list.h / self.geom.row_compact).max(0) as usize,
+            ViewMode::Tree => (list.h / self.geom.row_tree).max(0) as usize,
             ViewMode::Icons => {
                 let cols = self.icon_cols_l(list.w);
                 let rows =
@@ -825,7 +906,7 @@ impl Model {
     /// liste/compacte, une ligne de tuiles en icônes).
     pub fn scroll_step(&self, w: i32) -> i32 {
         match self.view {
-            ViewMode::Icons => self.icon_cols_l(layout(w, 0).list.w) as i32,
+            ViewMode::Icons => self.icon_cols_l(self.layout(w, 0).list.w) as i32,
             _ => 1,
         }
     }
@@ -906,21 +987,24 @@ impl Model {
             return;
         }
         let Some(i) = self.selected else { return };
-        let l = layout(w, h);
+        let l = self.layout(w, h);
         let slot = i.saturating_sub(self.scroll_top);
         let (x, y) = match self.view {
             ViewMode::List => (
                 l.list.x + 40,
-                l.list.y + widgets::TABLE_HEADER_H + slot as i32 * ROW_H + ROW_H / 2,
+                l.list.y
+                    + widgets::TABLE_HEADER_H
+                    + slot as i32 * self.geom.row_h
+                    + self.geom.row_h / 2,
             ),
             ViewMode::Compact => (
                 l.list.x + 40,
-                l.list.y + slot as i32 * ROW_COMPACT + ROW_COMPACT / 2,
+                l.list.y + slot as i32 * self.geom.row_compact + self.geom.row_compact / 2,
             ),
             // Inatteignable (garde plus haut) — la forme reste exhaustive.
             ViewMode::Tree => (
                 l.list.x + 40,
-                l.list.y + slot as i32 * ROW_TREE + ROW_TREE / 2,
+                l.list.y + slot as i32 * self.geom.row_tree + self.geom.row_tree / 2,
             ),
             ViewMode::Icons => {
                 let cols = self.icon_cols_l(l.list.w);
@@ -1292,7 +1376,7 @@ impl Model {
     pub fn paint(&mut self, p: &mut dyn Painter) {
         let (w, h) = p.size();
         let th = &self.theme;
-        let l = layout(w, h);
+        let l = self.layout(w, h);
         let mut hits: Vec<(Rect, Hit)> = Vec::new();
 
         // Corps de fenêtre (surface) ; contenu de liste (surface contenu).
@@ -1664,6 +1748,7 @@ impl Model {
     fn paint_nav(&self, p: &mut dyn Painter, l: &Layout, hits: &mut Vec<(Rect, Hit)>) {
         let th = &self.theme;
         let items = self.side_items();
+        let item_h = self.geom.nav_item_h;
         let mut y = l.nav.y + 10;
         // Sections : ACCÈS RAPIDE (dossiers existants) puis CE PC — une
         // étiquette par groupe, au premier élément de chacun.
@@ -1681,22 +1766,38 @@ impl Model {
                 x: l.nav.x + 6,
                 y,
                 w: l.nav.w - 12,
-                h: 28,
+                h: item_h,
             };
             if current {
-                p.fill_rrect(r, 6, widgets::tint(th.accent, 0x1A));
+                p.fill_rrect(r, self.geom.nav_radius, widgets::tint(th.accent, 0x1A));
+                if self.geom.nav_accent_bar {
+                    let bar = Rect {
+                        x: r.x,
+                        y: y + 5,
+                        w: 2,
+                        h: item_h - 10,
+                    };
+                    p.fill_rrect(bar, 1, th.accent);
+                }
             }
             p.icon(
                 item.icon,
                 r.x + 8,
-                y + 7,
+                y + (item_h - 14) / 2,
                 14,
                 if current { th.accent } else { th.text_gray },
             );
             let t = yaor_ui::fit_text(p, &item.label, (r.w - 36).max(1), 12, Weight::Regular);
-            p.text(&t, r.x + 28, y + 7, 12, Weight::Regular, th.text_fg);
+            p.text(
+                &t,
+                r.x + 28,
+                y + (item_h - 14) / 2,
+                12,
+                Weight::Regular,
+                th.text_fg,
+            );
             hits.push((r, Hit::Side(i)));
-            y += 30;
+            y += item_h + 2;
         }
     }
 
@@ -1790,6 +1891,7 @@ impl Model {
         if self.paint_empty_state(p, l) {
             return;
         }
+        let row_h = self.geom.row_h;
         let vis = self.visible_count_l(l.list);
         let rows_y = l.list.y + widgets::TABLE_HEADER_H;
         let xs = widgets::table_col_x(l.list.x, &cols);
@@ -1800,16 +1902,17 @@ impl Model {
             .skip(self.scroll_top)
             .take(vis)
         {
-            let y = rows_y + (i - self.scroll_top) as i32 * ROW_H;
+            let y = rows_y + (i - self.scroll_top) as i32 * row_h;
             let selected = self.selected == Some(i);
             if selected {
-                p.fill_rect(
+                p.fill_rrect(
                     Rect {
                         x: l.list.x,
                         y,
                         w: l.list.w,
-                        h: ROW_H,
+                        h: row_h,
                     },
+                    self.geom.row_radius,
                     widgets::tint(th.accent, 0x1A),
                 );
                 p.fill_rect(
@@ -1817,7 +1920,7 @@ impl Model {
                         x: l.list.x,
                         y: y + 4,
                         w: 2,
-                        h: ROW_H - 8,
+                        h: row_h - 8,
                     },
                     th.accent,
                 );
@@ -1829,7 +1932,7 @@ impl Model {
                     Icon::Document
                 },
                 xs[0] + 10,
-                y + (ROW_H - 14) / 2,
+                y + (row_h - 14) / 2,
                 14,
                 if e.is_dir { th.accent } else { th.text_gray },
             );
@@ -1837,7 +1940,7 @@ impl Model {
             p.text(
                 &name,
                 xs[0] + 30,
-                y + (ROW_H - 14) / 2,
+                y + (row_h - 14) / 2,
                 12,
                 Weight::Regular,
                 th.text_fg,
@@ -1846,7 +1949,7 @@ impl Model {
             p.text(
                 &date,
                 xs[1] + 10,
-                y + (ROW_H - 14) / 2,
+                y + (row_h - 14) / 2,
                 12,
                 Weight::Regular,
                 th.text_gray,
@@ -1857,7 +1960,7 @@ impl Model {
                 p,
                 &size,
                 xs[2] + cols[2].w - 10 - sw,
-                y + (ROW_H - 14) / 2,
+                y + (row_h - 14) / 2,
                 12,
                 Weight::Regular,
                 th.text_gray,
@@ -1865,7 +1968,7 @@ impl Model {
             p.fill_rect(
                 Rect {
                     x: l.list.x + 10,
-                    y: y + ROW_H - 1,
+                    y: y + row_h - 1,
                     w: l.list.w - 20,
                     h: 1,
                 },
@@ -1876,7 +1979,7 @@ impl Model {
                     x: l.list.x,
                     y,
                     w: l.list.w,
-                    h: ROW_H,
+                    h: row_h,
                 },
                 Hit::Row(i),
             ));
@@ -1921,7 +2024,7 @@ impl Model {
                 h: ICON_TILE_H,
             };
             if self.selected == Some(i) {
-                p.fill_rrect(tile, 8, widgets::tint(th.accent, 0x1A));
+                p.fill_rrect(tile, self.geom.tile_radius, widgets::tint(th.accent, 0x1A));
             }
             p.icon(
                 if e.is_dir {
@@ -1961,6 +2064,7 @@ impl Model {
         if self.paint_empty_state(p, l) {
             return;
         }
+        let row_compact = self.geom.row_compact;
         let vis = self.visible_count_l(l.list);
         for (i, e) in self
             .entries
@@ -1969,15 +2073,16 @@ impl Model {
             .skip(self.scroll_top)
             .take(vis)
         {
-            let y = l.list.y + (i - self.scroll_top) as i32 * ROW_COMPACT;
+            let y = l.list.y + (i - self.scroll_top) as i32 * row_compact;
             if self.selected == Some(i) {
-                p.fill_rect(
+                p.fill_rrect(
                     Rect {
                         x: l.list.x,
                         y,
                         w: l.list.w,
-                        h: ROW_COMPACT,
+                        h: row_compact,
                     },
+                    self.geom.row_radius,
                     widgets::tint(th.accent, 0x1A),
                 );
             }
@@ -1988,7 +2093,7 @@ impl Model {
                     Icon::Document
                 },
                 l.list.x + 8,
-                y + (ROW_COMPACT - 14) / 2,
+                y + (row_compact - 14) / 2,
                 14,
                 if e.is_dir { th.accent } else { th.text_gray },
             );
@@ -1999,7 +2104,7 @@ impl Model {
             p.text(
                 &name,
                 l.list.x + 28,
-                y + (ROW_COMPACT - 14) / 2,
+                y + (row_compact - 14) / 2,
                 12,
                 Weight::Regular,
                 th.text_fg,
@@ -2007,7 +2112,7 @@ impl Model {
             p.text(
                 &date,
                 l.list.x + l.list.w - 10 - dw,
-                y + (ROW_COMPACT - 12) / 2,
+                y + (row_compact - 12) / 2,
                 10,
                 Weight::Regular,
                 th.text_muted,
@@ -2017,7 +2122,7 @@ impl Model {
                     x: l.list.x,
                     y,
                     w: l.list.w,
-                    h: ROW_COMPACT,
+                    h: row_compact,
                 },
                 Hit::Row(i),
             ));
@@ -2035,16 +2140,17 @@ impl Model {
             return;
         }
         let rows = self.tree_rows();
+        let row_tree = self.geom.row_tree;
         let vis = self.visible_count_l(l.list);
         for (i, r) in rows.iter().enumerate().skip(self.scroll_top).take(vis) {
-            let y = l.list.y + (i - self.scroll_top) as i32 * ROW_TREE;
+            let y = l.list.y + (i - self.scroll_top) as i32 * row_tree;
             if self.selected == Some(i) {
                 p.fill_rect(
                     Rect {
                         x: l.list.x,
                         y,
                         w: l.list.w,
-                        h: ROW_TREE,
+                        h: row_tree,
                     },
                     widgets::tint(th.accent, 0x1A),
                 );
@@ -2053,7 +2159,7 @@ impl Model {
                         x: l.list.x,
                         y: y + 3,
                         w: 2,
-                        h: ROW_TREE - 6,
+                        h: row_tree - 6,
                     },
                     th.accent,
                 );
@@ -2067,7 +2173,7 @@ impl Model {
                         x: l.list.x + 8 + d as i32 * TREE_INDENT + 5,
                         y,
                         w: 1,
-                        h: ROW_TREE,
+                        h: row_tree,
                     },
                     widgets::hairline(0x14),
                 );
@@ -2084,7 +2190,7 @@ impl Model {
                 None
             };
             if let Some(ic) = chev {
-                p.icon(ic, indent, y + (ROW_TREE - 10) / 2, 10, th.text_muted);
+                p.icon(ic, indent, y + (row_tree - 10) / 2, 10, th.text_muted);
             }
             p.icon(
                 if r.entry.is_dir {
@@ -2093,7 +2199,7 @@ impl Model {
                     Icon::Document
                 },
                 indent + 14,
-                y + (ROW_TREE - 14) / 2,
+                y + (row_tree - 14) / 2,
                 14,
                 if r.entry.is_dir {
                     th.accent
@@ -2119,7 +2225,7 @@ impl Model {
             p.text(
                 &name,
                 indent + 34,
-                y + (ROW_TREE - 14) / 2,
+                y + (row_tree - 14) / 2,
                 12,
                 if r.matched {
                     Weight::Bold
@@ -2133,7 +2239,7 @@ impl Model {
                     x: l.list.x,
                     y,
                     w: l.list.w,
-                    h: ROW_TREE,
+                    h: row_tree,
                 },
                 Hit::Row(i),
             ));
@@ -2630,6 +2736,10 @@ pub struct Layout {
 }
 
 pub fn layout(w: i32, h: i32) -> Layout {
+    layout_with(w, h, &Geometry::for_profile(None))
+}
+
+pub fn layout_with(w: i32, h: i32, geom: &Geometry) -> Layout {
     let tab_bar = Rect {
         x: 0,
         y: 0,
@@ -2650,14 +2760,14 @@ pub fn layout(w: i32, h: i32) -> Layout {
     };
     let body_y = TAB_H + CMD_H + CRUMB_H;
     let body_h = (h - body_y - STATUS_H).max(0);
-    let nav_w = NAV_W.min(w);
+    let nav_w = geom.nav_w.min(w);
     let nav = Rect {
         x: 0,
         y: body_y,
         w: nav_w,
         h: body_h,
     };
-    let preview_x = (w - PREVIEW_W).max(nav_w);
+    let preview_x = (w - geom.preview_w).max(nav_w);
     let list = Rect {
         x: nav_w,
         y: body_y,

@@ -130,6 +130,14 @@ impl App {
     fn reload(&mut self) {
         let (cfg, _) = yaor_config::DesktopConfig::load();
         self.model.theme = Theme::from_config(&cfg.theme);
+        if self.model.profile != cfg.profile.name {
+            self.model.set_profile(cfg.profile.name);
+            eprintln!(
+                "{PROG}: [{:.3}] profil : {}",
+                uptime(),
+                cfg.profile.name.map(|p| p.as_str()).unwrap_or("aucun")
+            );
+        }
     }
 
     fn navigate_log(&mut self) {
@@ -223,7 +231,7 @@ impl App {
                 // pas de gestion de focus explicite (comportement Finder).
             }
             ui::Hit::NewBtn => {
-                let l = ui::layout(w, h);
+                let l = self.model.layout(w, h);
                 self.model.open_menu(
                     ui::MenuKind::New,
                     l.new_btn.x,
@@ -271,7 +279,7 @@ impl App {
                 );
             }
             ui::Hit::SortBtn => {
-                let l = ui::layout(w, h);
+                let l = self.model.layout(w, h);
                 self.model.open_menu(
                     ui::MenuKind::Sort,
                     l.sort_btn.x + l.sort_btn.w - 180,
@@ -279,7 +287,7 @@ impl App {
                 );
             }
             ui::Hit::ViewBtn => {
-                let l = ui::layout(w, h);
+                let l = self.model.layout(w, h);
                 self.model.open_menu(
                     ui::MenuKind::View,
                     l.view_btn.x + l.view_btn.w - 180,
@@ -740,7 +748,8 @@ fn main() -> std::process::ExitCode {
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("/root"))
     });
-    let model = ui::Model::new(Theme::from_config(&cfg.theme), start);
+    let mut model = ui::Model::new(Theme::from_config(&cfg.theme), start);
+    model.set_profile(cfg.profile.name);
 
     let mut app = App {
         registry_state: RegistryState::new(&globals),

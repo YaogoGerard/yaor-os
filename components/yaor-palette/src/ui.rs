@@ -22,6 +22,38 @@ use yaor_ui::{app_style, fit_text, Painter, Rect, Theme};
 /// Géométrie — planche `tiling/03`.
 pub const CARD_W: i32 = 560;
 pub const RADIUS: i32 = 12;
+
+/// Géométrie de la carte selon le profil courant : Classique = 600 /
+/// rayon 16 (menu Démarrer des jetons), macOS-like = 640 / rayon 16
+/// (carte Spotlight), Tiling = 560 / rayon 12 (planche tiling/03).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PaletteStyle {
+    pub card_w: i32,
+    pub radius: i32,
+    pub row_radius: i32,
+}
+
+impl PaletteStyle {
+    pub const fn for_profile(profile: Option<yaor_config::Profile>) -> Self {
+        match profile {
+            Some(yaor_config::Profile::Classic) => Self {
+                card_w: 600,
+                radius: 16,
+                row_radius: 6,
+            },
+            Some(yaor_config::Profile::Macos) => Self {
+                card_w: 640,
+                radius: 16,
+                row_radius: 8,
+            },
+            Some(yaor_config::Profile::Tiling) | None => Self {
+                card_w: CARD_W,
+                radius: RADIUS,
+                row_radius: 6,
+            },
+        }
+    }
+}
 /// Champ de recherche — planche : « le champ occupe 44 ».
 pub const FIELD_H: i32 = 44;
 /// Rangée de catégories — planche : « les catégories 32 ».
@@ -229,10 +261,19 @@ impl Palette {
 
     /// (carte, champ, catégorie, rangées, pied) — coordonnées écran.
     pub fn layout(&self, sw: i32) -> (Rect, Rect, Rect, Vec<(usize, Rect)>, Rect) {
+        self.layout_with(PaletteStyle::for_profile(None), sw)
+    }
+
+    /// Idem, pour le style du profil courant.
+    pub fn layout_with(
+        &self,
+        style: PaletteStyle,
+        sw: i32,
+    ) -> (Rect, Rect, Rect, Vec<(usize, Rect)>, Rect) {
         let card = Rect {
-            x: (sw - CARD_W) / 2,
+            x: (sw - style.card_w) / 2,
             y: TOP,
-            w: CARD_W,
+            w: style.card_w,
             h: CARD_H,
         };
         let field = Rect {
@@ -274,7 +315,12 @@ impl Palette {
 
     /// Zone d'une catégorie (pour le clic) — planche : rangée 32.
     pub fn category_rect(&self, sw: i32, c: Category) -> Rect {
-        let (_, _, cats, _, _) = self.layout(sw);
+        self.category_rect_with(PaletteStyle::for_profile(None), sw, c)
+    }
+
+    /// Idem, pour le style du profil courant.
+    pub fn category_rect_with(&self, style: PaletteStyle, sw: i32, c: Category) -> Rect {
+        let (_, _, cats, _, _) = self.layout_with(style, sw);
         let w = cats.w / Category::ALL.len() as i32;
         let i = Category::ALL.iter().position(|x| *x == c).unwrap_or(0);
         Rect {
@@ -288,7 +334,19 @@ impl Palette {
     /// Ce que le pointeur a touché : catégorie ou ligne (Err(true) :
     /// dehors de la carte).
     pub fn hit(&self, sw: i32, _sh: i32, x: i32, y: i32) -> Result<Hit, bool> {
-        let (card, _, cats, rows, _) = self.layout(sw);
+        self.hit_with(PaletteStyle::for_profile(None), sw, _sh, x, y)
+    }
+
+    /// Idem, pour le style du profil courant.
+    pub fn hit_with(
+        &self,
+        style: PaletteStyle,
+        sw: i32,
+        _sh: i32,
+        x: i32,
+        y: i32,
+    ) -> Result<Hit, bool> {
+        let (card, _, cats, rows, _) = self.layout_with(style, sw);
         let inside = |r: &Rect| x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
         if !inside(&card) {
             return Err(true);
@@ -307,18 +365,30 @@ impl Palette {
     // --- rendu ----------------------------------------------------------------------------
 
     pub fn paint(&self, p: &mut dyn Painter, th: &Theme, sw: i32, _sh: i32) {
-        let (card, field, cats, rows, foot) = self.layout(sw);
+        self.paint_with(p, th, PaletteStyle::for_profile(None), sw, _sh)
+    }
+
+    /// Idem, pour le style du profil courant.
+    pub fn paint_with(
+        &self,
+        p: &mut dyn Painter,
+        th: &Theme,
+        style: PaletteStyle,
+        sw: i32,
+        _sh: i32,
+    ) {
+        let (card, field, cats, rows, foot) = self.layout_with(style, sw);
         // Ombre planche `0 24 60 #000000B3`, plaque verre, liseré.
-        p.shadow(card, RADIUS, SHADOW_BLUR, SHADOW_OFFSET, SHADOW_COLOR);
-        p.glass(card, RADIUS, th.surface_elevated);
-        p.stroke_rrect(card, RADIUS, 1, 0x8C_FFFF_FF);
+        p.shadow(card, style.radius, SHADOW_BLUR, SHADOW_OFFSET, SHADOW_COLOR);
+        p.glass(card, style.radius, th.surface_elevated);
+        p.stroke_rrect(card, style.radius, 1, 0x8C_FFFF_FF);
 
         // Champ (44) : loupe + requête / invite. La planche propose
         // « Essayez « espace », « div » ou « onglet ». » — « div » et
         // « onglet » désignent des commandes SANS mécanique YAOR (masquées) :
         // l'invite ne cite que l'exécutable.
-        p.fill_rrect(field, RADIUS - 4, th.surface_content);
-        p.stroke_rrect(field, RADIUS - 4, 1, hairline(0x14));
+        p.fill_rrect(field, style.radius - 4, th.surface_content);
+        p.stroke_rrect(field, style.radius - 4, 1, hairline(0x14));
         p.icon(
             Icon::Search,
             field.x + 12,
@@ -349,7 +419,7 @@ impl Palette {
 
         // Rangée de catégories (32) : active = accent.
         for c in Category::ALL {
-            let r = self.category_rect(sw, c);
+            let r = self.category_rect_with(style, sw, c);
             let active = c == self.category;
             let lab = c.label();
             let w = p.text_width(
@@ -416,8 +486,8 @@ impl Palette {
             if sel {
                 // Sélection clavier : teinte accent + filet (convention
                 // du bureau — « la sélection suit le clavier »).
-                p.fill_rrect(*r, 6, tint(th.accent, 0x33));
-                p.stroke_rrect(*r, 6, 1, th.accent);
+                p.fill_rrect(*r, style.row_radius, tint(th.accent, 0x33));
+                p.stroke_rrect(*r, style.row_radius, 1, th.accent);
             }
             let icon = match &item.cmd {
                 Cmd::Workspace(_) | Cmd::Send(_) => Icon::Window,
