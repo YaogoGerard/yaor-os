@@ -189,3 +189,22 @@ while IFS=$'\t' read -r group name version url expected fname; do
     printf '%s\n' "$vendor_cfg" >> "$cfg"
     log "dépendances vendues : $name"
 done < "$MANIFEST"
+
+# --- 4) Dépendances des composants internes (workspace components/) ---------
+#
+# Le Cargo.lock de components/ (compositor + clients + apps natives) tire des
+# crates absentes du Cargo.lock de Smithay : ab_glyph (yaor-terminal),
+# hayro/hayro-syntax (yaor-apps), etc. components/.cargo/config.toml redirige
+# crates.io vers le dossier vendor de l'arbre Smithay : elles doivent donc y
+# être vendues aussi, avec --no-delete pour conserver les crates de Smithay.
+# La commande est lancée depuis $BUILD_DIR (hors du dépôt) pour ne pas relire
+# components/.cargo/config.toml, qui pointe précisément sur ce dossier vendor.
+if [[ -f "$COMPONENTS_DIR/Cargo.toml" && -f "$COMPONENTS_DIR/Cargo.lock" ]]; then
+    section "Vendoring des composants internes YAOR (components/Cargo.lock)"
+    vendor_dir="$BUILD_DIR/work/smithay-0.7.0/vendor"
+    mkdir -p "$vendor_dir"
+    ( cd "$BUILD_DIR" && cargo vendor --locked --no-delete --versioned-dirs \
+        --manifest-path "$COMPONENTS_DIR/Cargo.toml" "$vendor_dir" ) >/dev/null \
+        || die "cargo vendor : échec pour components/ (Cargo.lock ou accès crates.io)"
+    log "dépendances des composants vendues dans $vendor_dir"
+fi

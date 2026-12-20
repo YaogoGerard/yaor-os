@@ -2687,9 +2687,10 @@ phase_rust_coreutils() {
 # --- Phase : composants internes YAOR (Rust) --------------------------------
 # `yaor-install` et `yaor-slot` (ADR-002) : leurs sources vivent dans le dépôt
 # (components/), montées dans le chroot sur /build/components. Ils sont bâtis
-# par la toolchain Rust de l'hôte (ADR-019), hors-ligne (ADR-018) — sans aucune
-# dépendance externe, donc sans vendoring. Les « target/ » et le CARGO_HOME
-# restent sous /build/work, jamais dans le dépôt.
+# par la toolchain Rust de l'hôte (ADR-019), hors-ligne (ADR-018) : Smithay et
+# les dépendances du workspace components/ (dont ab_glyph, hayro/hayro-syntax)
+# sont vendues au téléchargement dans build/work/smithay-0.7.0/vendor. Les
+# « target/ » et le CARGO_HOME restent sous /build/work, jamais dans le dépôt.
 phase_yaor_components() {
     ensure_host_rust
     # Cohérence de version (ADR-022) : le fichier VERSION (version produit,
@@ -2710,7 +2711,7 @@ phase_yaor_components() {
     # Cargo.lock de Smithay ; leurs crates doivent être vendues dans le même
     # dossier (cargo vendor depuis components/Cargo.lock, ADR-018).
     [[ -d "$WORK/smithay-0.7.0/vendor/hayro-0.10.0" && -d "$WORK/smithay-0.7.0/vendor/hayro-syntax-0.10.0" ]] \
-        || die "hayro absent de $WORK/smithay-0.7.0/vendor — dépendance yaor-view (cargo vendor depuis components/Cargo.lock)"
+        || die "hayro absent de $WORK/smithay-0.7.0/vendor — dépendance yaor-view (relancer 01_download.sh pour vendre components/Cargo.lock)"
     log "compilation des composants internes YAOR (yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-desktop, yaor-explorer, yaor-spotlight, yaor-palette, yaor-terminal, yaor-ctl, yaor-config, yaor-settings, yaor-notifyd, yaor-center, yaor-switcher, yaor-calc, yaor-edit, yaor-monitor, yaor-view) version $prodver"
     run chroot_rust "cd /build/components && CARGO_TARGET_DIR=/build/work/yaor-target cargo build --release --locked"
     log "installation de yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-desktop, yaor-explorer, yaor-spotlight, yaor-palette, yaor-terminal, yaor-ctl, yaor-settings, yaor-notifyd, yaor-notify, yaor-center, yaor-switcher, yaor-calc, yaor-edit, yaor-monitor, yaor-view dans /usr/bin"
