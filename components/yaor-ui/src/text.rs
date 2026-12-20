@@ -45,6 +45,9 @@ pub struct GlyphBitmap {
     pub left: i32,
     pub top: i32,
     pub cov: Vec<u8>,
+    /// Glyphe couleur (emoji) : RGBA non prémultiplié `w`×`h` ; `cov` en
+    /// reprend l'alpha.
+    pub color: Option<Vec<u8>>,
 }
 
 impl GlyphBitmap {
@@ -134,13 +137,16 @@ fn word_tag(tag: &str) -> u32 {
 impl Face {
     /// Parse l'entête SFNT et les tables utiles (head, maxp, hhea).
     fn parse(data: &'static [u8]) -> Option<Face> {
-        if data.len() < 12 || rd_u32(data, 0) != 0x0001_0000 {
+        // Collection TrueType (.ttc) : première police ; les offsets de
+        // tables restent absolus depuis le début du fichier.
+        let base = if data.len() >= 16 && rd_u32(data, 0) == 0x7474_6366 { rd_u32(data, 12) as usize } else { 0 };
+        if data.len() < base + 12 || !matches!(rd_u32(data, base), 0x0001_0000 | 0x7472_7565) {
             return None;
         }
-        let num_tables = rd_u16(data, 4) as usize;
+        let num_tables = rd_u16(data, base + 4) as usize;
         let mut tables = HashMap::new();
         for i in 0..num_tables {
-            let rec = 12 + i * 16;
+            let rec = base + 12 + i * 16;
             if rec + 16 > data.len() {
                 return None;
             }
@@ -158,10 +164,15 @@ impl Face {
         let maxp_off = tables.get(&tag_u32(b"maxp"))?.0;
         let num_glyphs = rd_u16(data, maxp_off + 4);
         let hhea_off = tables.get(&tag_u32(b"hhea"))?.0;
-        for req in ["glyf", "loca", "cmap", "hmtx"] {
+        // Face à contours (glyf/loca) ou face bitmap couleur (CBLC/CBDT).
+        let color = tables.contains_key(&word_tag("CBLC")) && tables.contains_key(&word_tag("CBDT"));
+        for req in ["cmap", "hmtx"] {
             if !tables.contains_key(&word_tag(req)) {
                 return None;
             }
+        }
+        if !color && !(tables.contains_key(&word_tag("glyf")) && tables.contains_key(&word_tag("loca"))) {
+            return None;
         }
         Some(Face {
             tables,
@@ -209,9 +220,6 @@ impl Face {
     /// Glyph ID d'un caractère (cmap format 4 BMP, repli format 12).
     fn glyph_id(&self, ch: char) -> u16 {
         let code = ch as u32;
-        if code > 0xFFFF {
-            return 0;
-        }
         let cm = match self.table(b"cmap") {
             Some(c) => c,
             None => return 0,
@@ -227,13 +235,13 @@ impl Face {
             }
             let (plat, enc) = (rd_u16(cm, rec), rd_u16(cm, rec + 2));
             let soff = rd_u32(cm, rec + 4) as usize;
-            let windows = plat == 3 && (enc == 1 || enc == 0);
+            let windows = plat == 3 && (enc == 1 || enc == 0 || enc == 10);
             if !(windows || plat == 0) {
                 continue;
             }
             if soff < cm.len() {
                 match rd_u16(cm, soff) {
-                    4 => {
+                    4 if code <= 0xFFFF => {
                         let g = Self::cmap4(cm, soff, code);
                         if g != 0 {
                             return g;
@@ -647,6 +655,7 @@ fn rasterize(edges: &[Vec<Edge>], size: u32) -> GlyphBitmap {
         left: 0,
         top: 0,
         cov: vec![],
+        color: None,
     };
     let mut minx = f64::INFINITY;
     let mut miny = f64::INFINITY;
@@ -713,7 +722,7 @@ fn rasterize(edges: &[Vec<Edge>], size: u32) -> GlyphBitmap {
             cov[((y as usize) * w as usize) + i] = a;
         }
     }
-    GlyphBitmap { w, h, left, top, cov }
+    GlyphBitmap { w, h, left, top, cov, color: None }
 }
 
 /// Recouvrement horizontal exact d'un span [min(xa,xb), max(xa,xb))
@@ -754,6 +763,78 @@ fn cache() -> &'static Mutex<Cache> {
     CACHE.get_or_init(|| Mutex::new(Cache { glyphs: HashMap::new() }))
 }
 
+/// Polices de repli (symboles, accents rares, grec, cyrillique étendu…)
+/// cherchées sur le système : `YAOR_FALLBACK_FONT` (liste séparée par `:`),
+/// puis DejaVu / Noto usuels. Seules les faces TrueType à contours `glyf`
+/// sont lisibles par ce rastériseur (pas de CFF/OTF ni de TTC).
+static FALLBACKS: OnceLock<Vec<Face>> = OnceLock::new();
+
+fn fallbacks() -> &'static [Face] {
+    FALLBACKS.get_or_init(|| {
+        let mut paths: Vec<String> = std::env::var("YAOR_FALLBACK_FONT")
+            .map(|v| v.split(':').filter(|p| !p.is_empty()).map(String::from).collect())
+            .unwrap_or_default();
+        for p in [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/TTF/DejaVuSans.ttf",
+            "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSansSymbols-Regular.ttf",
+            "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+            "/usr/share/fonts/truetype/wqy/wqy-microhei.ttf",
+            // CJK à contours TrueType (le CFF des Noto CJK n'est pas lisible)
+            "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+            "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf",
+            "/usr/share/fonts/truetype/takao-gothic/TakaoGothic.ttf",
+            "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+            // emoji couleur (bitmap PNG, tables CBDT)
+            "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
+            "/usr/share/fonts/noto/NotoColorEmoji.ttf",
+            "/usr/share/fonts/google-noto-emoji/NotoColorEmoji.ttf",
+        ] {
+            paths.push(p.to_string());
+        }
+        paths
+            .iter()
+            .filter_map(|p| std::fs::read(p).ok())
+            // données gardées pour toute la vie du processus (une seule fois)
+            .filter_map(|d| Face::parse(Box::leak(d.into_boxed_slice())))
+            .collect()
+    })
+}
+
+/// Caractères sans largeur ni dessin : sélecteurs de variante, jointure et
+/// séparateurs de largeur nulle (séquences emoji, ligatures).
+fn zero_width(ch: char) -> bool {
+    matches!(ch as u32, 0x200B..=0x200F | 0x1F3FB..=0x1F3FF | 0x2060 | 0xFE00..=0xFE0F | 0xE0100..=0xE01EF)
+}
+
+/// Face et glyphe à utiliser pour `ch` : la principale, sinon la première
+/// police de repli qui le possède, sinon le glyphe « manquant » principal.
+fn resolve(primary: &'static Face, ch: char) -> (&'static Face, u16) {
+    let gid = primary.glyph_id(ch);
+    if gid != 0 || ch.is_whitespace() || ch.is_control() {
+        return (primary, gid);
+    }
+    // Emoji (plans supplémentaires) : la face couleur passe avant les faces
+    // monochromes (DejaVu, FreeSans… possèdent aussi des smileys en noir).
+    if ch as u32 >= 0x1F000 {
+        for f in fallbacks().iter().filter(|f| f.table(b"CBDT").is_some()) {
+            let g = f.glyph_id(ch);
+            if g != 0 {
+                return (f, g);
+            }
+        }
+    }
+    for f in fallbacks() {
+        let g = f.glyph_id(ch);
+        if g != 0 {
+            return (f, g);
+        }
+    }
+    (primary, gid)
+}
+
 fn face_of(weight: Weight) -> Option<&'static Face> {
     let f = faces().as_ref()?;
     Some(match weight {
@@ -776,7 +857,22 @@ pub fn glyph(ch: char, size: u32, weight: Weight) -> Option<Arc<GlyphBitmap>> {
             .glyphs
             .entry(key)
             .or_insert_with(|| {
-                let gid = face.glyph_id(ch);
+                let (face, gid) = resolve(face, ch);
+                if let (Some(cblc), Some(cbdt)) = (face.table(b"CBLC"), face.table(b"CBDT")) {
+                    // face emoji couleur : bitmap PNG réduit à la taille demandée
+                    let sc = crate::emoji::find(cblc, cbdt, gid).and_then(|raw| crate::emoji::scale(&raw, size));
+                    return Arc::new(match sc {
+                        Some(sc) => GlyphBitmap {
+                            w: sc.w,
+                            h: sc.h,
+                            left: sc.left,
+                            top: sc.top,
+                            cov: sc.rgba.chunks_exact(4).map(|p| p[3]).collect(),
+                            color: Some(sc.rgba),
+                        },
+                        None => GlyphBitmap { w: 0, h: 0, left: 0, top: 0, cov: vec![], color: None },
+                    });
+                }
                 let conts = contours(face, gid, 0);
                 let edges = flatten(&conts, face.scale(size));
                 Arc::new(rasterize(&edges, size))
@@ -805,7 +901,7 @@ pub fn text_width(text: &str, size: u32, weight: Weight) -> i32 {
     let Some(face) = face_of(weight) else {
         return 0;
     };
-    text.chars().map(|ch| face.advance(face.glyph_id(ch), size)).sum()
+    text.chars().filter(|c| !zero_width(*c)).map(|ch| { let (f, g) = resolve(face, ch); f.advance(g, size) }).sum()
 }
 
 /// Même chose avec interlettrage constant `tracking` px (ÉPINGLÉES et
@@ -834,13 +930,16 @@ pub fn draw_text_baseline_tracked(
     let Some(face) = face_of(weight) else { return };
     let mut pen = x0;
     for c in text.chars() {
-        let gid = face.glyph_id(c);
+        if zero_width(c) {
+            continue;
+        }
+        let (rf, gid) = resolve(face, c);
         if let Some(g) = glyph(c, size, weight) {
             if !g.is_empty() {
                 blit_bitmap(canvas, cw, ch, pen + g.left, baseline + g.top, &g, color);
             }
         }
-        pen += face.advance(gid, size) + tracking;
+        pen += rf.advance(gid, size) + tracking;
     }
 }
 
@@ -878,8 +977,11 @@ pub fn draw_text_baseline(
     let Some(face) = face_of(weight) else { return };
     let mut pen = x0;
     for ch in text.chars() {
-        let gid = face.glyph_id(ch);
-        let adv = face.advance(gid, size);
+        if zero_width(ch) {
+            continue;
+        }
+        let (rf, gid) = resolve(face, ch);
+        let adv = rf.advance(gid, size);
         if let Some(g) = glyph(ch, size, weight) {
             if !g.is_empty() {
                 blit_bitmap(canvas, cw, chh, pen + g.left, baseline + g.top, &g, color);
@@ -899,6 +1001,20 @@ fn blit_bitmap(
     g: &GlyphBitmap,
     color: u32,
 ) {
+    if let Some(rgba) = &g.color {
+        for row in 0..g.h {
+            for col in 0..g.w {
+                let o = ((row * g.w + col) * 4) as usize;
+                let a = rgba[o + 3] as f64 / 255.0;
+                // couleur propre au glyphe : u32 B,G,R (octets), pas celle du texte
+                let c = (rgba[o] as u32) << 16 | (rgba[o + 1] as u32) << 8 | rgba[o + 2] as u32;
+                if a > 0.0 {
+                    crate::raster::blend(canvas, cw, chh, x0 + col, y0 + row, c, a);
+                }
+            }
+        }
+        return;
+    }
     for row in 0..g.h {
         for col in 0..g.w {
             let a = g.cov[(row * g.w + col) as usize] as f64 / 255.0;
@@ -950,6 +1066,42 @@ mod tests {
         // é = composite : couverture au-dessus de la x-hauche — h étendue
         let g = glyph('é', 14, Weight::Regular).unwrap();
         assert!(g.w > 4 && g.h > 12, "é {}x{}", g.w, g.h);
+    }
+
+    #[test]
+    fn repli_de_police_pour_les_symboles() {
+        // « ▾ » et « ★ » n'existent pas dans Inter : sans repli, largeur et
+        // dessin viennent du glyphe manquant ; avec DejaVu présent, ils sont
+        // dessinés. Test conditionnel à la présence d'une police de repli.
+        if fallbacks().is_empty() {
+            return;
+        }
+        for ch in ['▾', '★', 'λ'] {
+            let g = glyph(ch, 20, Weight::Regular).expect("glyphe");
+            assert!(g.cov.iter().any(|&c| c > 0), "{ch} dessiné");
+        }
+        assert!(text_width("▾", 20, Weight::Regular) > 4);
+    }
+
+    #[test]
+    fn cjk_et_emoji_couleur_quand_les_polices_sont_la() {
+        let have = |p: &str| std::path::Path::new(p).exists();
+        if have("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc") {
+            let g = glyph('漢', 24, Weight::Regular).expect("glyphe");
+            assert!(g.cov.iter().filter(|&&c| c > 0).count() > 40, "漢 dessiné");
+            assert!(g.color.is_none());
+            assert!(text_width("日本語", 20, Weight::Regular) > 40);
+        }
+        if have("/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf") {
+            let g = glyph('😀', 32, Weight::Regular).expect("glyphe");
+            let rgba = g.color.as_ref().expect("emoji en couleur");
+            assert!(g.w > 20 && g.h > 20, "{}x{}", g.w, g.h);
+            // jaune dominant : R et G élevés, B bas, sur des pixels opaques
+            let yellow = rgba.chunks_exact(4).filter(|p| p[3] > 200 && p[0] > 200 && p[1] > 150 && p[2] < 90).count();
+            assert!(yellow > 100, "pixels jaunes : {yellow}");
+            // séquence : 👍 + sélecteur de variante = largeur d'un seul emoji
+            assert_eq!(text_width("👍\u{FE0F}", 24, Weight::Regular), text_width("👍", 24, Weight::Regular));
+        }
     }
 
     #[test]

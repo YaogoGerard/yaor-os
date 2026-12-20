@@ -17,8 +17,13 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 
+pub mod access;
+pub mod chameleon;
 pub mod edit;
 pub mod presets;
+
+/// Nom posé sur `[theme] name` quand la palette vient du moteur Caméléon.
+pub const CHAMELEON_NAME: &str = "chameleon";
 
 /// Chemins candidats du fichier de configuration (par ordre de
 /// priorité). `default_base_dir` : $XDG_CONFIG_HOME sinon ~/.config.
@@ -352,6 +357,9 @@ pub struct DesktopConfig {
     pub wallpaper: WallpaperConfig,
     pub logo: LogoConfig,
     pub theme: ThemeConfig,
+    pub chameleon: ChameleonConfig,
+    pub accessibility: access::AccessibilityConfig,
+    pub output: std::collections::BTreeMap<String, access::OutputConfig>,
     pub dock: DockConfig,
     pub widget: WidgetConfig,
     pub clients: ClientsConfig,
@@ -445,6 +453,44 @@ pub struct WidgetConfig {
 impl Default for WidgetConfig {
     fn default() -> Self {
         Self { visible: true }
+    }
+}
+
+/// Section `[chameleon]` : palette dérivée du fond d'écran.
+///
+/// Activé, `DesktopConfig::load()` remplace **en mémoire** les couleurs de
+/// `[theme]` par une palette calculée depuis l'image (`wallpaper.path`) :
+/// compositor et tous les outils la reçoivent sans changement de code.
+/// Le fichier de l'utilisateur n'est jamais modifié ; la matière (flou,
+/// rayon, ombre, style verre/plat) reste celle de `[theme]`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ChameleonConfig {
+    /// Palette dérivée du fond d'écran (défaut : oui).
+    pub enabled: bool,
+    /// « auto » (clair si le fond est lumineux) | « dark » | « light ».
+    pub mode: String,
+    /// Accent imposé « #RRGGBB » (vide = couleur dominante du fond).
+    pub accent: String,
+    /// Multiplicateur de saturation de l'accent, 0.0..1.5.
+    pub vibrance: f64,
+}
+
+impl Default for ChameleonConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            mode: "auto".to_string(),
+            accent: String::new(),
+            vibrance: 1.0,
+        }
+    }
+}
+
+impl ThemeConfig {
+    /// Vrai si la palette a été dérivée par le moteur Caméléon.
+    pub fn is_chameleon(&self) -> bool {
+        self.name == CHAMELEON_NAME
     }
 }
 
@@ -575,10 +621,16 @@ impl DesktopConfig {
         toml::from_str(text)
     }
 
-    /// Charge la configuration : premier fichier candidat existant et
-    /// lisible, sinon les défauts compilés. Renvoie aussi le chemin
-    /// trouvé (journal du compositor — préuve QA source du fichier).
-    pub fn load() -> (Self, Option<PathBuf>) {
+    /// Chrome Windows 11 neutre (profil Classique) ? Le Caméléon le
+    /// remplace : la palette suit alors le fond d'écran, la disposition
+    /// Windows 11 reste.
+    pub fn win11_chrome(&self) -> bool {
+        self.profile.name == Some(Profile::Classic) && !self.theme.is_chameleon()
+    }
+
+    /// Charge la configuration **sans** Caméléon : ce que contient
+    /// réellement le fichier (outils d'édition : `yaor-ctl`, Réglages).
+    pub fn load_raw() -> (Self, Option<PathBuf>) {
         for path in candidate_paths() {
             if let Ok(text) = std::fs::read_to_string(&path) {
                 match Self::parse_str(&text) {
@@ -592,6 +644,81 @@ impl DesktopConfig {
         }
         (Self::default(), None)
     }
+
+    /// Charge la configuration : premier fichier candidat existant et
+    /// lisible, sinon les défauts compilés, puis palette Caméléon si
+    /// activée. Renvoie aussi le chemin trouvé (journal — preuve QA).
+    pub fn load() -> (Self, Option<PathBuf>) {
+        let (mut cfg, path) = Self::load_raw();
+        cfg.resolve_chameleon();
+        cfg.resolve_accessibility();
+        (cfg, path)
+    }
+
+    /// Applique le moteur Caméléon (no-op si désactivé). Analyse du fond
+    /// d'écran avec cache disque (clé : chemin + taille + mtime).
+    pub fn resolve_chameleon(&mut self) {
+        if !self.chameleon.enabled {
+            return;
+        }
+        let mode = chameleon::Mode::parse(&self.chameleon.mode);
+        let analysis = wallpaper_analysis(&self.wallpaper.path);
+        let light = chameleon::resolve_light(mode, &analysis);
+        let over = parse_color(&self.chameleon.accent);
+        chameleon::derive(&analysis, light, self.chameleon.vibrance, over).apply(&mut self.theme);
+    }
+}
+
+/// Analyse (avec cache) de l'image de fond ; neutre si absente/illisible.
+pub fn wallpaper_analysis(path: &str) -> chameleon::Analysis {
+    if path.is_empty() {
+        return chameleon::Analysis::NEUTRAL;
+    }
+    let meta = std::fs::metadata(path).ok();
+    let key = meta.as_ref().map(|m| {
+        let mt = m
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        format!("{path}\t{}\t{mt}", m.len())
+    });
+    let cache = cache_path();
+    if let (Some(key), Some(cp)) = (&key, &cache) {
+        if let Ok(text) = std::fs::read_to_string(cp) {
+            let mut lines = text.lines();
+            if lines.next() == Some(key.as_str()) {
+                if let Some(a) = lines.next().and_then(chameleon::Analysis::from_line) {
+                    return a;
+                }
+            }
+        }
+    }
+    let Some(img) = yaor_assets::load_image(std::path::Path::new(path)) else {
+        return chameleon::Analysis::NEUTRAL;
+    };
+    let a = chameleon::analyze_rgba(img.w, img.h, &img.data);
+    if let (Some(key), Some(cp)) = (key, cache) {
+        if let Some(dir) = cp.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let tmp = cp.with_extension(format!("tmp{}", std::process::id()));
+        if std::fs::write(&tmp, format!("{key}\n{}\n", a.to_line())).is_ok() {
+            let _ = std::fs::rename(&tmp, &cp);
+        }
+    }
+    a
+}
+
+fn cache_path() -> Option<PathBuf> {
+    if let Ok(p) = std::env::var("YAOR_CHAMELEON_CACHE") {
+        return if p.is_empty() { None } else { Some(PathBuf::from(p)) };
+    }
+    let base = std::env::var("XDG_CACHE_HOME").map(PathBuf::from).unwrap_or_else(|_| {
+        PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string())).join(".cache")
+    });
+    Some(base.join("yaor").join("chameleon.cache"))
 }
 
 // ---------------------------------------------------------------------------

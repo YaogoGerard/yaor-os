@@ -12,7 +12,7 @@
 // des deux faces incorporées : Regular 400, SemiBold 600).
 
 use crate::glass::Rect;
-use crate::icons::{self, Icon};
+use crate::icons::Icon;
 use crate::paint::{fit_text, wrap_text, Painter};
 use crate::text::{text_height, Weight};
 use crate::theme::{dim, Theme};
@@ -43,6 +43,8 @@ pub fn ease_out(t: f32) -> f32 {
 pub fn hairline(a: u8) -> u32 {
     tint(0x00FF_FFFF, a)
 }
+// Les widgets utilisent `t.hairline(a)` (inverse en thème clair) ; la
+// fonction libre reste pour les appelants sans thème sous la main.
 
 /// Origine y d'un texte centré verticalement dans une boîte de `box_h`.
 fn centered_y(box_h: i32, text_size: u32) -> i32 {
@@ -115,22 +117,22 @@ pub fn button(
         None
     };
     let (bg, fg, border) = match (kind, state) {
-        (_, ButtonState::Disabled) => (t.surface_card, t.text_muted, hairline(0x0A)),
+        (_, ButtonState::Disabled) => (t.surface_card, t.text_muted, t.hairline(0x0A)),
         (ButtonKind::Primary, ButtonState::Pressed) => (dim(t.accent, 0.90), t.panel_bg, 0),
-        (ButtonKind::Primary, ButtonState::Hover) => (icons::mix(t.accent, 0x00FF_FFFF, 0.06), t.panel_bg, 0),
+        (ButtonKind::Primary, ButtonState::Hover) => (t.lift(t.accent, 0.06), t.panel_bg, 0),
         (ButtonKind::Primary, _) => (t.accent, t.panel_bg, 0),
         (ButtonKind::Danger, ButtonState::Pressed) => (dim(t.danger, 0.90), t.panel_bg, 0),
-        (ButtonKind::Danger, ButtonState::Hover) => (icons::mix(t.danger, 0x00FF_FFFF, 0.06), t.panel_bg, 0),
+        (ButtonKind::Danger, ButtonState::Hover) => (t.lift(t.danger, 0.06), t.panel_bg, 0),
         (ButtonKind::Danger, _) => (t.danger, t.panel_bg, 0),
         (ButtonKind::Ghost, ButtonState::Hover) => (tint(t.accent, 0x1F), t.accent, 0),
         (ButtonKind::Ghost, _) => (0, t.accent, 0),
-        (_, ButtonState::Pressed) => (dim(t.surface_card, 0.94), t.text_fg, hairline(0x0A)),
+        (_, ButtonState::Pressed) => (dim(t.surface_card, 0.94), t.text_fg, t.hairline(0x0A)),
         (_, ButtonState::Hover) => (
-            icons::mix(t.surface_card, 0x00FF_FFFF, 0.04),
+            t.lift(t.surface_card, 0.04),
             t.text_fg,
-            hairline(0x14),
+            t.hairline(0x14),
         ),
-        (_, _) => (t.surface_card, t.text_fg, hairline(0x14)),
+        (_, _) => (t.surface_card, t.text_fg, t.hairline(0x14)),
     };
     let (bg, fg, border) = match fade {
         // Les composants absents (0) restent absents — un `tint(0, a)`
@@ -218,7 +220,7 @@ pub fn field(
 ) {
     let r = Rect { x, y, w, h: FIELD_H };
     p.fill_rrect(r, FIELD_RADIUS, t.surface_content);
-    p.stroke_rrect(r, FIELD_RADIUS, 1, if focused { t.accent } else { hairline(0x14) });
+    p.stroke_rrect(r, FIELD_RADIUS, 1, if focused { t.accent } else { t.hairline(0x14) });
     if focused {
         focus_ring(p, t, r, FIELD_RADIUS);
     }
@@ -248,7 +250,7 @@ const GAUGE_KNOB: i32 = 14; // socle : poignée 14
 /// `frac` borné à 0..=1.
 pub fn gauge(p: &mut dyn Painter, t: &Theme, x: i32, y: i32, w: i32, frac: f64) {
     let frac = frac.clamp(0.0, 1.0);
-    p.fill_rrect(Rect { x, y, w, h: GAUGE_RAIL }, 2, hairline(0x12));
+    p.fill_rrect(Rect { x, y, w, h: GAUGE_RAIL }, 2, t.hairline(0x12));
     let fw = ((w as f64) * frac).round() as i32;
     if fw > 0 {
         p.fill_rrect(Rect { x, y, w: fw, h: GAUGE_RAIL }, 2, t.accent);
@@ -260,7 +262,7 @@ pub fn gauge(p: &mut dyn Painter, t: &Theme, x: i32, y: i32, w: i32, frac: f64) 
 /// reste visible.
 pub fn slider(p: &mut dyn Painter, t: &Theme, x: i32, y: i32, w: i32, frac: f64, off: bool) {
     let frac = frac.clamp(0.0, 1.0);
-    p.fill_rrect(Rect { x, y, w, h: GAUGE_RAIL }, 2, hairline(0x12));
+    p.fill_rrect(Rect { x, y, w, h: GAUGE_RAIL }, 2, t.hairline(0x12));
     let fw = ((w as f64) * frac).round() as i32;
     let fill = if off { dim(t.text_gray, 0.55) } else { t.accent };
     if fw > 0 {
@@ -364,13 +366,13 @@ pub fn menu(
     let r = Rect { x, y, w, h };
     p.shadow(r, 10, 10, 6, tint(0x00_00_00, 0xB3));
     p.fill_rrect(r, 10, t.surface_elevated);
-    p.stroke_rrect(r, 10, 1, hairline(0x0A));
+    p.stroke_rrect(r, 10, 1, t.hairline(0x0A));
     let mut iy = y + MENU_PAD;
     for (i, e) in entries.iter().enumerate() {
         match e {
             MenuEntry::Sep => {
                 let sx = x + MENU_PAD + 4;
-                p.fill_rect(Rect { x: sx, y: iy + 4, w: w - 2 * (MENU_PAD + 4), h: 1 }, hairline(0x0A));
+                p.fill_rect(Rect { x: sx, y: iy + 4, w: w - 2 * (MENU_PAD + 4), h: 1 }, t.hairline(0x0A));
                 iy += 9;
             }
             MenuEntry::Row(row) => {
@@ -455,7 +457,7 @@ pub fn dialog(p: &mut dyn Painter, t: &Theme, x: i32, y: i32, w: i32, h: i32, ti
     let r = Rect { x, y, w, h };
     p.shadow(r, 16, 20, 10, tint(0x00_00_00, 0xD9));
     p.fill_rrect(r, DIALOG_RADIUS, t.surface_elevated);
-    p.stroke_rrect(r, DIALOG_RADIUS, 1, hairline(0x0A));
+    p.stroke_rrect(r, DIALOG_RADIUS, 1, t.hairline(0x0A));
     p.text(title, x + DIALOG_PAD, y + DIALOG_PAD, DIALOG_TITLE, Weight::Bold, t.text_fg);
     Rect {
         x: x + DIALOG_PAD,
@@ -689,7 +691,7 @@ pub fn table_header(
         }
     }
     // Filet sous l'en-tête (séparation contenu/chrome).
-    p.fill_rect(Rect { x, y: y + TABLE_HEADER_H - 1, w, h: 1 }, hairline(0x14));
+    p.fill_rect(Rect { x, y: y + TABLE_HEADER_H - 1, w, h: 1 }, t.hairline(0x14));
     rects
 }
 
@@ -746,7 +748,7 @@ pub fn table_row(
             w: (w - 2 * TABLE_CELL_PAD).max(1),
             h: 1,
         },
-        hairline(0x0A),
+        t.hairline(0x0A),
     );
 }
 
@@ -793,7 +795,7 @@ pub fn popover(
     let r = Rect { x, y, w, h };
     p.shadow(r, POPOVER_RADIUS, 44, 18, tint(0x00_00_00, 0xB3));
     p.fill_rrect(r, POPOVER_RADIUS, t.surface_elevated);
-    p.stroke_rrect(r, POPOVER_RADIUS, 1, hairline(0x0A));
+    p.stroke_rrect(r, POPOVER_RADIUS, 1, t.hairline(0x0A));
     // Flèche solidaire de la carte, vers le déclencheur : trois marches de
     // 2 px (12 large côté carte → 4 côté pointe), 12 × 6 (planche 10).
     let surf = t.surface_elevated;
@@ -859,7 +861,7 @@ pub fn popover(
     }
     // Filets d'en-tête et de pied (chrome du popover).
     if h > POPOVER_HEADER_H + POPOVER_FOOTER_H {
-        p.fill_rect(Rect { x: x + 1, y: y + POPOVER_HEADER_H, w: w - 2, h: 1 }, hairline(0x0A));
+        p.fill_rect(Rect { x: x + 1, y: y + POPOVER_HEADER_H, w: w - 2, h: 1 }, t.hairline(0x0A));
         p.fill_rect(
             Rect {
                 x: x + 1,
@@ -867,7 +869,7 @@ pub fn popover(
                 w: w - 2,
                 h: 1,
             },
-            hairline(0x0A),
+            t.hairline(0x0A),
         );
     }
     r

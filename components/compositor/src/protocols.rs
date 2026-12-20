@@ -231,7 +231,106 @@ impl XdgSystemBellHandler for Yaor {
         // Pas encore de moteur de lecture audio côté compositor : la
         // cloche est acceptée et journalisée plutôt que refusée.
         tracing::debug!("cloche système demandée");
+        // Son du thème XDG, hors boucle principale (processus enfant).
+        yaor_sys::sound::play_event("bell");
     }
 }
 
 smithay::delegate_xdg_system_bell!(Yaor);
+
+// ---------------------------------------------------------------------------
+// Méthodes de saisie (text-input-v3 ↔ input-method-v2) : clavier virtuel,
+// saisie CJK / emoji (fcitx5, ibus…). Les applications parlent text-input ;
+// le moteur de saisie parle input-method et reçoit un grab clavier — il voit
+// donc TOUTES les frappes. Le global input-method n'est donc offert qu'aux
+// binaires d'une liste blanche (`ime_allowed`), jamais à un client quelconque.
+// ---------------------------------------------------------------------------
+
+/// Programmes autorisés à devenir méthode de saisie (nom du binaire, sans
+/// chemin). Extensible via `YAOR_IME_ALLOW` (liste séparée par des virgules).
+pub fn ime_allowed(exe: &str, extra: &str) -> bool {
+    const BUILTIN: [&str; 9] = [
+        "fcitx5",
+        "fcitx",
+        "ibus-daemon",
+        "ibus-engine-simple",
+        "ibus-engine-anthy",
+        "ibus-engine-hangul",
+        "ibus-ui-gtk3",
+        "maliit-server",
+        "yaor-ime",
+    ];
+    let exe = exe.trim();
+    if exe.is_empty() || exe.contains('/') {
+        return false;
+    }
+    BUILTIN.contains(&exe) || extra.split(',').map(str::trim).any(|e| !e.is_empty() && e == exe)
+}
+
+/// Binaire du processus client (via /proc/<pid>/exe), si lisible.
+pub(crate) fn client_exe(client: &smithay::reexports::wayland_server::Client, dh: &smithay::reexports::wayland_server::DisplayHandle) -> Option<String> {
+    let cred = client.get_credentials(dh).ok()?;
+    let exe = std::fs::read_link(format!("/proc/{}/exe", cred.pid)).ok()?;
+    exe.file_name().map(|n| n.to_string_lossy().trim_end_matches(" (deleted)").to_string())
+}
+
+pub fn input_method_filter(dh: smithay::reexports::wayland_server::DisplayHandle) -> impl Fn(&smithay::reexports::wayland_server::Client) -> bool + Send + Sync + 'static {
+    move |client| {
+        let extra = std::env::var("YAOR_IME_ALLOW").unwrap_or_default();
+        match client_exe(client, &dh) {
+            Some(exe) => {
+                let ok = ime_allowed(&exe, &extra);
+                if !ok {
+                    tracing::debug!("input-method refusé à « {exe} » (hors liste blanche)");
+                }
+                ok
+            }
+            None => false,
+        }
+    }
+}
+
+impl smithay::wayland::input_method::InputMethodHandler for Yaor {
+    fn new_popup(&mut self, surface: smithay::wayland::input_method::PopupSurface) {
+        let _ = self.popups.track_popup(smithay::desktop::PopupKind::from(surface));
+    }
+
+    fn dismiss_popup(&mut self, surface: smithay::wayland::input_method::PopupSurface) {
+        if let Some(parent) = surface.get_parent().map(|p| p.surface.clone()) {
+            let _ = smithay::desktop::PopupManager::dismiss_popup(
+                &parent,
+                &smithay::desktop::PopupKind::from(surface),
+            );
+        }
+    }
+
+    fn popup_repositioned(&mut self, _surface: smithay::wayland::input_method::PopupSurface) {}
+
+    fn parent_geometry(&self, parent: &WlSurface) -> smithay::utils::Rectangle<i32, smithay::utils::Logical> {
+        self.space
+            .elements()
+            .find(|w| w.wl_surface().is_some_and(|s| &*s == parent))
+            .and_then(|w| self.space.element_geometry(w))
+            .unwrap_or_default()
+    }
+}
+
+smithay::delegate_input_method_manager!(Yaor);
+smithay::delegate_text_input_manager!(Yaor);
+
+#[cfg(test)]
+mod ime_tests {
+    use super::ime_allowed;
+
+    #[test]
+    fn liste_blanche_des_methodes_de_saisie() {
+        assert!(ime_allowed("fcitx5", ""));
+        assert!(ime_allowed("ibus-daemon", ""));
+        assert!(!ime_allowed("firefox", ""), "un navigateur ne lit pas le clavier");
+        assert!(!ime_allowed("", ""));
+        assert!(!ime_allowed("/usr/bin/fcitx5", ""), "nom nu uniquement");
+        assert!(!ime_allowed("fcitx5-evil", ""));
+        assert!(ime_allowed("mon-ime", "autre, mon-ime"));
+        assert!(!ime_allowed("mon-ime", " ,"));
+    }
+}

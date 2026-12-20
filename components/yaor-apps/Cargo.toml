@@ -1,0 +1,38 @@
+# yaor-apps — applications natives du bureau YAOR : calculatrice, éditeur
+# de texte, moniteur système, visionneuse d'images (PNG/JPEG).
+# Toutes suivent le thème (Caméléon compris) via yaor-app.
+[package]
+name = "yaor-apps"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "yaor_apps"
+
+[[bin]]
+name = "yaor-calc"
+path = "src/bin/yaor-calc.rs"
+[[bin]]
+name = "yaor-edit"
+path = "src/bin/yaor-edit.rs"
+[[bin]]
+name = "yaor-monitor"
+path = "src/bin/yaor-monitor.rs"
+[[bin]]
+name = "yaor-view"
+path = "src/bin/yaor-view.rs"
+
+[dependencies]
+libc = "0.2"
+yaor-app = { path = "../yaor-app" }
+yaor-ui = { path = "../yaor-ui" }
+yaor-sys = { path = "../yaor-sys" }
+yaor-assets = { path = "../yaor-assets" }
+
+# Rendu PDF 100 % Rust (aucune bibliothèque système). ATTENTION build hors
+# ligne : ces crates (et leurs dépendances) doivent être ajoutées au dossier
+# vendored de l'arbre Smithay (`cargo vendor`).
+hayro = "0.10"
+hayro-syntax = "0.10"

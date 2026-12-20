@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Calculatrice
+GenericName=Calculatrice scientifique
+Comment=Calculatrice scientifique
+Exec=yaor-calc
+Icon=accessories-calculator
+Terminal=false
+Categories=Utility;Calculator;
+StartupNotify=true
+

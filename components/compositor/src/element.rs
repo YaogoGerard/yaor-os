@@ -372,6 +372,18 @@ where
     ) -> Vec<C> {
         let window_bbox = SpaceElement::bbox(&self.0);
 
+        // Glissement vers la nouvelle position (re-tuilage, échange
+        // maître/pile) : décalage visuel calculé une fois par image par
+        // `pacing::tick_slides` ; on ne fait que l'appliquer. La fenêtre
+        // part de là où elle était à l'écran et rejoint sa place réelle.
+        {
+            let off = self.decoration_state().slide_off;
+            if off != (0, 0) {
+                location.x += (off.0 as f64 * scale.x).round() as i32;
+                location.y += (off.1 as f64 * scale.y).round() as i32;
+            }
+        }
+
         // Animation d'ouverture « fade-scale » (spec d'enrichissement § 2) :
         // fondu + échelle 0.95 → 1.0 autour du centre, ease-out, durée
         // `[theme] anim_ms` (0 = aucune). L'horloge démarre au premier rendu

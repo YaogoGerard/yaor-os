@@ -144,6 +144,8 @@ struct SurfaceData {
     dmabuf_feedback: Option<SurfaceDmabufFeedback>,
     last_presentation_time: Option<Time<Monotonic>>,
     vblank_throttle_timer: Option<RegistrationToken>,
+    /// Modes DRM annoncés par le connecteur (changement de mode à chaud).
+    drm_modes: Vec<smithay::reexports::drm::control::Mode>,
 }
 
 impl Drop for SurfaceData {
@@ -181,7 +183,7 @@ pub struct UdevData {
     primary_gpu: DrmNode,
     gpus: GpuManager<GbmGlesBackend<GlesRenderer, DrmDeviceFd>>,
     backends: HashMap<DrmNode, BackendData>,
-    pointer_image: MemoryRenderBuffer,
+    pub(crate) pointer_image: MemoryRenderBuffer,
     pointer_element: PointerElement,
     clock: smithay::utils::Clock<Monotonic>,
     pub session: LibSeatSession,
@@ -377,7 +379,9 @@ pub fn run_udev() {
         GpuManager::new(GbmGlesBackend::with_context_priority(ContextPriority::High))
             .unwrap();
 
-    let pointer_image = crate::render::CursorImage::arrow_static();
+    let pointer_image = crate::render::CursorImage::arrow_scaled(
+        crate::config::get().accessibility.cursor_scale_clamped(),
+    );
     let mut pointer_element = PointerElement::default();
     pointer_element.set_buffer(pointer_image.clone());
 
@@ -654,6 +658,7 @@ pub fn run_udev() {
             if crate::config::RELOAD_REQUESTED.swap(false, Ordering::SeqCst) {
                 let avant = crate::config::get().profile.name;
                 crate::config::reload();
+                crate::outputs::reapply(&mut state);
                 crate::policy::recompute(&mut state);
                 // Les clients Wayland génériques suivent aussi le profil :
                 // seuls les espaces actifs restent visibles hors tiling.
@@ -670,6 +675,8 @@ pub fn run_udev() {
                 // nouveau profil — dock lancé/terminé au passage.
                 state.launcher.reconcile(&state.socket_name, avant);
             }
+            // Captures d'écran demandées (wlr-screencopy).
+            process_screencopy(&mut state);
             // Re-tile périodique (v0.5 maître+pile : fenêtres nouvelles
             // ou mortes ; en cascade : no-op — v0.4 inchangé).
             crate::policy::recompute(&mut state);
@@ -944,11 +951,36 @@ impl Yaor {
             .and_then(|info| info.model())
             .unwrap_or_else(|| "Unknown".into());
 
-        let mode_id = connector
+        // Configuration `[output.NOM]` : mode demandé, échelle, rotation,
+        // position, extinction (yaor_config::access::plan, testé).
+        let avail: Vec<yaor_config::access::ModeInfo> = connector
+            .modes()
+            .iter()
+            .map(|m| {
+                let wm = WlMode::from(*m);
+                (wm.size.w, wm.size.h, wm.refresh)
+            })
+            .collect();
+        let plan = crate::outputs::plan_for(&output_name, &avail);
+        let output_name_log = output_name.clone();
+        if !plan.enabled {
+            info!("écran {} éteint par la configuration", output_name);
+            return;
+        }
+        let preferred_id = connector
             .modes()
             .iter()
             .position(|mode| mode.mode_type().contains(ModeTypeFlags::PREFERRED))
             .unwrap_or(0);
+        let mode_id = plan
+            .mode
+            .and_then(|want| {
+                connector.modes().iter().position(|m| {
+                    let wm = WlMode::from(*m);
+                    (wm.size.w, wm.size.h, wm.refresh) == want
+                })
+            })
+            .unwrap_or(preferred_id);
 
         let drm_mode = connector.modes()[mode_id];
         let wl_mode = WlMode::from(drm_mode);
@@ -965,15 +997,21 @@ impl Yaor {
         );
         let global = output.create_global::<Yaor>(&self.display_handle);
 
-        // Position en cascade à droite de la dernière sortie.
+        // Position : explicite (`position = "X,Y"`) sinon en cascade à droite
+        // de la dernière sortie (largeurs logiques, échelle comprise).
         let x = self
             .space
             .outputs()
             .fold(0, |acc, o| acc + self.space.output_geometry(o).unwrap().size.w);
-        let position = (x, 0).into();
+        let position = plan.position.unwrap_or((x, 0)).into();
 
-        output.set_preferred(wl_mode);
-        output.change_current_state(Some(wl_mode), None, None, Some(position));
+        output.set_preferred(WlMode::from(connector.modes()[preferred_id]));
+        output.change_current_state(
+            Some(wl_mode),
+            Some(crate::outputs::transform_of(plan.transform)),
+            Some(smithay::output::Scale::Fractional(plan.scale)),
+            Some(position),
+        );
         self.space.map_output(&output, position);
 
         output
@@ -1006,6 +1044,21 @@ impl Yaor {
             }
         };
 
+        // VRR demandé par `[output.NOM] vrr = true` : seulement si le pilote
+        // l'annonce (sinon journal, aucun effet — jamais d'échec bloquant).
+        if plan.vrr {
+            let conn = connector.handle();
+            drm_output.with_compositor(|c| match c.vrr_supported(conn) {
+                Ok(smithay::backend::drm::VrrSupport::NotSupported) | Err(_) => {
+                    warn!("écran {} : VRR demandé mais non pris en charge", output_name_log);
+                }
+                Ok(_) => match c.use_vrr(true) {
+                    Ok(()) => info!("écran {} : VRR activé", output_name_log),
+                    Err(e) => warn!("écran {} : VRR refusé : {}", output_name_log, e),
+                },
+            });
+        }
+
         let render_node_for_feedback = device.render_node;
         let dmabuf_feedback = drm_output.with_compositor(|compositor| {
             get_surface_dmabuf_feedback(
@@ -1026,6 +1079,7 @@ impl Yaor {
             dmabuf_feedback,
             last_presentation_time: None,
             vblank_throttle_timer: None,
+            drm_modes: connector.modes().to_vec(),
         };
 
         device.surfaces.insert(crtc, surface);
@@ -1423,6 +1477,11 @@ impl Yaor {
                 lock_surface,
             );
             trace!(elapsed = ?start.elapsed(), "rendu de surface");
+            // Régulateur de cadence : coût de l'image vs budget de l'écran.
+            crate::pacing::record_frame(
+                start.elapsed(),
+                output.current_mode().map(|m| m.refresh).unwrap_or(0),
+            );
 
             (result, surface.dmabuf_feedback.clone())
         };
@@ -1708,4 +1767,168 @@ fn session_seat_vt(sid: &str) -> Option<(String, String)> {
     }
     let vt = field("VTNR=").unwrap_or_default();
     Some((seat, vt))
+}
+
+/// Change le mode d'une sortie à chaud (`[output.NOM] mode = …` rechargé au
+/// SIGHUP) : modeset DRM au prochain rendu, puis état Wayland mis à jour.
+/// `false` si la sortie n'est pas DRM, si le mode n'existe pas, ou s'il est
+/// déjà en place ; en cas d'échec du pilote, l'ancien mode reste actif.
+pub fn apply_output_mode(
+    state: &mut crate::state::Yaor,
+    output: &Output,
+    want: (i32, i32, i32),
+) -> bool {
+    let Some(id) = output.user_data().get::<UdevOutputId>().map(|i| (i.device_id, i.crtc)) else {
+        return false;
+    };
+    if output.current_mode().is_some_and(|m| (m.size.w, m.size.h, m.refresh) == want) {
+        return false;
+    }
+    let Some(bd) = state.backend_data.as_mut() else { return false };
+    let Some(surf) = bd.backends.get_mut(&id.0).and_then(|b| b.surfaces.get_mut(&id.1)) else {
+        return false;
+    };
+    let Some(mode) = surf
+        .drm_modes
+        .iter()
+        .copied()
+        .find(|m| {
+            let w = WlMode::from(*m);
+            (w.size.w, w.size.h, w.refresh) == want
+        })
+    else {
+        return false;
+    };
+    match surf.drm_output.with_compositor(|c| c.use_mode(mode)) {
+        Ok(()) => {
+            output.change_current_state(Some(WlMode::from(mode)), None, None, None);
+            info!("écran {} : mode {}x{}@{} mHz", output.name(), want.0, want.1, want.2);
+            true
+        }
+        Err(e) => {
+            warn!("écran {} : changement de mode refusé : {}", output.name(), e);
+            false
+        }
+    }
+}
+
+/// Traite les demandes wlr-screencopy en attente (appelé par la boucle
+/// principale). Chaque copie rend la sortie hors écran avec le même
+/// assemblage d'éléments que l'affichage, lit les pixels, les écrit dans le
+/// tampon shm du client puis signale `ready` — ou `failed`.
+pub fn process_screencopy(state: &mut crate::state::Yaor) {
+    if state.screencopy.pending.is_empty() {
+        return;
+    }
+    let pending = std::mem::take(&mut state.screencopy.pending);
+    for p in pending {
+        use smithay::reexports::wayland_server::Resource;
+        if !p.frame.is_alive() || !p.buffer.is_alive() {
+            continue;
+        }
+        match capture_to_shm(state, &p) {
+            Ok(()) => {
+                let now = state
+                    .backend_data
+                    .as_ref()
+                    .map(|b| std::time::Duration::from(b.clock.now()))
+                    .unwrap_or_default();
+                let secs = now.as_secs();
+                p.frame.flags(smithay::reexports::wayland_protocols_wlr::screencopy::v1::server::zwlr_screencopy_frame_v1::Flags::empty());
+                p.frame.ready((secs >> 32) as u32, secs as u32, now.subsec_nanos());
+            }
+            Err(e) => {
+                warn!("capture d'écran échouée : {}", e);
+                p.frame.failed();
+            }
+        }
+    }
+}
+
+fn capture_to_shm(
+    state: &mut crate::state::Yaor,
+    p: &crate::screencopy::Pending,
+) -> Result<(), String> {
+    use smithay::backend::renderer::{damage::OutputDamageTracker, Bind, ExportMem, Offscreen, TextureMapping};
+    use smithay::utils::{Buffer as BufferCoords, Rectangle as Rect, Size};
+
+    let id = p
+        .output
+        .user_data()
+        .get::<UdevOutputId>()
+        .map(|i| (i.device_id, i.crtc))
+        .ok_or("sortie non DRM")?;
+    let locked = state.locked;
+    let lock_surface = state
+        .lock_surfaces
+        .iter()
+        .find(|(o, surface)| o == &p.output && surface.alive())
+        .map(|(_, s)| s.clone());
+    let backend = state.backend_data.as_mut().ok_or("pas de backend")?;
+    let primary = backend.primary_gpu;
+    let render_node = backend
+        .backends
+        .get(&id.0)
+        .and_then(|b| b.surfaces.get(&id.1))
+        .and_then(|s| s.render_node)
+        .unwrap_or(primary);
+    let mut multi = backend
+        .gpus
+        .single_renderer(&render_node)
+        .map_err(|e| format!("renderer : {e}"))?;
+    let gles: &mut GlesRenderer = multi.as_mut();
+
+    let (elements, clear) = crate::render::output_elements::<GlesRenderer>(
+        &p.output,
+        &state.space,
+        &state.closing,
+        Vec::new(),
+        locked,
+        lock_surface.as_ref(),
+        gles,
+    );
+    let (ow, oh) = crate::screencopy::output_pixel_size(&p.output).ok_or("sortie sans mode")?;
+    let mut tex = Offscreen::<gles::GlesTexture>::create_buffer(
+        gles,
+        smithay::backend::allocator::Fourcc::Abgr8888,
+        Size::<i32, BufferCoords>::from((ow, oh)),
+    )
+    .map_err(|e| format!("tampon hors écran : {e}"))?;
+    let mut target = gles.bind(&mut tex).map_err(|e| format!("bind : {e}"))?;
+    let mut tracker = OutputDamageTracker::from_output(&p.output);
+    let result = tracker
+        .render_output(gles, &mut target, 0, &elements, clear)
+        .map_err(|e| format!("rendu : {e}"))?;
+    let _ = result.sync.wait();
+
+    let region = Rect::<i32, BufferCoords>::new(
+        (p.region.loc.x, p.region.loc.y).into(),
+        (p.region.size.w, p.region.size.h).into(),
+    );
+    let mapping = gles
+        .copy_framebuffer(&target, region, smithay::backend::allocator::Fourcc::Abgr8888)
+        .map_err(|e| format!("lecture : {e}"))?;
+    let flipped = mapping.flipped();
+    let bytes = gles.map_texture(&mapping).map_err(|e| format!("map : {e}"))?;
+    let (w, h) = (p.region.size.w as usize, p.region.size.h as usize);
+    if bytes.len() < w * h * 4 {
+        return Err("lecture incomplète".into());
+    }
+
+    smithay::wayland::shm::with_buffer_contents_mut(&p.buffer, |ptr, len, meta| {
+        let (stride, off) = (meta.stride as usize, meta.offset as usize);
+        if meta.width as usize != w || meta.height as usize != h || off + stride * h > len || stride < w * 4 {
+            return Err("tampon incompatible".to_string());
+        }
+        for y in 0..h {
+            let sy = crate::screencopy::source_row(y, h, flipped);
+            let src = &bytes[sy * w * 4..(sy + 1) * w * 4];
+            // SAFETY : la ligne [off + y*stride, +w*4) est dans le tampon (vérifié).
+            let dst = unsafe { std::slice::from_raw_parts_mut(ptr.add(off + y * stride), w * 4) };
+            crate::screencopy::rgba_to_bgrx_row(src, dst);
+        }
+        Ok(())
+    })
+    .map_err(|e| format!("shm : {e}"))??;
+    Ok(())
 }

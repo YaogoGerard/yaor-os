@@ -82,11 +82,20 @@ impl CursorImage {
     /// anti-aliasés (supersampling 3x3) — lisible sur fond clair du
     /// bureau comme sur les fenêtres sombres. 24x24, détectable sur
     /// screendump (QA).
+    #[allow(dead_code)]
     pub fn arrow_static() -> MemoryRenderBuffer {
-        const W: i32 = 24;
-        const H: i32 = 24;
+        Self::arrow_scaled(1.0)
+    }
+
+    /// Même flèche à l'échelle `k` (1.0..3.0, accessibilité `cursor_scale`).
+    #[allow(non_snake_case)]
+    pub fn arrow_scaled(k: f64) -> MemoryRenderBuffer {
+        let k = k.clamp(1.0, 3.0);
+        let W: i32 = (24.0 * k).round() as i32;
+        let H: i32 = W;
+        let outline = k.round().max(1.0);
         /// Silhouette (sens horaire depuis la pointe) — échelle 24 px.
-        const POLY: [(f64, f64); 7] = [
+        const BASE: [(f64, f64); 7] = [
             (0.0, 0.0),   // pointe (hotspot)
             (0.0, 17.0),  // bord gauche descendant
             (4.5, 13.0),  // encoche : remontée
@@ -96,10 +105,12 @@ impl CursorImage {
             (13.0, 12.0), // vers la diagonale
         ];
 
+        let poly: Vec<(f64, f64)> = BASE.iter().map(|(x, y)| (x * k, y * k)).collect();
+        let POLY = &poly;
         // Point dans le polygone (ray casting) — pointe en (0,0) :
         // les échantillons exactement sur les arêtes gauche/haut
         // comptent dedans (le contour noir les couvre).
-        fn inside(px: f64, py: f64) -> bool {
+        fn inside(POLY: &[(f64, f64)], px: f64, py: f64) -> bool {
             let mut hit = false;
             let mut i = 0;
             let mut j = POLY.len() - 1;
@@ -129,7 +140,7 @@ impl CursorImage {
                     for sx in 0..SS {
                         let sxp = x as f64 + (sx as f64 + 0.5) / SS as f64;
                         let syp = y as f64 + (sy as f64 + 0.5) / SS as f64;
-                        if inside(sxp, syp) {
+                        if inside(POLY, sxp, syp) {
                             inside_n += 1;
                         }
                     }
@@ -144,9 +155,9 @@ impl CursorImage {
                 let mut edge_n = 0;
                 'outer: for dy in -1..=1 {
                     for dx in -1..=1 {
-                        let sxp = x as f64 + 0.5 + dx as f64;
-                        let syp = y as f64 + 0.5 + dy as f64;
-                        if !inside(sxp, syp) {
+                        let sxp = x as f64 + 0.5 + dx as f64 * outline;
+                        let syp = y as f64 + 0.5 + dy as f64 * outline;
+                        if !inside(POLY, sxp, syp) {
                             edge_n += 1;
                             break 'outer;
                         }
@@ -524,7 +535,8 @@ pub fn output_elements<R>(
             if alpha <= 0.0 {
                 continue;
             }
-            let loc_f = Point::<f64, Physical>::from((ghost.loc.x as f64, ghost.loc.y as f64));
+            let slide_x = ghost.exit_dx.map(|dx| dx as f64 * k as f64).unwrap_or(0.0);
+            let loc_f = Point::<f64, Physical>::from((ghost.loc.x as f64 + slide_x, ghost.loc.y as f64));
             let center = Point::<i32, Physical>::from((
                 ghost.loc.x + ghost.size.w / 2,
                 ghost.loc.y + ghost.size.h / 2,
@@ -539,7 +551,7 @@ pub fn output_elements<R>(
                 Kind::Unspecified,
             );
             let Ok(elem) = elem else { continue };
-            let k_scale = crate::glass::close_scale(k);
+            let k_scale = if ghost.exit_dx.is_some() { 1.0 } else { crate::glass::close_scale(k) };
             let elem = if k_scale >= 1.0 {
                 crate::element::WindowRenderElement::Memory(elem)
             } else {
@@ -551,6 +563,10 @@ pub fn output_elements<R>(
         }
         crate::glass::note_animation(anim_ms > 0 && active);
     }
+
+    // Glissements de fenêtres : un pas par image, avant de construire les
+    // éléments (voir pacing.rs).
+    crate::pacing::tick_slides(space);
 
     let scale = Scale::from(output.current_scale().fractional_scale());
     let scale_i = Scale::from(scale.x.round() as i32);

@@ -251,7 +251,7 @@ impl Desktop {
         let (cfg, _src) = yaor_config::DesktopConfig::load();
         let visible = desktop_visible(cfg.profile.name);
         // Classique : palette Windows 11 neutre pour le menu contextuel.
-        self.theme = if matches!(cfg.profile.name, Some(yaor_config::Profile::Classic)) {
+        self.theme = if cfg.win11_chrome() {
             Theme::WIN11
         } else {
             Theme::from_config(&cfg.theme)
@@ -937,7 +937,7 @@ fn main() -> std::process::ExitCode {
         compositor,
         layer_shell,
         layer,
-        theme: if matches!(cfg.profile.name, Some(yaor_config::Profile::Classic)) {
+        theme: if cfg.win11_chrome() {
             Theme::WIN11
         } else {
             Theme::from_config(&cfg.theme)

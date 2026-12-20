@@ -5,6 +5,7 @@
 //! machine sans batterie, sans rétroéclairage ou sans `amixer` renvoie
 //! `None`, et l'interface masque simplement le contrôle correspondant.
 
+pub mod sound;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 

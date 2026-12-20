@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Moniteur système
+GenericName=Processeur, mémoire, processus
+Comment=Processeur, mémoire, processus
+Exec=yaor-monitor
+Icon=utilities-system-monitor
+Terminal=false
+Categories=System;Monitor;
+StartupNotify=true
+

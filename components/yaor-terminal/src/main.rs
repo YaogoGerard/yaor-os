@@ -56,7 +56,7 @@ use wayland_client::{
 use yaor_config::Profile;
 use yaor_ui::{CpuPainter, Painter};
 
-use vt::{Vt, DEFAULT_BG, SELECTION_BG};
+use vt::{Vt, DEFAULT_BG};
 
 /// Style du terminal selon le profil : marge intérieure et fond.
 /// Classique : fond `#17171D` (surface fenêtre, pad 8) ; macOS-like :
@@ -82,6 +82,34 @@ impl ShellStyle {
                 pad: PAD,
                 bg: DEFAULT_BG,
             },
+        }
+    }
+}
+
+impl ShellStyle {
+    /// Style du profil ; avec le Caméléon, le fond vient de la palette
+    /// dérivée du fond d'écran (même rôle de surface que dans le profil).
+    fn for_config(cfg: &yaor_config::DesktopConfig) -> Self {
+        let mut s = Self::for_profile(cfg.profile.name);
+        if cfg.theme.is_chameleon() {
+            let th = yaor_ui::Theme::from_config(&cfg.theme);
+            s.bg = match cfg.profile.name {
+                Some(Profile::Macos) => th.surface_content,
+                Some(Profile::Tiling) => th.panel_bg,
+                _ => th.surface,
+            };
+        }
+        s
+    }
+
+    /// Couleurs du terminal : palette ANSI accordée au thème avec le
+    /// Caméléon, valeurs d'usine sinon.
+    fn colors(&self, cfg: &yaor_config::DesktopConfig) -> vt::Colors {
+        if cfg.theme.is_chameleon() {
+            let th = yaor_ui::Theme::from_config(&cfg.theme);
+            vt::Colors::from_theme(self.bg, th.text_fg, th.accent, th.light)
+        } else {
+            vt::Colors::DEFAULT
         }
     }
 }
@@ -227,7 +255,13 @@ impl App {
     fn reload(&mut self) {
         let (cfg, _) = yaor_config::DesktopConfig::load();
         self.profile = cfg.profile.name;
-        self.style = ShellStyle::for_profile(cfg.profile.name);
+        self.style = ShellStyle::for_config(&cfg);
+        // Couleurs à chaud : le contenu déjà affiché suit le nouveau thème.
+        let (old, new) = (vt::colors(), self.style.colors(&cfg));
+        if old != new {
+            vt::set_colors(new);
+            self.term.grid.retheme(&old, &new);
+        }
         eprintln!(
             "{PROG}: [{:.3}] profil : {}",
             uptime(),
@@ -345,7 +379,7 @@ fn paint(
             // Sélection (palier 2) : bleu planche sous le glyphe.
             let selected = term.grid.sel_has(doc, x);
             if selected {
-                cpu.fill_rect(rect, SELECTION_BG);
+                cpu.fill_rect(rect, vt::colors().selection);
             } else if cell_bg != bg || cell.inverse {
                 // Fond de cellule seulement s'il diffère du fond global.
                 cpu.fill_rect(rect, cell_bg);
@@ -1188,7 +1222,8 @@ fn main() -> std::process::ExitCode {
     // Profil courant : marge et fond du terminal (rechargés au SIGHUP).
     let (cfg, _) = yaor_config::DesktopConfig::load();
     let profile = cfg.profile.name;
-    let style = ShellStyle::for_profile(profile);
+    let style = ShellStyle::for_config(&cfg);
+    vt::set_colors(style.colors(&cfg));
     eprintln!(
         "{PROG}: [{:.3}] profil : {}",
         uptime(),

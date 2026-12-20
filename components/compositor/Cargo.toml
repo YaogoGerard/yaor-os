@@ -113,3 +113,11 @@ path = "../yaor-assets"
 # aucun crate externe, même police que paneau et dock).
 [dependencies.yaor-ui]
 path = "../yaor-ui"
+
+# Mouvement et cadence : glissement des fenêtres au re-tuilage (ressort
+# analytique) et régulateur de qualité selon le temps de frame.
+[dependencies.yaor-motion]
+path = "../yaor-motion"
+
+[dependencies.yaor-sys]
+path = "../yaor-sys"

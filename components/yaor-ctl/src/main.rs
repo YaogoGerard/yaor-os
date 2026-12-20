@@ -67,7 +67,12 @@ fn usage() -> ! {
     eprintln!(
         "{PROG}: usage — yaor-ctl workspace | yaor-ctl workspace N | yaor-ctl send N | \
          yaor-ctl profile set classic|macos|tiling | \
-         yaor-ctl theme list | get [clé] | set <préset> | tune clé=valeur..."
+         yaor-ctl theme list | get [clé] | set <préset> | tune clé=valeur... | \
+         yaor-ctl chameleon status | on | off | mode auto|dark|light | accent #RRGGBB|auto | \
+         vibrance 0..1.5 | refresh | \
+         yaor-ctl wallpaper set <image> | \
+         yaor-ctl access status | contrast|motion|transparency|sticky on|off | cursor 1..3 | \
+         yaor-ctl display list | set <écran> clé=valeur... | reset <écran>"
     );
     std::process::exit(2);
 }
@@ -229,6 +234,166 @@ fn theme_write(f: impl FnOnce(&str) -> Result<String, String>) -> ! {
     std::process::exit(0);
 }
 
+/// `yaor-ctl chameleon …` : palette dérivée du fond d'écran.
+fn chameleon_cmd(args: &[String]) -> ! {
+    let one = |k: &'static str, v: &str| -> ! {
+        let (k, v) = (k, v.to_string());
+        theme_write(move |t| yaor_config::edit::chameleon_text(t, &[(k, v.as_str())]))
+    };
+    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["status"] => {
+            let (raw, _) = yaor_config::DesktopConfig::load_raw();
+            let (cfg, src) = yaor_config::DesktopConfig::load();
+            let c = &raw.chameleon;
+            println!("enabled   = {}", c.enabled);
+            println!("mode      = {}", c.mode);
+            println!("accent    = {}", if c.accent.is_empty() { "auto (fond d'écran)" } else { &c.accent });
+            println!("vibrance  = {:.2}", c.vibrance);
+            println!("wallpaper = {}", cfg.wallpaper.path);
+            if cfg.theme.is_chameleon() {
+                let t = &cfg.theme;
+                let light = yaor_config::parse_color(&t.panel_bg)
+                    .map(|p| yaor_config::chameleon::luminance(p) > 0.4)
+                    .unwrap_or(false);
+                println!("résolu    = {}", if light { "clair" } else { "sombre" });
+                for (n, v) in [("accent", &t.accent), ("panel_bg", &t.panel_bg), ("surface", &t.surface),
+                               ("text_fg", &t.text_fg), ("text_gray", &t.text_gray), ("glass_tint", &t.glass_tint)] {
+                    println!("  {n:<10} {v}");
+                }
+            } else {
+                println!("résolu    = inactif (thème « {} » du fichier)", cfg.theme.name);
+            }
+            println!("source    = {}", src.map(|p| p.display().to_string()).unwrap_or_else(|| "défauts".into()));
+            std::process::exit(0);
+        }
+        ["on"] => one("enabled", "on"),
+        ["off"] => one("enabled", "off"),
+        ["mode", m] => one("mode", m),
+        ["accent", a] => one("accent", a),
+        ["vibrance", v] => one("vibrance", v),
+        ["refresh"] => {
+            // Relit le fond d'écran : purge le cache d'analyse puis SIGHUP.
+            if let Some(p) = std::env::var_os("XDG_CACHE_HOME")
+                .map(std::path::PathBuf::from)
+                .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache")))
+            {
+                let _ = std::fs::remove_file(p.join("yaor").join("chameleon.cache"));
+            }
+            eprintln!("{PROG}: caméléon rafraîchi (hup {})", hup_compositor());
+            std::process::exit(0);
+        }
+        _ => usage(),
+    }
+}
+
+/// `yaor-ctl access …` : accessibilité.
+fn access_cmd(args: &[String]) -> ! {
+    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    let set = |k: &'static str, v: String| -> ! {
+        theme_write(move |t| yaor_config::edit::accessibility_text(t, &[(k, v.as_str())]))
+    };
+    // « motion off » = réduire les animations (inversion pour le sens courant)
+    let inv = |v: &str| match v {
+        "on" => "off".to_string(),
+        "off" => "on".to_string(),
+        o => o.to_string(),
+    };
+    match a.as_slice() {
+        ["status"] => {
+            let (raw, _) = yaor_config::DesktopConfig::load_raw();
+            let c = &raw.accessibility;
+            let onoff = |b: bool| if b { "actif" } else { "inactif" };
+            println!("contraste renforcé   : {}", onoff(c.high_contrast));
+            println!("animations réduites  : {}", onoff(c.reduce_motion));
+            println!("transparence réduite : {}", onoff(c.reduce_transparency));
+            println!("touches rémanentes   : {}", onoff(c.sticky_keys));
+            println!("pointeur             : x{:.2}", c.cursor_scale_clamped());
+            std::process::exit(0);
+        }
+        ["contrast", v] => set("high_contrast", v.to_string()),
+        ["motion", v] => set("reduce_motion", inv(v)),
+        ["transparency", v] => set("reduce_transparency", inv(v)),
+        ["sticky", v] => set("sticky_keys", v.to_string()),
+        ["cursor", v] => set("cursor_scale", v.to_string()),
+        _ => usage(),
+    }
+}
+
+/// `yaor-ctl display …` : configuration des écrans (`[output.NOM]`).
+fn display_cmd(args: &[String]) -> ! {
+    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    match a.as_slice() {
+        ["list"] => {
+            let (cfg, _) = yaor_config::DesktopConfig::load_raw();
+            if cfg.output.is_empty() {
+                println!("(aucun écran configuré : modes préférés, placement automatique)");
+            }
+            for (n, o) in &cfg.output {
+                println!(
+                    "{n}: {} scale={} mode={} position={} transform={}{}{}",
+                    if o.enabled { "actif" } else { "éteint" },
+                    o.scale_clamped(),
+                    if o.mode.is_empty() { "préféré" } else { &o.mode },
+                    if o.position.is_empty() { "auto" } else { &o.position },
+                    o.transform,
+                    if o.primary { " principal" } else { "" },
+                    if o.vrr { " vrr" } else { "" },
+                );
+                for p in o.problems() {
+                    println!("  ⚠ {p}");
+                }
+            }
+            std::process::exit(0);
+        }
+        ["set", name, rest @ ..] if !rest.is_empty() => {
+            let pairs: Vec<(String, String)> = rest
+                .iter()
+                .map(|kv| match kv.split_once('=') {
+                    Some((k, v)) => (k.to_string(), v.to_string()),
+                    None => {
+                        eprintln!("{PROG}: « {kv} » : clé=valeur attendu");
+                        std::process::exit(2);
+                    }
+                })
+                .collect();
+            let name = name.to_string();
+            theme_write(move |t| {
+                let p: Vec<(&str, &str)> = pairs.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+                yaor_config::edit::output_text(t, &name, &p)
+            })
+        }
+        ["reset", name] => {
+            let name = name.to_string();
+            theme_write(move |t| {
+                if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+                    return Err(format!("nom d'écran invalide « {name} »"));
+                }
+                Ok(yaor_config::edit::remove_section(t, &format!("output.{name}")))
+            })
+        }
+        _ => usage(),
+    }
+}
+
+/// `yaor-ctl wallpaper set <image>` : vérifie que l'image se décode, écrit
+/// `[wallpaper] path` et réveille le bureau (le Caméléon suit l'image).
+fn wallpaper_cmd(args: &[String]) -> ! {
+    let [verb, path] = args else { usage() };
+    if verb != "set" {
+        usage();
+    }
+    let abs = std::fs::canonicalize(path).unwrap_or_else(|e| {
+        eprintln!("{PROG}: fond d'écran introuvable ({path}) : {e}");
+        std::process::exit(2);
+    });
+    if yaor_assets::load_image(&abs).is_none() {
+        eprintln!("{PROG}: image illisible (PNG/JPEG attendu) : {}", abs.display());
+        std::process::exit(2);
+    }
+    let abs = abs.display().to_string();
+    theme_write(move |t| Ok(yaor_config::edit::set_keys(t, "wallpaper", &[("path", yaor_config::edit::q(&abs))])))
+}
+
 fn theme_cmd(args: &[String]) -> ! {
     use yaor_config::presets;
     let theme = yaor_config::DesktopConfig::load().0.theme;
@@ -303,6 +468,18 @@ fn main() -> std::process::ExitCode {
     }
     if args[0] == "theme" {
         theme_cmd(&args[1..]);
+    }
+    if args[0] == "chameleon" {
+        chameleon_cmd(&args[1..]);
+    }
+    if args[0] == "access" {
+        access_cmd(&args[1..]);
+    }
+    if args[0] == "display" {
+        display_cmd(&args[1..]);
+    }
+    if args[0] == "wallpaper" {
+        wallpaper_cmd(&args[1..]);
     }
     // Index d'espace demandé (base 0) : None = simple consultation.
     let (request, index): (Option<&str>, Option<u32>) = match args[0].as_str() {

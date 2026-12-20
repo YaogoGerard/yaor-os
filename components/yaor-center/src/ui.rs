@@ -449,7 +449,7 @@ impl Model {
             // Tuile Windows 11 compacte : carré arrondi 8 px, icône +
             // libellé centrés ; active = accent plein, glyphe blanc.
             p.fill_rrect(*r, 8, if on { th.accent } else { th.button_bg });
-            let fg = if on { 0xFFFFFFFF } else { th.text_fg };
+            let fg = if on { th.panel_bg } else { th.text_fg };
             let iw = 20;
             p.icon(icon, r.x + (r.w - iw) / 2, r.y + 8, iw, fg);
             let shown = fit_text(p, &label, r.w - 10, 11, Weight::Bold);
@@ -984,6 +984,7 @@ mod tests {
         );
         let kit = yaor_ui::GlassKit::build(&gcfg, (sw, sh), wall.clone()).expect("verre");
         let mut m = model(3);
+        m.classic = true; // aperçu en profil Classique (carte bas-droite)
         m.history[1].app = "foot".into();
         m.history[2].app = String::new();
         let mut buf = vec![0u8; (sw * sh * 4) as usize];
@@ -1005,6 +1006,7 @@ mod tests {
             std::fs::write(format!("{dir}/control-center.ppm"), out).unwrap();
             // Volet WiFi OUVERT : liste des réseaux (comme le flyout Win11).
             let mut w = model(3);
+            w.classic = true; // aperçu en profil Classique (bas-droite)
             w.wifi_open = true;
             w.wifi = Some(WifiState {
                 device: "wlan0".into(),

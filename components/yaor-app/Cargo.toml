@@ -1,0 +1,29 @@
+# yaor-app — squelette commun des applications natives du bureau YAOR
+# (calculatrice, éditeur de texte, moniteur système, visionneuse d'images…).
+#
+# Fenêtre xdg-shell décorée par le compositor, rendu wl_shm au rastérisateur
+# yaor-ui, thème du bureau (Caméléon compris) rechargé au SIGHUP, clavier
+# avec répétition logicielle, molette, presse-papiers Wayland (copier /
+# coller). Chaque application n'implémente que le trait [`App`] : de la
+# logique pure, testable sans session Wayland.
+[package]
+name = "yaor-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies.smithay-client-toolkit]
+version = "0.19.2"
+
+[dependencies.wayland-client]
+version = "0.31"
+
+[dependencies.libc]
+version = "0.2"
+
+[dependencies.yaor-config]
+path = "../yaor-config"
+
+[dependencies.yaor-ui]
+path = "../yaor-ui"

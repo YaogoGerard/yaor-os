@@ -189,6 +189,26 @@ impl Settings {
                     self.draw();
                 }
             }
+            Hit::Mode(light) if self.model.chameleon.enabled => {
+                // Caméléon actif : le mode se règle sur le Caméléon (la
+                // palette reste celle du fond d'écran), pas via un préset.
+                let v = if light { "light" } else { "dark" };
+                self.commit(&format!("caméléon : mode {v}"), |t| {
+                    edit::chameleon_text(t, &[("mode", v)])
+                });
+            }
+            Hit::Chameleon => {
+                let v = if self.model.chameleon.enabled { "off" } else { "on" };
+                self.commit(&format!("caméléon : {v}"), |t| {
+                    edit::chameleon_text(t, &[("enabled", v)])
+                });
+            }
+            Hit::ChameleonMode(i) => {
+                let v = ui::CHAMELEON_MODES[i].0;
+                self.commit(&format!("caméléon : mode {v}"), |t| {
+                    edit::chameleon_text(t, &[("mode", v)])
+                });
+            }
             Hit::Mode(light) => {
                 if light != self.model.is_light() {
                     let name = if light { "papier" } else { "glass-braise" };
@@ -210,6 +230,16 @@ impl Settings {
                 let v = if glass { "glass" } else { "flat" };
                 self.commit(&format!("style : {v}"), |t| {
                     presets::tune_text(t, &[("style", v)])
+                });
+            }
+            Hit::Swatch(i) if self.model.chameleon.enabled => {
+                // Caméléon : la pastille impose l'accent (re-clic = retour
+                // à la couleur dominante du fond d'écran).
+                let c = ui::SWATCHES[i];
+                let same = self.model.chameleon.accent.eq_ignore_ascii_case(c);
+                let v = if same { "auto" } else { c };
+                self.commit(&format!("caméléon : accent {v}"), |t| {
+                    edit::chameleon_text(t, &[("accent", v)])
                 });
             }
             Hit::Swatch(i) => {

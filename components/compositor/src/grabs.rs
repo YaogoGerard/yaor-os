@@ -40,6 +40,8 @@ impl PointerGrab<Yaor> for MoveSurfaceGrab {
 
         let delta = event.location - self.start_data.location;
         let new_location = self.initial_window_location.to_f64() + delta;
+        // Déplacement à la souris : la fenêtre suit le pointeur, jamais de glissement.
+        self.window.decoration_state().slide.cancel();
         data.space
             .map_element(self.window.clone(), new_location.to_i32_round(), true);
     }
@@ -487,6 +489,8 @@ pub fn handle_commit(
     }
 
     if new_loc.x.is_some() || new_loc.y.is_some() {
+        // Redimensionnement par un bord haut/gauche : la fenêtre colle au curseur.
+        window.decoration_state().slide.cancel();
         space.map_element(window, window_loc, false);
     }
 

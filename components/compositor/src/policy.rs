@@ -452,6 +452,22 @@ pub fn switch_workspace(state: &mut Yaor, idx: usize) {
         return;
     }
     let from_ws = state.layout.current_workspace;
+    // Sortie animée : les fenêtres quittées glissent du côté opposé à
+    // l'arrivée (instantanés rejoués par le rendu des fantômes).
+    {
+        let dir = if idx > from_ws { -1 } else { 1 };
+        let w = state
+            .space
+            .outputs()
+            .next()
+            .and_then(|o| state.space.output_geometry(o))
+            .map(|g| g.size.w)
+            .unwrap_or(1280);
+        let leaving: Vec<WindowElement> = state.layout.tiled.clone();
+        for win in &leaving {
+            crate::closing::push_workspace_exit(state, win, dir * w / 4);
+        }
+    }
     // Sauvegarde de l'espace quitté (positions de tuile pour le retour).
     let mut leaving: Vec<(WindowElement, i32, i32)> = Vec::new();
     let old = std::mem::take(&mut state.layout.tiled);
@@ -479,6 +495,22 @@ pub fn switch_workspace(state: &mut Yaor, idx: usize) {
         state.layout.tiled.len()
     );
     recompute(state);
+    // Entrée animée : les fenêtres arrivent du côté d'où l'on vient
+    // (glissement ressort ; sans effet si les animations sont coupées —
+    // accessibilité « animations réduites » ou bureau qui rame).
+    if crate::config::anim_ms() > 0 {
+        let w = state
+            .space
+            .outputs()
+            .next()
+            .and_then(|o| state.space.output_geometry(o))
+            .map(|g| g.size.w)
+            .unwrap_or(1280);
+        let dir = if idx > from_ws { 1 } else { -1 };
+        for win in &state.layout.tiled {
+            win.decoration_state().slide.kick(dir * w / 4, 0);
+        }
+    }
     // focus APRÈS recompute : les fenêtres entrantes viennent d'être
     // (re)mappées — le modèle éprouvé de restore_minimized (map puis
     // focus). Poser le focus AVANT le re-map le perdait : les requêtes

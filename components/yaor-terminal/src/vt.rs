@@ -42,6 +42,65 @@ pub const PALETTE: [u32; 16] = [
     0xFFF_2EEE4,
 ];
 
+/// Couleurs du terminal : premier plan/fond par défaut, palette ANSI et
+/// sélection. Valeurs d'usine = consts ci-dessus ; le Caméléon les remplace
+/// (`set_colors`) par une palette accordée au thème, à chaud.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Colors {
+    pub fg: u32,
+    pub bg: u32,
+    pub palette: [u32; 16],
+    pub selection: u32,
+}
+
+impl Colors {
+    pub const DEFAULT: Colors = Colors {
+        fg: DEFAULT_FG,
+        bg: DEFAULT_BG,
+        palette: PALETTE,
+        selection: SELECTION_BG,
+    };
+
+    /// Palette dérivée d'un thème : fond/texte du thème, ANSI recalculées
+    /// pour rester lisibles sur ce fond (clair ou sombre), sélection =
+    /// fond teinté d'accent.
+    pub fn from_theme(bg: u32, fg: u32, accent: u32, light: bool) -> Colors {
+        Colors {
+            fg,
+            bg,
+            palette: yaor_config::chameleon::ansi_palette(bg, fg, light),
+            selection: yaor_ui::icons::mix(bg, accent, 0.38),
+        }
+    }
+
+    /// Équivalent de `c` (couleur d'un ancien jeu) dans le nouveau jeu ;
+    /// les couleurs hors palette (truecolor, cube 256) sont conservées.
+    fn remap(&self, old: &Colors, c: u32) -> u32 {
+        if c == old.fg {
+            return self.fg;
+        }
+        if c == old.bg {
+            return self.bg;
+        }
+        match old.palette.iter().position(|p| *p == c) {
+            Some(i) => self.palette[i],
+            None => c,
+        }
+    }
+}
+
+static COLORS: std::sync::RwLock<Colors> = std::sync::RwLock::new(Colors::DEFAULT);
+
+/// Jeu de couleurs courant (copie).
+pub fn colors() -> Colors {
+    *COLORS.read().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Remplace le jeu de couleurs courant (nouvelles cellules, SGR).
+pub fn set_colors(c: Colors) {
+    *COLORS.write().unwrap_or_else(|e| e.into_inner()) = c;
+}
+
 /// Capacity of the scrollback (number of lines pushed out from the top).
 pub const HISTORY_MAX: usize = 2000;
 
@@ -63,8 +122,8 @@ impl Cell {
     fn blank() -> Cell {
         Cell {
             c: ' ',
-            fg: DEFAULT_FG,
-            bg: DEFAULT_BG,
+            fg: colors().fg,
+            bg: colors().bg,
             inverse: false,
         }
     }
@@ -74,7 +133,7 @@ impl Cell {
 /// standard xterm-256.
 pub fn color256(n: u32) -> u32 {
     match n {
-        0..=15 => PALETTE[n as usize],
+        0..=15 => colors().palette[n as usize],
         16..=231 => {
             let n = n - 16;
             let r = n / 36;
@@ -148,11 +207,11 @@ impl Grid {
             sel: None,
             cx: 0,
             cy: 0,
-            fg: DEFAULT_FG,
-            bg: DEFAULT_BG,
+            fg: colors().fg,
+            bg: colors().bg,
             inverse: false,
             cursor_visible: true,
-            saved: (0, 0, DEFAULT_FG, DEFAULT_BG, false),
+            saved: (0, 0, colors().fg, colors().bg, false),
             alt: None,
         }
     }
@@ -520,9 +579,41 @@ impl Grid {
     }
 
     fn reset_attrs(&mut self) {
-        self.fg = DEFAULT_FG;
-        self.bg = DEFAULT_BG;
+        self.fg = colors().fg;
+        self.bg = colors().bg;
         self.inverse = false;
+    }
+
+    /// Change de jeu de couleurs à chaud : chaque cellule (vue, historique,
+    /// écran principal mis de côté), le stylo courant et le curseur
+    /// sauvegardé gardent leur *rôle* (fond, texte, ANSI n) dans le nouveau
+    /// jeu — le contenu déjà affiché suit le thème.
+    pub fn retheme(&mut self, old: &Colors, new: &Colors) {
+        let m = |c: u32| new.remap(old, c);
+        let fix = |cells: &mut [Cell]| {
+            for c in cells {
+                c.fg = m(c.fg);
+                c.bg = m(c.bg);
+            }
+        };
+        fix(&mut self.cells);
+        for row in self.history.iter_mut() {
+            fix(row);
+        }
+        self.fg = m(self.fg);
+        self.bg = m(self.bg);
+        self.saved.2 = m(self.saved.2);
+        self.saved.3 = m(self.saved.3);
+        if let Some(a) = self.alt.as_mut() {
+            fix(&mut a.cells);
+            for row in a.history.iter_mut() {
+                fix(row);
+            }
+            a.fg = m(a.fg);
+            a.bg = m(a.bg);
+            a.saved.2 = m(a.saved.2);
+            a.saved.3 = m(a.saved.3);
+        }
     }
 }
 
@@ -792,12 +883,12 @@ impl Vt {
                 1 | 22 => {} // graisse : masquée (pas de synthèse)
                 7 => g.inverse = true,
                 27 => g.inverse = false,
-                30..=37 => g.fg = PALETTE[(params[i] - 30) as usize],
-                39 => g.fg = DEFAULT_FG,
-                40..=47 => g.bg = PALETTE[(params[i] - 40) as usize],
-                49 => g.bg = DEFAULT_BG,
-                90..=97 => g.fg = PALETTE[(params[i] - 90 + 8) as usize],
-                100..=107 => g.bg = PALETTE[(params[i] - 100 + 8) as usize],
+                30..=37 => g.fg = colors().palette[(params[i] - 30) as usize],
+                39 => g.fg = colors().fg,
+                40..=47 => g.bg = colors().palette[(params[i] - 40) as usize],
+                49 => g.bg = colors().bg,
+                90..=97 => g.fg = colors().palette[(params[i] - 90 + 8) as usize],
+                100..=107 => g.bg = colors().palette[(params[i] - 100 + 8) as usize],
                 38 | 48 if i + 1 < params.len() => {
                     // Étendue : 38;5;n (256) ou 38;2;r;g;b (couleur
                     // vraie — quantifiée 6×6×6 pour tenir dans color256).
@@ -1141,5 +1232,50 @@ mod tests {
         assert!(!t.grid.cursor_visible);
         t.feed(b"\x1b[?25h");
         assert!(t.grid.cursor_visible);
+    }
+}
+
+#[cfg(test)]
+mod retheme_tests {
+    use super::*;
+
+    fn clair() -> Colors {
+        Colors::from_theme(0xFFFBF8F3, 0xFF1B1712, 0xFFC2651C, true)
+    }
+
+    #[test]
+    fn retheme_remappe_roles_et_garde_le_truecolor() {
+        let (old, new) = (Colors::DEFAULT, clair());
+        let mut g = Grid::new(4, 2);
+        g.cells[0].fg = old.palette[1]; // rouge ANSI
+        g.cells[1].bg = old.palette[4]; // fond bleu ANSI
+        g.cells[2].fg = 0xFF_12_34_56; // truecolor : intact
+        g.retheme(&old, &new);
+        assert_eq!(g.cells[0].fg, new.palette[1]);
+        assert_eq!(g.cells[1].bg, new.palette[4]);
+        assert_eq!(g.cells[2].fg, 0xFF_12_34_56);
+        assert_eq!(g.cells[3].bg, new.bg, "fond par défaut suit");
+        assert_eq!(g.cells[3].fg, new.fg, "texte par défaut suit");
+        assert_eq!((g.fg, g.bg), (new.fg, new.bg), "stylo courant");
+        assert_eq!((g.saved.2, g.saved.3), (new.fg, new.bg));
+    }
+
+    #[test]
+    fn retheme_couvre_historique_et_ecran_alterne() {
+        let (old, new) = (Colors::DEFAULT, clair());
+        let mut g = Grid::new(3, 2);
+        g.history.push_back(vec![Cell::blank(); 3]);
+        g.alt_enter();
+        g.retheme(&old, &new);
+        assert_eq!(g.history.iter().next(), None, "historique vidé en alt");
+        g.alt_exit();
+        assert_eq!(g.history[0][0].bg, new.bg, "historique de l'écran principal");
+    }
+
+    #[test]
+    fn palette_derivee_distingue_les_couleurs() {
+        let c = clair();
+        assert_ne!(c.palette[1], c.palette[2]);
+        assert!(yaor_config::chameleon::contrast(c.fg, c.bg) >= 7.0);
     }
 }

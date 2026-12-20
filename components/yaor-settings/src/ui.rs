@@ -27,9 +27,9 @@ use yaor_ui::{dim, fit_text, CpuPainter, Painter, Rect, Theme};
 
 /// Taille préférée de la fenêtre (px logiques).
 pub const PREF_W: i32 = 920;
-pub const PREF_H: i32 = 640;
+pub const PREF_H: i32 = 704;
 pub const MIN_W: i32 = 720;
-pub const MIN_H: i32 = 600;
+pub const MIN_H: i32 = 664;
 
 /// Image de marque et variante nuit (fonds réels du rootfs).
 pub const WALLPAPERS: [(&str, &str); 2] = [
@@ -154,12 +154,22 @@ pub enum Hit {
     AppLaunch(usize),
     /// Style des surfaces : true = verre.
     Style(bool),
+    /// Interrupteur Caméléon (palette dérivée du fond d'écran).
+    Chameleon,
+    /// Mode du Caméléon : 0 auto, 1 sombre, 2 clair.
+    ChameleonMode(usize),
 }
+
+/// Modes du Caméléon, dans l'ordre des segments (valeur TOML, libellé).
+pub const CHAMELEON_MODES: [(&str, &str); 3] =
+    [("auto", "Auto"), ("dark", "Sombre"), ("light", "Clair")];
 
 /// État de l'app : thème édité, page courante, système réel.
 #[derive(Debug, Clone)]
 pub struct Model {
     pub theme: ThemeConfig,
+    /// `[chameleon]` du fichier (réglages, pas la palette résolue).
+    pub chameleon: yaor_config::ChameleonConfig,
     pub page: usize,
     pub drag: Option<Slider>,
     pub profile: Option<Profile>,
@@ -193,6 +203,7 @@ impl Model {
     pub fn new(theme: ThemeConfig) -> Model {
         Model {
             theme,
+            chameleon: yaor_config::ChameleonConfig::default(),
             page: 0,
             drag: None,
             profile: None,
@@ -213,6 +224,7 @@ impl Model {
     /// Applique la configuration relue du fichier (SIGHUP ou écriture).
     pub fn apply_config(&mut self, cfg: &yaor_config::DesktopConfig) {
         self.theme = cfg.theme.clone();
+        self.chameleon = cfg.chameleon.clone();
         self.profile = cfg.profile.name;
         self.wallpaper = cfg.wallpaper.path.clone();
     }
@@ -376,21 +388,38 @@ impl Model {
         rect(self.left(w), 198, self.cw(w), 50)
     }
 
+    /// Carte Caméléon : sous « Effets de transparence ».
+    fn chameleon_rect(&self, w: i32) -> Rect {
+        rect(self.left(w), 258, self.cw(w), 52)
+    }
+
+    fn chameleon_switch_rect(&self, w: i32) -> Rect {
+        let c = self.chameleon_rect(w);
+        rect(c.x + c.w - 56, c.y + 14, 44, 24)
+    }
+
+    /// Segment `i` (0 auto, 1 sombre, 2 clair) du mode Caméléon.
+    fn chameleon_seg_rect(&self, w: i32, i: usize) -> Rect {
+        let c = self.chameleon_rect(w);
+        let x0 = c.x + c.w - 56 - 12 - 176;
+        rect(x0 + i as i32 * 60, c.y + 13, 56, 26)
+    }
+
     fn swatch_pos(&self, w: i32, i: usize) -> (i32, i32) {
-        (self.left(w) + 16 + i as i32 * 42, 300)
+        (self.left(w) + 16 + i as i32 * 42, 362)
     }
 
     fn wallpaper_rect(&self, w: i32, i: usize) -> Rect {
         let cw = self.cw(w);
         let bw = (cw - 10) / 2;
-        rect(self.left(w) + i as i32 * (bw + 10), 360, bw, 84)
+        rect(self.left(w) + i as i32 * (bw + 10), 422, bw, 84)
     }
 
     fn preset_rect(&self, w: i32, i: usize) -> Rect {
         let n = presets::NAMES.len() as i32;
         let gap = 8;
         let bw = (self.cw(w) - (n - 1) * gap) / n;
-        rect(self.left(w) + i as i32 * (bw + gap), 486, bw, 104)
+        rect(self.left(w) + i as i32 * (bw + gap), 548, bw, 104)
     }
 
     fn profile_rect(&self, w: i32, i: usize) -> Rect {
@@ -506,6 +535,16 @@ impl Model {
                 if inside(self.transparency_rect(w), x, y) {
                     return Hit::Transparency;
                 }
+                if self.chameleon.enabled {
+                    for i in 0..CHAMELEON_MODES.len() {
+                        if inside(self.chameleon_seg_rect(w, i), x, y) {
+                            return Hit::ChameleonMode(i);
+                        }
+                    }
+                }
+                if inside(self.chameleon_rect(w), x, y) {
+                    return Hit::Chameleon;
+                }
                 for i in 0..SWATCHES.len() {
                     let (cx, cy) = self.swatch_pos(w, i);
                     if (x - cx).pow(2) + (y - cy).pow(2) <= 16 * 16 {
@@ -566,7 +605,10 @@ impl Model {
         // Profil Classique sombre : palette Windows 11 neutre (accent
         // bleu clair #60CDFF) ; le mode clair « Papier » et les autres
         // profils gardent le thème configuré.
-        let th = if self.effective_profile() == Profile::Classic && !self.is_light() {
+        let th = if self.effective_profile() == Profile::Classic
+            && !self.is_light()
+            && !self.theme.is_chameleon()
+        {
             Theme::WIN11
         } else {
             Theme::from_config(&self.theme)
@@ -1218,8 +1260,16 @@ impl Model {
             if glass { th.panel_bg } else { th.text_gray },
         );
 
-        self.section(p, th, "COULEUR D'ACCENT", lx, 272);
-        let cur = yaor_config::parse_color(&self.theme.accent).unwrap_or(th.accent);
+        self.paint_chameleon(p, th, w);
+
+        self.section(p, th, "COULEUR D'ACCENT", lx, 334);
+        // Caméléon actif : la pastille cochée est l'accent *imposé* (aucune
+        // = couleur dominante du fond d'écran) ; sinon l'accent du thème.
+        let cur = if self.chameleon.enabled {
+            yaor_config::parse_color(&self.chameleon.accent).unwrap_or(0)
+        } else {
+            yaor_config::parse_color(&self.theme.accent).unwrap_or(th.accent)
+        };
         for (i, _) in SWATCHES.iter().enumerate() {
             let (cx, cy) = self.swatch_pos(w, i);
             let c = yaor_config::parse_color(SWATCHES[i]).unwrap();
@@ -1230,7 +1280,7 @@ impl Model {
             p.fill_circle(cx, cy, 11, c);
         }
 
-        self.section(p, th, "FOND D'ÉCRAN", lx, 338);
+        self.section(p, th, "FOND D'ÉCRAN", lx, 400);
         for (i, (label, path)) in WALLPAPERS.iter().enumerate() {
             let rc = self.wallpaper_rect(w, i);
             let sel = self.wallpaper == *path;
@@ -1272,7 +1322,7 @@ impl Model {
             );
         }
 
-        self.section(p, th, "PRÉRÉGLAGES", lx, 466);
+        self.section(p, th, "PRÉRÉGLAGES", lx, 528);
         let active = self.active_preset();
         for (i, name) in presets::NAMES.iter().enumerate() {
             let rc = self.preset_rect(w, i);
@@ -1325,6 +1375,77 @@ impl Model {
                 );
             }
         }
+    }
+
+    /// Carte « Caméléon » : titre, segments Auto/Sombre/Clair, interrupteur,
+    /// et — activé — une bande d'aperçu de la palette réellement dérivée.
+    fn paint_chameleon(&self, p: &mut dyn Painter, th: &Theme, w: i32) {
+        let r = self.radius();
+        let on = self.chameleon.enabled;
+        let cr = self.chameleon_rect(w);
+        p.fill_rrect(cr, r, th.surface_card);
+        p.stroke_rrect(cr, r, 1, th.separator);
+        let sw = self.chameleon_switch_rect(w);
+        let seg0 = self.chameleon_seg_rect(w, 0);
+        let avail = seg0.x - (cr.x + 14) - 10;
+        p.text("Caméléon", cr.x + 14, cr.y + 9, 13, Weight::Bold, th.text_fg);
+        let desc = if on {
+            "Palette tirée du fond d'écran"
+        } else {
+            "Couleurs fixes du thème"
+        };
+        p.text(
+            &fit_text(p, desc, avail, 10, Weight::Regular),
+            cr.x + 14,
+            cr.y + 28,
+            10,
+            Weight::Regular,
+            th.text_gray,
+        );
+        // aperçu : 5 pastilles (accent, surface, carte, texte, atténué)
+        if on {
+            let mut x = cr.x + 14 + p.text_width("Caméléon", 13, Weight::Bold) + 12;
+            for c in [th.accent, th.surface, th.surface_card, th.text_fg, th.text_muted] {
+                p.fill_circle(x + 5, cr.y + 16, 5, c);
+                p.stroke_rrect(rect(x, cr.y + 11, 10, 10), 5, 1, th.separator);
+                x += 14;
+            }
+        }
+        let cur = CHAMELEON_MODES
+            .iter()
+            .position(|(v, _)| *v == self.chameleon.mode)
+            .unwrap_or(0);
+        for (i, (_, label)) in CHAMELEON_MODES.iter().enumerate() {
+            let rc = self.chameleon_seg_rect(w, i);
+            let sel = on && i == cur;
+            p.fill_rrect(
+                rc,
+                8,
+                if sel {
+                    yaor_ui::widgets::tint(th.accent, 0x2E)
+                } else {
+                    th.button_bg
+                },
+            );
+            p.stroke_rrect(rc, 8, if sel { 2 } else { 1 }, if sel { th.accent } else { th.separator });
+            let col = if !on {
+                th.text_muted
+            } else if sel {
+                th.accent
+            } else {
+                th.text_fg
+            };
+            let lw = p.text_width(label, 10, Weight::Bold);
+            p.text(label, rc.x + (rc.w - lw) / 2, rc.y + 8, 10, Weight::Bold, col);
+        }
+        p.fill_rrect(sw, 12, if on { th.accent } else { th.button_bg });
+        p.stroke_rrect(sw, 12, 1, if on { th.accent } else { th.separator });
+        p.fill_circle(
+            if on { sw.x + 32 } else { sw.x + 12 },
+            sw.y + 12,
+            8,
+            if on { th.panel_bg } else { th.text_gray },
+        );
     }
 
     fn paint_material(&self, p: &mut dyn Painter, th: &Theme, w: i32) {
@@ -1799,6 +1920,32 @@ mod tests {
     }
 
     /// `YAOR_PREVIEW_DIR=/tmp/x cargo test -p yaor-settings apercu`
+    #[test]
+    fn carte_chameleon_clics_et_decalage_des_sections() {
+        let mut m = model("glass-braise");
+        m.page = 3;
+        let w = PREF_W;
+        let c = m.chameleon_rect(w);
+        let sw = m.chameleon_switch_rect(w);
+        assert_eq!(m.hit(w, PREF_H, sw.x + 5, sw.y + 5), Hit::Chameleon);
+        assert_eq!(m.hit(w, PREF_H, c.x + 20, c.y + 20), Hit::Chameleon);
+        // Segments : actifs seulement quand le Caméléon est allumé.
+        let s1 = m.chameleon_seg_rect(w, 1);
+        m.chameleon.enabled = false;
+        assert_eq!(m.hit(w, PREF_H, s1.x + 5, s1.y + 5), Hit::Chameleon);
+        m.chameleon.enabled = true;
+        assert_eq!(m.hit(w, PREF_H, s1.x + 5, s1.y + 5), Hit::ChameleonMode(1));
+        // Les sections décalées restent cliquables et sans chevauchement.
+        let (cx, cy) = m.swatch_pos(w, 2);
+        assert_eq!(m.hit(w, PREF_H, cx, cy), Hit::Swatch(2));
+        let wr = m.wallpaper_rect(w, 1);
+        assert_eq!(m.hit(w, PREF_H, wr.x + 4, wr.y + 4), Hit::Wallpaper(1));
+        let pr = m.preset_rect(w, 0);
+        assert_eq!(m.hit(w, PREF_H, pr.x + 4, pr.y + 4), Hit::Preset(0));
+        assert!(c.y + c.h < cy - 16, "carte avant les pastilles");
+        assert!(pr.y + pr.h <= PREF_H && pr.y + pr.h <= MIN_H - 8, "tient dans la fenêtre min");
+    }
+
     #[test]
     fn apercu_reglages() {
         if let Ok(dir) = std::env::var("YAOR_PREVIEW_DIR") {

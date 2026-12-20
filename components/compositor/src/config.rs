@@ -99,7 +99,9 @@ pub fn theme_glass() -> bool {
 
 /// Durée des animations de fenêtre (ms) ; 0 = désactivées.
 pub fn anim_ms() -> u32 {
-    config_state().read().unwrap().theme.anim_ms.min(600)
+    // Mise à l'échelle par le régulateur de cadence : durée réduite quand
+    // le bureau rame, 0 en qualité minimale (priorité à la réactivité).
+    crate::pacing::scale_ms(config_state().read().unwrap().theme.anim_ms.min(600))
 }
 
 /// Paramètres du matériau verre du thème courant (None = plat).
@@ -191,6 +193,13 @@ pub fn chrome_win11() -> bool {
         config_state().read().unwrap().profile.name,
         Some(Profile::Macos) | Some(Profile::Tiling)
     )
+}
+
+/// Vrai quand la palette Windows 11 **neutre** (gris fixes) s'applique :
+/// grammaire Win11 sans Caméléon. Avec le Caméléon, la géométrie reste
+/// Windows 11 mais toutes les couleurs viennent de la palette dérivée.
+pub fn chrome_neutral() -> bool {
+    chrome_win11() && !config_state().read().unwrap().theme.is_chameleon()
 }
 
 /// Vrai quand le profil élu est Tiling : les décorations serveur suivent

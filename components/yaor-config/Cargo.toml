@@ -14,3 +14,7 @@ path = "src/lib.rs"
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 toml = "1"
+
+# Décodage du fond d'écran pour le Caméléon (PNG/JPEG, ADR-018).
+[dependencies.yaor-assets]
+path = "../yaor-assets"

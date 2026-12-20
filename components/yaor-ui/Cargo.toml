@@ -22,3 +22,10 @@ license.workspace = true
 # fournisseur »).
 [dependencies.yaor-config]
 path = "../yaor-config"
+
+# Décodage PNG des emoji couleur (tables CBDT) — même crate `image` que
+# yaor-assets (vendue dans l'arbre Smithay), PNG seul.
+[dependencies.image]
+version = "0.25"
+default-features = false
+features = ["png"]

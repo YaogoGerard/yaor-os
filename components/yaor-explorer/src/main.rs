@@ -58,7 +58,6 @@ use wayland_client::{
     protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
     Connection, QueueHandle,
 };
-use yaor_config::Profile;
 use yaor_ui::Theme;
 
 const PROG: &str = "yaor-explorer";
@@ -131,7 +130,7 @@ impl App {
     fn reload(&mut self) {
         let (cfg, _) = yaor_config::DesktopConfig::load();
         // Classique : palette Windows 11 neutre (accent bleu clair).
-        self.model.theme = if matches!(cfg.profile.name, Some(Profile::Classic)) {
+        self.model.theme = if cfg.win11_chrome() {
             Theme::WIN11
         } else {
             Theme::from_config(&cfg.theme)
@@ -754,7 +753,7 @@ fn main() -> std::process::ExitCode {
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("/root"))
     });
-    let initial_theme = if matches!(cfg.profile.name, Some(Profile::Classic)) {
+    let initial_theme = if cfg.win11_chrome() {
         Theme::WIN11
     } else {
         Theme::from_config(&cfg.theme)

@@ -111,10 +111,18 @@ pub(crate) fn corner_r() -> i32 {
 ///   séparateur sinon).
 /// - Plat : liseré accent plein.
 pub(crate) fn frame_color(focused: bool) -> u32 {
-    if crate::config::chrome_win11() {
+    if crate::config::chrome_neutral() {
         return if focused { 0xFF_3F_3F_3F } else { 0xFF_2A_2A_2A };
     }
     let p = crate::config::palette();
+    if crate::config::chrome_win11() {
+        // Win11 + Caméléon : filet teinté par la palette du fond d'écran.
+        return if focused {
+            yaor_ui::icons::mix(p.separator, p.text_gray, 0.35)
+        } else {
+            p.separator
+        };
+    }
     if crate::config::theme_glass() {
         if focused {
             yaor_ui::dim(p.accent, 0.78)
@@ -198,6 +206,12 @@ pub struct DecorationState {
     pub border: Border,
     /// Ombre douce (1d.ssd) : cache (largeur, hauteur totale, focus).
     pub shadow: Option<((u64, i32, i32, bool), MemoryRenderBuffer)>,
+    /// Glissement vers la nouvelle position (re-tuilage, échange
+    /// maître/pile) : ressort interruptible, avancé une fois par image
+    /// (`pacing::tick_slides`).
+    pub slide: yaor_motion::Slide,
+    /// Décalage visuel courant (px logiques) appliqué au rendu.
+    pub slide_off: (i32, i32),
 }
 
 /// Ombre douce (1d.ssd) : halo noir semi-transparent autour de la
@@ -308,6 +322,7 @@ fn header_pixels(
 
     let p = crate::config::palette();
     let win11 = crate::config::chrome_win11();
+    let neutral = crate::config::chrome_neutral();
     let bw = border_w();
     // Coins cohérents avec les anneaux du bas (corner_r, pas le rayon brut
     // du thème invité).
@@ -342,7 +357,7 @@ fn header_pixels(
         }
         // 2) fond intérieur (encart bw px, rayon réduit) — les bw px du bas
         //    restent bordure pleine (filet sous la barre).
-        let bg = if win11 { 0xFF_20_20_20 } else { p.panel_bg };
+        let bg = if neutral { 0xFF_20_20_20 } else { p.panel_bg };
         for y in bw..h - bw {
             for x in bw..w - bw {
                 let a = rounded_top_alpha(
@@ -418,7 +433,7 @@ fn header_pixels(
         // 3b) Boutons de légende Windows 11 : à DROITE, plats, glyphes
         //     toujours visibles, fond de survol discret (gris neutre ;
         //     rouge Windows pour fermer). Ordre de gauche à droite : − □ ×.
-        let glyph = if win11 {
+        let glyph = if neutral {
             if focused { 0xFF_FF_FF_FF } else { 0xFF_9A_9A_9A }
         } else if focused {
             p.text_fg
@@ -435,7 +450,7 @@ fn header_pixels(
                 // Windows 11 (#C42B1C en Classique, rouge danger sinon).
                 let bg = if i == 2 {
                     if win11 { 0xFF_C4_2B_1C } else { 0xFF_E8_5C_4A }
-                } else if win11 {
+                } else if neutral {
                     0xFF_2F_2F_2F
                 } else {
                     p.button_bg
@@ -474,7 +489,7 @@ fn header_pixels(
     // 4) titre : centré en macOS-like, à gauche en Classique (Windows).
     if !title.is_empty() {
         let tw = yaor_ui::text::text_width(title, 11, yaor_ui::text::Weight::Regular);
-        let color = if win11 {
+        let color = if neutral {
             if focused { 0xFF_FF_FF_FF } else { 0xFF_9A_9A_9A }
         } else if focused {
             p.text_fg
@@ -928,6 +943,8 @@ impl WindowElement {
                     corners_cache: None,
                 },
                 shadow: None,
+                slide: yaor_motion::Slide::default(),
+                slide_off: (0, 0),
             })
         });
 

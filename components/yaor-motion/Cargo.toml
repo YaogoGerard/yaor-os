@@ -1,0 +1,11 @@
+# yaor-motion — mouvement et cadence du bureau YAOR : ressorts amortis
+# (solution analytique, indépendants de la fréquence d'image), glissements
+# de fenêtres interruptibles, et régulateur de cadence qui dégrade la
+# qualité avant que l'image ne saute. Calcul pur : aucune dépendance,
+# testable sans session graphique.
+[package]
+name = "yaor-motion"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Visionneuse d'images
+GenericName=Visionneuse PNG / JPEG
+Comment=Visionneuse PNG / JPEG
+Exec=yaor-view %f
+Icon=image-viewer
+Terminal=false
+Categories=Graphics;Viewer;
+StartupNotify=true
+MimeType=image/png;image/jpeg;application/pdf;

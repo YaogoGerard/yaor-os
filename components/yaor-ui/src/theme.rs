@@ -31,6 +31,8 @@ pub struct Theme {
     pub surface_elevated: u32,
     pub surface_card: u32,
     pub text_muted: u32,
+    /// Thème clair (fond de panneau clair) : inverse les filets et survols.
+    pub light: bool,
 }
 
 impl Theme {
@@ -54,6 +56,7 @@ impl Theme {
         surface_elevated: 0xFF_1B_1B_22,
         surface_card: 0xFF_1A_1A_21,
         text_muted: 0xFF_8C_8C_98,
+        light: false,
     };
 
     /// Palette Windows 11 sombre (profil Classique) : neutres #202020 /
@@ -77,6 +80,7 @@ impl Theme {
         surface_elevated: 0xFF_2D_2D_2D,
         surface_card: 0xFF_2B_2B_2B,
         text_muted: 0xFF_8A_8A_8A,
+        light: false,
     };
 
     /// Palette Windows 11 sombre (Classique).
@@ -93,7 +97,7 @@ impl Theme {
     /// Thème d'un client du bureau selon le profil : WIN11 neutre en
     /// Classique, thème configuré sinon.
     pub fn theme_for(profile: Option<yaor_config::Profile>, t: &yaor_config::ThemeConfig) -> Theme {
-        if Self::chrome_win11(profile) {
+        if Self::chrome_win11(profile) && !t.is_chameleon() {
             Theme::WIN11
         } else {
             Theme::from_config(t)
@@ -109,6 +113,19 @@ impl Theme {
     ) -> yaor_config::ThemeConfig {
         if !Self::chrome_win11(profile) {
             return base.clone();
+        }
+        if base.is_chameleon() {
+            // Acrylic Win11 aux couleurs du fond : géométrie neutre, teinte
+            // et liseré dérivés du Caméléon (clair ou sombre).
+            let mut t = base.clone();
+            t.style = "glass".to_string();
+            t.glass_blur = 32;
+            t.glass_opacity = t.glass_opacity.max(0.86);
+            t.glass_saturation = 1.0;
+            t.glass_highlight = 0.0;
+            t.glass_grain = 0.0;
+            t.corner_radius = 8;
+            return t;
         }
         let mut t = base.clone();
         t.style = "glass".to_string();
@@ -128,7 +145,9 @@ impl Theme {
     pub fn from_config(t: &yaor_config::ThemeConfig) -> Theme {
         let d = Theme::CANONIQUE;
         let c = |s: &str, repli: u32| yaor_config::parse_color(s).unwrap_or(repli);
+        let panel = c(&t.panel_bg, d.panel_bg);
         Theme {
+            light: is_light_color(panel),
             panel_bg: c(&t.panel_bg, d.panel_bg),
             accent: c(&t.accent, d.accent),
             accent_dark: c(&t.accent_dark, d.accent_dark),
@@ -149,12 +168,32 @@ impl Theme {
         }
     }
 
+    /// Filet « Trait » : blanc translucide en thème sombre, noir translucide
+    /// en thème clair (alpha `a`).
+    pub fn hairline(&self, a: u8) -> u32 {
+        let base = if self.light { 0x0000_0000 } else { 0x00FF_FFFF };
+        (base & 0x00FF_FFFF) | ((a as u32) << 24)
+    }
+
+    /// Éclaircit (sombre) ou assombrit (clair) `c` de `k` : états survol et
+    /// pression, dans le sens qui reste visible sur le fond du thème.
+    pub fn lift(&self, c: u32, k: f32) -> u32 {
+        let target = if self.light { 0x0000_0000 } else { 0x00FF_FFFF };
+        crate::icons::mix(c, target, k)
+    }
+
     /// Liseré des surfaces au repos (pilules de la taskbar, tuiles du
     /// dock) : gris secondaire atténué — le thème ne porte pas de
     /// couleur dédiée.
     pub fn rest_border(&self) -> u32 {
         dim(self.text_gray, 0.62)
     }
+}
+
+/// Couleur claire ? (luminance perceptuelle > 50 %).
+pub fn is_light_color(c: u32) -> bool {
+    let lum = (c >> 16 & 0xFF) * 299 + (c >> 8 & 0xFF) * 587 + (c & 0xFF) * 114;
+    lum > 128 * 1000
 }
 
 /// Atténue les composantes RVB d'une couleur 0xAARRGGBB (alpha
@@ -191,6 +230,30 @@ mod tests {
         assert_eq!(t.accent, 0xFF00AAFF, "couleur valide reprise");
         assert_eq!(t.panel_bg, Theme::CANONIQUE.panel_bg, "repli canonique");
         assert_eq!(t.text_fg, Theme::CANONIQUE.text_fg, "champ absent : défaut");
+    }
+
+    #[test]
+    fn theme_clair_inverse_filets_et_survols() {
+        let cfg = yaor_config::presets::papier();
+        let t = Theme::from_config(&cfg);
+        assert!(t.light);
+        assert_eq!(t.hairline(0x14), 0x14_00_00_00);
+        assert_eq!(Theme::CANONIQUE.hairline(0x14), 0x14_FF_FF_FF);
+        assert!(!Theme::CANONIQUE.light && !Theme::WIN11.light);
+        assert_eq!(Theme::CANONIQUE.lift(0xFF000000, 1.0) & 0xFFFFFF, 0xFFFFFF);
+        assert_eq!(t.lift(0xFFFFFFFF, 1.0) & 0xFFFFFF, 0);
+    }
+
+    #[test]
+    fn chameleon_remplace_le_chrome_win11() {
+        let mut cfg = yaor_config::ThemeConfig::default();
+        let classic = Some(yaor_config::Profile::Classic);
+        assert_eq!(Theme::theme_for(classic, &cfg), Theme::WIN11);
+        cfg.name = yaor_config::CHAMELEON_NAME.to_string();
+        cfg.accent = "#00AAFF".into();
+        assert_eq!(Theme::theme_for(classic, &cfg).accent, 0xFF00AAFF);
+        assert_eq!(Theme::acrylic_for(classic, &cfg).corner_radius, 8);
+        assert_eq!(Theme::acrylic_for(classic, &cfg).glass_tint, cfg.glass_tint);
     }
 
     #[test]

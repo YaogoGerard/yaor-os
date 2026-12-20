@@ -36,3 +36,7 @@ path = "../yaor-config"
 
 [dependencies.yaor-protocol]
 path = "../yaor-protocol"
+
+# Validation de l'image de `wallpaper set`.
+[dependencies.yaor-assets]
+path = "../yaor-assets"

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Éditeur de texte
+GenericName=Éditeur de texte
+Comment=Éditeur de texte
+Exec=yaor-edit %F
+Icon=accessories-text-editor
+Terminal=false
+Categories=Utility;TextEditor;
+StartupNotify=true
+MimeType=text/plain;

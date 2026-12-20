@@ -118,6 +118,52 @@ glass_highlight = 0.55
 glass_grain = 0.03
 anim_ms = 250
 
+# --- Caméléon : toute la palette suit le fond d'écran --------------------------
+# Activé (défaut), `[wallpaper] path` pilote les couleurs : accent = teinte
+# dominante de l'image, surfaces/texte/verre dérivés en Oklab, mode clair ou
+# sombre selon la luminosité du fond, contraste WCAG garanti (texte >= 7:1,
+# secondaire >= 4.5:1, accent >= 4.5:1 sur le panneau). Compositeur ET tous les
+# outils (barre, dock, terminal, explorateur, notifications, centre de contrôle,
+# Réglages…) reçoivent la même palette au SIGHUP ; ce fichier n'est jamais
+# réécrit. Les couleurs de [theme] ne servent alors plus (matière, flou, rayon,
+# ombre, style verre/plat restent celles de [theme]).
+#   yaor-ctl chameleon status | on | off | mode auto|dark|light
+#   yaor-ctl chameleon accent #3DDC97 | auto     # accent imposé / fond d'écran
+#   yaor-ctl chameleon vibrance 1.2              # saturation de l'accent 0..1.5
+#   yaor-ctl wallpaper set ~/Images/fond.jpg     # change le fond ET la palette
+[chameleon]
+enabled = true
+mode = "auto"
+accent = ""
+vibrance = 1.0
+
+# --- Accessibilité -----------------------------------------------------------
+#   yaor-ctl access status
+#   yaor-ctl access contrast on|off        # contraste renforcé (≥ 7:1)
+#   yaor-ctl access motion off|on          # « off » = réduire les animations
+#   yaor-ctl access transparency off|on    # « off » = surfaces opaques
+#   yaor-ctl access cursor 1.0..3.0        # taille du pointeur
+#   yaor-ctl access sticky on|off          # touches rémanentes
+[accessibility]
+high_contrast = false
+reduce_motion = false
+reduce_transparency = false
+cursor_scale = 1.0
+sticky_keys = false
+
+# --- Écrans (un bloc par sortie, nom = celui du noyau : eDP-1, HDMI-A-1…) -----
+#   yaor-ctl display list
+#   yaor-ctl display set eDP-1 scale=1.5 mode=2560x1600@165 position=0,0
+#   yaor-ctl display set HDMI-A-1 transform=90 enabled=off
+# [output.eDP-1]
+# enabled = true
+# scale = 1.0          # 0.5..4.0, fractionnaire accepté
+# mode = ""            # « 1920x1080@60 » ; vide = mode préféré
+# position = ""        # « X,Y » en pixels logiques ; vide = à droite du précédent
+# transform = "normal" # normal | 90 | 180 | 270 | flipped[-90|-180|-270]
+# primary = false
+# vrr = false          # synchronisation adaptative si le pilote la propose
+
 # --- v0.7 « Verre » (matière des surfaces) -----------------------------------
 # Identité v0.7 « Braise » : verre par défaut. `style = "flat"` + le préset
 # « flat » redonnent la palette et le rendu v0.6 (ambre sur noir, opaque).

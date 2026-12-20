@@ -18,6 +18,7 @@ pub mod glass;
 pub mod icons;
 pub mod paint;
 pub mod raster;
+mod emoji;
 pub mod text;
 pub mod theme;
 pub mod widgets;

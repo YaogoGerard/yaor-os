@@ -9,7 +9,8 @@
 
 use smithay::{
     backend::input::{
-        AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent,
+        AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, GestureBeginEvent,
+        GestureEndEvent, GestureSwipeUpdateEvent, InputBackend, InputEvent,
         KeyboardKeyEvent, KeyState, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
     },
     input::{
@@ -299,6 +300,37 @@ pub fn process_input_event<I: InputBackend>(
             let pointer = data.seat.get_pointer().unwrap();
             pointer.axis(data, frame);
             pointer.frame(data);
+        }
+        // Gestes du pavé tactile (3-4 doigts) : espaces et vue d'ensemble.
+        // Machine à états pure et testée : yaor_motion::gesture.
+        InputEvent::GestureSwipeBegin { event, .. } => {
+            data.swipe.begin(event.fingers());
+        }
+        InputEvent::GestureSwipeUpdate { event, .. } => {
+            let d = event.delta();
+            data.swipe.update(d.x, d.y);
+        }
+        InputEvent::GestureSwipeEnd { event, .. } => {
+            use yaor_motion::gesture::{target_workspace, Swipe};
+            if let Some(s) = data.swipe.end(event.cancelled()) {
+                match s {
+                    Swipe::Overview => {
+                        crate::policy::run_action(
+                            data,
+                            crate::policy::Action::Tool(crate::policy::Tool::Overview),
+                        );
+                    }
+                    Swipe::Back => {}
+                    s => {
+                        let cur = data.layout.current_workspace;
+                        if let Some(n) =
+                            target_workspace(cur, crate::policy::WORKSPACE_COUNT, s)
+                        {
+                            crate::policy::run_action(data, crate::policy::Action::Workspace(n));
+                        }
+                    }
+                }
+            }
         }
         _ => {}
     }

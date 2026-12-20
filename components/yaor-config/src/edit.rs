@@ -124,9 +124,202 @@ pub fn write_atomic(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
+/// Réglage du Caméléon (`[chameleon]`) : valide chaque clé puis édite le
+/// texte comme `set_keys` (commentaires conservés). Point unique pour
+/// `yaor-ctl chameleon` et l'app Réglages. Clés : `enabled` (on/off),
+/// `mode` (auto|dark|light), `accent` (`#RRGGBB` ou `auto`), `vibrance`
+/// (0..1.5).
+pub fn chameleon_text(text: &str, pairs: &[(&str, &str)]) -> Result<String, String> {
+    let mut out: Vec<(&str, String)> = Vec::new();
+    for (k, v) in pairs {
+        let v = v.trim();
+        match *k {
+            "enabled" => {
+                let b = match v.to_ascii_lowercase().as_str() {
+                    "on" | "true" | "1" | "oui" => "true",
+                    "off" | "false" | "0" | "non" => "false",
+                    _ => return Err(format!("enabled : on|off attendu, reçu « {v} »")),
+                };
+                out.push(("enabled", b.to_string()));
+            }
+            "mode" => {
+                let m = match v.to_ascii_lowercase().as_str() {
+                    "auto" => "auto",
+                    "dark" | "sombre" => "dark",
+                    "light" | "clair" => "light",
+                    _ => return Err(format!("mode : auto|dark|light attendu, reçu « {v} »")),
+                };
+                out.push(("mode", q(m)));
+            }
+            "accent" => {
+                if v.eq_ignore_ascii_case("auto") || v.is_empty() {
+                    out.push(("accent", q("")));
+                } else if v.len() == 7 && crate::parse_color(v).is_some() {
+                    out.push(("accent", q(&v.to_ascii_uppercase())));
+                } else {
+                    return Err(format!("accent : #RRGGBB ou auto attendu, reçu « {v} »"));
+                }
+            }
+            "vibrance" => {
+                let f: f64 = v.parse().map_err(|_| format!("vibrance : nombre attendu, reçu « {v} »"))?;
+                if !(0.0..=1.5).contains(&f) {
+                    return Err(format!("vibrance : 0.0..1.5 attendu, reçu {f}"));
+                }
+                out.push(("vibrance", format!("{f:.2}")));
+            }
+            other => return Err(format!("clé inconnue : {other} (enabled|mode|accent|vibrance)")),
+        }
+    }
+    Ok(set_keys(text, "chameleon", &out))
+}
+
+
+/// Retire la section `[section]` (en-tête et clés, jusqu'au prochain en-tête).
+pub fn remove_section(text: &str, section: &str) -> String {
+    let mut out = Vec::new();
+    let mut skipping = false;
+    for l in text.lines() {
+        if is_header(l, section) {
+            skipping = true;
+            continue;
+        }
+        if skipping && is_any_header(l) {
+            skipping = false;
+        }
+        if !skipping {
+            out.push(l);
+        }
+    }
+    let mut r = out.join("\n");
+    if text.ends_with('\n') {
+        r.push('\n');
+    }
+    r
+}
+
+/// Écrit `[accessibility]` : `high_contrast|reduce_motion|reduce_transparency|
+/// sticky_keys` (on/off) et `cursor_scale` (1.0..3.0).
+pub fn accessibility_text(text: &str, pairs: &[(&str, &str)]) -> Result<String, String> {
+    let mut out: Vec<(&str, String)> = Vec::new();
+    for (k, v) in pairs {
+        let v = v.trim();
+        match *k {
+            "high_contrast" | "reduce_motion" | "reduce_transparency" | "sticky_keys" => {
+                let b = match v.to_ascii_lowercase().as_str() {
+                    "on" | "true" | "1" | "oui" => "true",
+                    "off" | "false" | "0" | "non" => "false",
+                    _ => return Err(format!("{k} : on|off attendu, reçu « {v} »")),
+                };
+                out.push((k, b.to_string()));
+            }
+            "cursor_scale" => {
+                let f: f64 = v.parse().map_err(|_| format!("cursor_scale : nombre attendu, reçu « {v} »"))?;
+                if !(1.0..=3.0).contains(&f) {
+                    return Err(format!("cursor_scale : 1.0..3.0 attendu, reçu {f}"));
+                }
+                out.push((k, format!("{f:.2}")));
+            }
+            other => return Err(format!("clé inconnue : {other}")),
+        }
+    }
+    Ok(set_keys(text, "accessibility", &out))
+}
+
+/// Écrit `[output.NOM]` : `enabled|primary|vrr` (on/off), `scale`, `mode`,
+/// `position`, `transform`. Valeur « auto » ou vide = retire la contrainte.
+pub fn output_text(text: &str, name: &str, pairs: &[(&str, &str)]) -> Result<String, String> {
+    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err(format!("nom d'écran invalide « {name} » (lettres, chiffres, - et _)"));
+    }
+    let mut out: Vec<(&str, String)> = Vec::new();
+    for (k, v) in pairs {
+        let v = v.trim();
+        let auto = v.is_empty() || v.eq_ignore_ascii_case("auto");
+        match *k {
+            "enabled" | "primary" | "vrr" => {
+                let b = match v.to_ascii_lowercase().as_str() {
+                    "on" | "true" | "1" => "true",
+                    "off" | "false" | "0" => "false",
+                    _ => return Err(format!("{k} : on|off attendu, reçu « {v} »")),
+                };
+                out.push((k, b.to_string()));
+            }
+            "scale" => {
+                let f: f64 = v.parse().map_err(|_| format!("scale : nombre attendu, reçu « {v} »"))?;
+                if !(0.5..=4.0).contains(&f) {
+                    return Err(format!("scale : 0.5..4.0 attendu, reçu {f}"));
+                }
+                out.push((k, format!("{f:.2}")));
+            }
+            "mode" => {
+                if !auto && crate::access::parse_mode(v).is_none() {
+                    return Err(format!("mode : 1920x1080[@60] attendu, reçu « {v} »"));
+                }
+                out.push((k, q(if auto { "" } else { v })));
+            }
+            "position" => {
+                if !auto && crate::access::parse_position(v).is_none() {
+                    return Err(format!("position : X,Y attendu, reçu « {v} »"));
+                }
+                out.push((k, q(if auto { "" } else { v })));
+            }
+            "transform" => {
+                if crate::access::parse_transform(v).is_none() {
+                    return Err(format!("transform : normal|90|180|270|flipped[-N] attendu, reçu « {v} »"));
+                }
+                out.push((k, q(&v.to_ascii_lowercase())));
+            }
+            other => return Err(format!("clé inconnue : {other}")),
+        }
+    }
+    Ok(set_keys(text, &format!("output.{name}"), &out))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn chameleon_text_valide_et_ecrit() {
+        use super::chameleon_text as c;
+        let o = c("# x
+[theme]
+name = \"a\"\n", &[("enabled", "off"), ("mode", "clair"), ("accent", "#3ddc97"), ("vibrance", "1.2")]).unwrap();
+        assert!(o.contains("# x") && o.contains("[chameleon]"));
+        assert!(o.contains("enabled = false") && o.contains("mode = \"light\""));
+        assert!(o.contains("accent = \"#3DDC97\"") && o.contains("vibrance = 1.20"));
+        let cfg = crate::DesktopConfig::parse_str(&o).unwrap();
+        assert!(!cfg.chameleon.enabled);
+        assert_eq!(cfg.chameleon.mode, "light");
+        let o2 = c(&o, &[("accent", "auto")]).unwrap();
+        assert!(o2.contains("accent = \"\""));
+        assert!(c("", &[("mode", "x")]).is_err());
+        assert!(c("", &[("accent", "rouge")]).is_err());
+        assert!(c("", &[("vibrance", "9")]).is_err());
+        assert!(c("", &[("zzz", "1")]).is_err());
+    }
+
     use super::*;
+
+    #[test]
+    fn accessibilite_et_ecrans_ecrits_et_relus() {
+        let o = accessibility_text("# c\n", &[("high_contrast", "on"), ("cursor_scale", "1.5")]).unwrap();
+        assert!(o.contains("[accessibility]") && o.contains("high_contrast = true") && o.contains("cursor_scale = 1.50"));
+        let c = crate::DesktopConfig::parse_str(&o).unwrap();
+        assert!(c.accessibility.high_contrast && c.accessibility.cursor_scale_clamped() == 1.5);
+        assert!(accessibility_text("", &[("cursor_scale", "9")]).is_err());
+        assert!(accessibility_text("", &[("x", "on")]).is_err());
+        let o = output_text(&o, "eDP-1", &[("scale", "1.25"), ("mode", "2560x1600@165"), ("transform", "90")]).unwrap();
+        assert!(o.contains("# c") && o.contains("[output.eDP-1]"));
+        let c = crate::DesktopConfig::parse_str(&o).unwrap();
+        assert_eq!(c.output["eDP-1"].scale_120(), 150);
+        let o2 = output_text(&o, "eDP-1", &[("mode", "auto")]).unwrap();
+        assert!(crate::DesktopConfig::parse_str(&o2).unwrap().output["eDP-1"].mode.is_empty());
+        assert!(output_text("", "bad name", &[]).is_err());
+        assert!(output_text("", "X", &[("scale", "0.1")]).is_err());
+        assert!(output_text("", "X", &[("mode", "foo")]).is_err());
+        assert!(output_text("", "X", &[("transform", "45")]).is_err());
+        let r = remove_section("[a]\nx=1\n[output.X]\nscale = 2\n[b]\ny=2\n", "output.X");
+        assert_eq!(r, "[a]\nx=1\n[b]\ny=2\n");
+    }
 
     #[test]
     fn remplace_une_cle_et_garde_les_commentaires() {

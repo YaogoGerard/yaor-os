@@ -151,6 +151,10 @@ pub struct Yaor {
     /// ext-idle-notify-v1 : les clients (écran de veille, verrouillage
     /// automatique) savent depuis quand l'utilisateur n'a pas agi.
     pub idle_notifier: IdleNotifierState<Yaor>,
+    /// Gestes à plusieurs doigts du pavé tactile (yaor_motion::gesture).
+    pub swipe: yaor_motion::gesture::SwipeTracker,
+    /// Capture d'écran (wlr-screencopy), liste blanche de clients.
+    pub screencopy: crate::screencopy::ScreencopyState,
     /// ext-session-lock-v1 : verrouillage de session (client de verrou).
     pub session_lock_state: SessionLockManagerState,
     /// Vrai entre `lock` et `unlock` : l'espace et le shell ne sont plus
@@ -240,6 +244,14 @@ impl Yaor {
         let _ = smithay::wayland::pointer_constraints::PointerConstraintsState::new::<Yaor>(&dh);
         let _ = smithay::wayland::relative_pointer::RelativePointerManagerState::new::<Yaor>(&dh);
         let _ = smithay::wayland::xdg_system_bell::XdgSystemBellState::new::<Yaor>(&dh);
+        // Méthodes de saisie : text-input-v3 pour les applications, input-method-v2
+        // réservé à la liste blanche (cf. protocols::ime_allowed).
+        let _ = smithay::wayland::text_input::TextInputManagerState::new::<Yaor>(&dh);
+        let _ = smithay::wayland::input_method::InputMethodManagerState::new::<Yaor, _>(
+            &dh,
+            crate::protocols::input_method_filter(dh.clone()),
+        );
+        let screencopy = crate::screencopy::ScreencopyState::new(&dh);
         // ext-idle-notify-v1 : état requis (globals + minuteries par seat).
         let idle_notifier = IdleNotifierState::new(&dh, handle.clone());
         // ext-session-lock-v1 : global + filtre (tous les clients honnêtes
@@ -288,6 +300,8 @@ impl Yaor {
             keyboard_shortcuts_inhibit_state,
             idle_inhibitors: Vec::new(),
             idle_notifier,
+            swipe: yaor_motion::gesture::SwipeTracker::new(),
+            screencopy,
             session_lock_state,
             locked: false,
             lock_surfaces: Vec::new(),

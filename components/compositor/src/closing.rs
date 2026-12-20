@@ -46,6 +46,9 @@ pub struct ClosingGhost {
     /// Sortie sur laquelle la fenêtre était au moment de la fermeture.
     pub output: Output,
     pub started_at: Instant,
+    /// Sortie d'espace de travail : décalage horizontal final (px physiques)
+    /// au lieu du fondu-réduction de la fermeture.
+    pub exit_dx: Option<i32>,
 }
 
 impl ClosingGhost {
@@ -180,7 +183,22 @@ fn snapshot_ghost(state: &Yaor, window: &WindowElement) -> Option<ClosingGhost> 
         size,
         output,
         started_at: Instant::now(),
+        exit_dx: None,
     })
+}
+
+/// Fantôme de SORTIE d'espace de travail : instantané de la fenêtre qui
+/// quitte l'écran et glisse de `dx` px (physiques) en s'effaçant. À appeler
+/// AVANT de retirer la fenêtre de l'espace ; no-op si les animations sont
+/// coupées (accessibilité, bureau qui rame) ou si l'instantané échoue.
+pub fn push_workspace_exit(state: &mut Yaor, window: &WindowElement, dx: i32) {
+    if crate::config::anim_ms() == 0 {
+        return;
+    }
+    if let Some(mut g) = snapshot_ghost(state, window) {
+        g.exit_dx = Some(dx);
+        state.closing.push(g);
+    }
 }
 
 /// Ouvre une fermeture de fenêtre : instantané hors écran (si la fenêtre
