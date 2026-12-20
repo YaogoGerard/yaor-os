@@ -177,8 +177,8 @@ mod tests {
 
     #[test]
     fn exec_sans_field_codes() {
-        assert_eq!(clean_exec("luciole %F"), "luciole");
-        assert_eq!(clean_exec("rio -e htop"), "rio -e htop");
+        assert_eq!(clean_exec("yaor-explorer %F"), "yaor-explorer");
+        assert_eq!(clean_exec("yaor-terminal -e htop"), "yaor-terminal -e htop");
         assert_eq!(clean_exec("app %u --flag"), "app --flag");
         assert_eq!(clean_exec("app --name %c"), "app --name");
         assert_eq!(clean_exec("app 100%%"), "app 100%");
@@ -197,7 +197,7 @@ mod tests {
         };
         let visible = mk(
             "ok",
-            "[Desktop Entry]\nName=Rio\nExec=rio\nType=Application\n",
+            "[Desktop Entry]\nName=Réglages\nExec=yaor-settings\nType=Application\n",
         );
         let cache = mk("cache", "[Desktop Entry]\nName=X\nExec=x\nNoDisplay=true\n");
         let supprime = mk("suppr", "[Desktop Entry]\nName=Y\nExec=y\nHidden=true\n");
@@ -213,30 +213,30 @@ mod tests {
     fn filtre_recherche_insensible_casse() {
         let apps = vec![
             AppEntry {
-                id: "rio".into(),
-                name: "Rio".into(),
-                exec: "rio".into(),
+                id: "yaor-terminal".into(),
+                name: "Terminal".into(),
+                exec: "yaor-terminal".into(),
                 icon: None,
             },
             AppEntry {
-                id: "luciole".into(),
-                name: "Luciole".into(),
-                exec: "luciole".into(),
+                id: "yaor-explorer".into(),
+                name: "Fichiers".into(),
+                exec: "yaor-explorer".into(),
                 icon: None,
             },
         ];
         assert_eq!(filter(&apps, "").len(), 2);
-        assert_eq!(filter(&apps, "rio").len(), 1);
-        assert_eq!(filter(&apps, "RIO").len(), 1);
-        assert_eq!(filter(&apps, "luci")[0].id, "luciole");
+        assert_eq!(filter(&apps, "terminal").len(), 1);
+        assert_eq!(filter(&apps, "TERMINAL").len(), 1);
+        assert_eq!(filter(&apps, "fichi")[0].id, "yaor-explorer");
         assert_eq!(filter(&apps, "zzz").len(), 0);
     }
 
     #[test]
     fn catalogue_non_vide_dans_le_rootfs() {
-        // Dans le rootfs cible, Luciole et Rio sont présents ; sur l'hôte
-        // de build le catalogue peut varier — on vérifie seulement que le
-        // scan ne panique pas et que le tri est stable.
+        // Dans le rootfs cible, les applications natives YAOR sont présentes ;
+        // sur l'hôte de build le catalogue peut varier — on vérifie seulement
+        // que le scan ne panique pas et que le tri est stable.
         let apps = applications();
         for pair in apps.windows(2) {
             assert!(pair[0].name.to_lowercase() <= pair[1].name.to_lowercase());

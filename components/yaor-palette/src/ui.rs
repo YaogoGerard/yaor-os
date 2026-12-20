@@ -572,7 +572,7 @@ mod tests {
             vec![
                 app("firefox", "Firefox"),
                 app("yaor-settings", "Réglages"),
-                app("rio", "Rio"),
+                app("yaor-terminal", "Terminal"),
             ],
         )
     }

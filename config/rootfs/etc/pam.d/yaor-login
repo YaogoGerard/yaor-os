@@ -1,0 +1,15 @@
+# YAOR — ouverture de session (ADR-035 décisions A et C, lots J0/J4).
+#
+# Service PAM du gestionnaire de connexion natif (J4, `yaor-sessiond` +
+# greeter) ET de l'unité système `yaor-session.service` (J0 : la session
+# graphique du compte desktop `yaor` s'ouvre via PAMName=, sans mot de
+# passe en clair — la pile d'authentification n'est PAS appelée par une
+# unité systemd, seule la pile de session l'est).
+#
+# La pile de session enregistre la session auprès de systemd-logind
+# (pam_systemd via system-session, REQ-SW-021) : c'est elle qui donne au
+# compte `yaor` son /run/user/<uid>, son siège et (via le gestionnaire
+# utilisateur) son bus D-Bus de session.
+auth      include    system-auth
+account   include    system-account
+session   include    system-session

@@ -270,12 +270,8 @@ fn paint_app_icon(
 /// avec une majuscule.
 pub fn friendly(app_id: &str) -> String {
     match app_id {
-        "yaor-files" => "Fichiers".into(),
-        "luciole" | "dev.noctalia.luciole" | "dev.noctalia.luciole-chooser" => {
-            "Fichiers".into()
-        }
-        "rio" | "rioterm" => "Terminal".into(),
-        "foot" => "Terminal".into(),
+        "yaor-files" | "yaor-explorer" => "Fichiers".into(),
+        "yaor-terminal" => "Terminal".into(),
         "yaor-settings" => "Réglages".into(),
         "yaor-center" => "Centre de contrôle".into(),
         "fuzzel" => "Lanceur".into(),
@@ -293,7 +289,7 @@ mod tests {
     use yaor_ui::Recorder;
 
     fn items(n: usize, active: usize) -> Vec<Item> {
-        let ids = ["yaor-files", "foot", "yaor-settings", "firefox", "vlc", "gimp", "yaor-center", "x"];
+        let ids = ["yaor-files", "yaor-terminal", "yaor-settings", "firefox", "vlc", "gimp", "yaor-center", "x"];
         (0..n)
             .map(|i| Item { title: format!("Fenêtre {i}"), app_id: ids[i % ids.len()].into(), activated: i == active, minimized: i == 3 })
             .collect()
@@ -392,7 +388,8 @@ mod tests {
 
     #[test]
     fn noms_lisibles() {
-        assert_eq!(friendly("foot"), "Terminal");
+        assert_eq!(friendly("yaor-terminal"), "Terminal");
+        assert_eq!(friendly("yaor-files"), "Fichiers");
         assert_eq!(friendly("firefox"), "Firefox");
         assert_eq!(friendly(""), "Application");
     }

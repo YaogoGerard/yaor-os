@@ -21,6 +21,12 @@
 > client graphique Wayland lancé directement (ADR-031, amendement du 08/12/2026). La
 > clause de parité reste le critère : les deux composants doivent être mesurés en QEMU
 > avant d'être déclarés adoptés au sens de la règle des +5 %.
+>
+> **Mise à jour (20/12/2026).** `rio` et `luciole` sont **retirés** du dépôt, du build
+> et de l'image (ADR-031, décision 12) : les rôles `terminal` et `files` sont tenus par
+> les clients natifs YAOR `yaor-terminal` et `yaor-explorer` (ADR-034), sans surcharge
+> tierce. La règle de réutilisation reste valable pour les clients survivants
+> (`fuzzel`, `mako` en option, `ashell` sélectionnable par `[clients]`).
 
 ## Contexte
 

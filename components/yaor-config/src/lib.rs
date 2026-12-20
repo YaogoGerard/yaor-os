@@ -257,7 +257,7 @@ pub struct ClientOverride {
 /// Le choix du client devient une donnée de configuration, pas du code :
 /// un profil peut remplacer la barre, les notifications, le dock, le
 /// lanceur, le terminal ou le gestionnaire de fichiers par un client open
-/// source (Ashell, SwayNC, mako, fuzzel, Rio, Luciole…) sans recompiler le
+/// source (Ashell, SwayNC, mako, fuzzel…) sans recompiler le
 /// compositor. Un nom nu est cherché dans `/usr/bin`, un chemin absolu est
 /// pris tel quel, une chaîne vide désactive le client. Le profil reste
 /// l'autorité sur *quels rôles existent* (la barre est voulue des trois
@@ -282,8 +282,8 @@ pub struct ClientsConfig {
     /// Émulateur de terminal (tuile « Terminal » du menu).
     pub terminal: String,
     /// Gestionnaire de fichiers (tuile « Fichiers » du menu). C'est un client
-    /// graphique Wayland (`luciole` par défaut) : le panel le lance directement,
-    /// sans terminal intermédiaire.
+    /// graphique Wayland (`yaor-explorer` par défaut) : le panel le lance
+    /// directement, sans terminal intermédiaire.
     pub files: String,
     /// Surcharges par profil : clés « classic », « macos », « tiling ».
     #[serde(flatten)]
@@ -304,10 +304,10 @@ impl Default for ClientsConfig {
             // fuzzel/anyrun restent disponibles en surcharge.
             launcher: "yaor-spotlight".to_string(),
             // Terminal YAOR natif (ADR-034 — parité scrollback +
-            // sélection atteinte le 16/12/2026) ; rio en surcharge.
+            // sélection atteinte le 16/12/2026).
             terminal: "yaor-terminal".to_string(),
             // Explorateur YAOR natif (ADR-034 — apps natives d'après les
-            // maquettes 2026) ; Luciole reste disponible en surcharge.
+            // maquettes 2026).
             files: "yaor-explorer".to_string(),
             by_profile: HashMap::new(),
         }
@@ -1110,20 +1110,20 @@ mod tests {
     fn clients_terminal_defaut_et_surcharge() {
         // Défaut : yaor-terminal (natif YAOR, ADR-034 — parité scrollback
         // + sélection atteinte le 16/12/2026) ; surcharge possible par
-        // profil (rio reste disponible), chaîne vide = tuile inerte.
+        // profil, chaîne vide = tuile inerte.
         let cfg = DesktopConfig::parse_str("").unwrap();
         assert_eq!(cfg.clients.for_profile(None).terminal, "yaor-terminal");
         let cfg =
             DesktopConfig::parse_str("[clients]\nterminal = \"kgx\"\n").unwrap();
         assert_eq!(cfg.clients.for_profile(None).terminal, "kgx");
         let cfg = DesktopConfig::parse_str(
-            "[clients]\nterminal = \"rio\"\n[clients.tiling]\nterminal = \"/usr/bin/rio\"\n",
+            "[clients]\nterminal = \"wezterm\"\n[clients.tiling]\nterminal = \"/usr/bin/wezterm\"\n",
         )
         .unwrap();
-        assert_eq!(cfg.clients.for_profile(Some(Profile::Classic)).terminal, "rio");
+        assert_eq!(cfg.clients.for_profile(Some(Profile::Classic)).terminal, "wezterm");
         assert_eq!(
             cfg.clients.for_profile(Some(Profile::Tiling)).terminal,
-            "/usr/bin/rio",
+            "/usr/bin/wezterm",
             "la surcharge de profil prime sur le défaut"
         );
         let cfg = DesktopConfig::parse_str("[clients]\nterminal = \"\"\n").unwrap();
@@ -1137,13 +1137,13 @@ mod tests {
         let cfg = DesktopConfig::parse_str("").unwrap();
         assert_eq!(cfg.clients.for_profile(None).files, "yaor-explorer");
         let cfg = DesktopConfig::parse_str(
-            "[clients]\nfiles = \"luciole\"\n[clients.macos]\nfiles = \"/usr/bin/luciole\"\n",
+            "[clients]\nfiles = \"thunar\"\n[clients.macos]\nfiles = \"/usr/bin/thunar\"\n",
         )
         .unwrap();
-        assert_eq!(cfg.clients.for_profile(Some(Profile::Classic)).files, "luciole");
+        assert_eq!(cfg.clients.for_profile(Some(Profile::Classic)).files, "thunar");
         assert_eq!(
             cfg.clients.for_profile(Some(Profile::Macos)).files,
-            "/usr/bin/luciole",
+            "/usr/bin/thunar",
             "la surcharge de profil prime sur le défaut"
         );
         let cfg = DesktopConfig::parse_str("[clients]\nfiles = \"\"\n").unwrap();

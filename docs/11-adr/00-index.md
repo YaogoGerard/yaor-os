@@ -62,6 +62,7 @@ Ce dossier consigne les **décisions structurantes** du projet : pourquoi un cho
 | [ADR-032](ADR-032-contrat-protocoles-publics.md) | Le compositor comme contrat : protocoles publics d'abord | Accepté |
 | [ADR-033](ADR-033-jetons-bureau-2026.md) | Jetons du bureau 2026 : l'ambre `#E8862E` d'usine | Accepté (note bis : les planches détaillées font foi) |
 | [ADR-034](ADR-034-apps-natives-yaor-maquettes-2026.md) | Apps natives YAOR d'après les maquettes 2026 (amendement de l'ADR-031) | Accepté |
+| [ADR-035](ADR-035-session-utilisateur-et-authentification-graphique.md) | Session utilisateur et authentification graphique (compte desktop, PAM, verrouillage/connexion) | Accepté (implémentation : lot J0) |
 
 ## Principe de décision
 

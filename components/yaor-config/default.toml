@@ -227,14 +227,12 @@ launcher = "yaor-spotlight"
 # Émulateur de terminal (tuile « Terminal » du menu, Mod+T du Spotlight) :
 # yaor-terminal tient le rôle — natif YAOR (VT/UTF-8, scrollback 2 000
 # lignes, sélection + copie Wayland, écran alternatif ; ADR-034, parité
-# atteinte le 16/12/2026). Rio reste disponible en surcharge. Chaîne vide
-# laisse la tuile inerte.
+# atteinte le 16/12/2026). Chaîne vide laisse la tuile inerte.
 terminal = "yaor-terminal"
 # Gestionnaire de fichiers (tuile « Fichiers ») : l'EXPLORATEUR YAOR natif
 # tient le rôle (ADR-034 — apps natives d'après les maquettes 2026 ;
-# `yaor-explorer` accepte un dossier en argument). Luciole (MIT,
-# C++/Wayland) reste disponible en surcharge par profil. Chaîne vide
-# laisse la tuile inerte.
+# `yaor-explorer` accepte un dossier en argument). Chaîne vide laisse la
+# tuile inerte.
 files = "yaor-explorer"
 
 # Dock du profil macOS-like (v0.6 étape 2, `yaor-dock`) : barre

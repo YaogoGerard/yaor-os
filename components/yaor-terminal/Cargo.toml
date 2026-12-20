@@ -1,5 +1,5 @@
-# yaor-terminal — terminal natif YAOR (ADR-034 : dernier rôle tiers,
-# `terminal` — rio — doit trouver son remplaçant). Fenêtre xdg-shell
+# yaor-terminal — terminal natif YAOR (ADR-034 : rôle `terminal`).
+# Fenêtre xdg-shell
 # régulière (SSD du compositor, comme yaor-explorer), grille de
 # cellules peinte au rastérisateur yaor-ui, police MONOSPACE réelle :
 # JetBrains Mono (TTF variable de l'image live — police prescrite par

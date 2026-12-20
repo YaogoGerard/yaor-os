@@ -1,0 +1,15 @@
+# YAOR — pile PAM du gestionnaire utilisateur `systemd --user`
+# (user@<uid>.service, PAMName=systemd-user — ADR-035 décision A).
+#
+# Sans ce fichier, libpam retomberait sur « other » (qui refuse tout,
+# ADR-014) et le gestionnaire utilisateur n'ouvrirait jamais sa session
+# PAM : pas de /run/user/<uid> via user-runtime-dir@, pas de bus D-Bus de
+# session (dbus.service utilisateur), pas d'audio --global (pipewire /
+# wireplumber, activés via systemctl --global).
+#
+# Volontairement SANS pam_systemd : le gestionnaire utilisateur n'est pas
+# une session de connexion — l'enregistrement logind est porté par les
+# piles de connexion (login) et par yaor-session (PAMName=yaor-login).
+auth      include    system-auth
+account   include    system-account
+session   required   pam_unix.so

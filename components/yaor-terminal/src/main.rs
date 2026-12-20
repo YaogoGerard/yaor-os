@@ -1,5 +1,5 @@
 // yaor-terminal — terminal natif YAOR (ADR-034 : remplace le rôle
-// `terminal` — rio — à parité). Fenêtre xdg-shell régulière (SSD du
+// `terminal` à parité). Fenêtre xdg-shell régulière (SSD du
 // compositor), grille VT (vt.rs, pure) peinte au rastérisateur yaor-ui,
 // police JetBrains Mono rasterisée par ab_glyph (font.rs, hors-ligne).
 //

@@ -158,8 +158,8 @@ const MENU_PINS: &[(&str, &str, u8)] = &[
 /// d'application réelle dans l'image : la tuile garde son glyphe).
 fn pin_app_id(label: &str) -> Option<&'static str> {
     match label {
-        "Fichiers" => Some("luciole"),
-        "Terminal" => Some("rio"),
+        "Fichiers" => Some("yaor-files"),
+        "Terminal" => Some("yaor-terminal"),
         "Réglages" => Some("yaor-settings"),
         _ => None,
     }
@@ -192,8 +192,8 @@ fn pin_style(label: &str) -> (yaor_ui::icons::AppStyle, bool) {
     use yaor_ui::icons::{app_style, AppStyle};
     use yaor_ui::Icon;
     match label {
-        "Fichiers" => (app_style("luciole"), true),
-        "Terminal" => (app_style("rio"), true),
+        "Fichiers" => (app_style("yaor-files"), true),
+        "Terminal" => (app_style("yaor-terminal"), true),
         "Réglages" => (app_style("yaor-settings"), true),
         "Profils" => (
             AppStyle {
@@ -875,15 +875,13 @@ fn ram_percent() -> u32 {
 
 /// Libellé de repli pour la barre macOS-like quand le `.desktop` de
 /// l'app n'est pas connu : noms YAOR courants, sinon l'app_id lisible
-/// (« yaor-settings » → « Yaor settings », « dev.noctalia.luciole » →
-/// « Luciole »).
+/// (« yaor-settings » → « Yaor settings »).
 fn mac_app_fallback(app_id: &str) -> String {
     match app_id {
-        "dev.noctalia.luciole" => return "Luciole".to_string(),
-        "yaor-files" => return "Fichiers".to_string(),
+        "yaor-files" | "yaor-explorer" => return "Fichiers".to_string(),
+        "yaor-terminal" => return "Terminal".to_string(),
         "yaor-settings" => return "Réglages".to_string(),
         "yaor-center" => return "Centre de contrôle".to_string(),
-        "foot" => return "Foot".to_string(),
         "firefox" => return "Firefox".to_string(),
         _ => {}
     }
@@ -1978,7 +1976,7 @@ fn fit_label(s: &str, max_w: i32, size: u32) -> String {
 }
 
 /// Libellé lisible d'un app_id absent du catalogue : dernier segment
-/// capitalisé (ex. `dev.noctalia.luciole` → `Luciole`).
+/// capitalisé (ex. `org.exemple.editeur` → `Editeur`).
 fn app_label_from_app_id(app_id: &str) -> String {
     let last = app_id.rsplit('.').next().unwrap_or(app_id);
     let mut c = last.chars();
@@ -2885,7 +2883,7 @@ impl Panel {
             .find(|e| e.activated)
             .map(|e| {
                 if e.title.is_empty() {
-                    // Rio et quelques clients ne publient pas de titre :
+                    // Certains clients ne publient pas de titre :
                     // Hyprland affiche alors l'application, pas du vide.
                     yaor_assets::app_name(&e.app_id).unwrap_or_default()
                 } else {
@@ -4488,8 +4486,8 @@ impl PointerHandler for Panel {
                                                 }
                                                 "Terminal" => {
                                                     // Le terminal est un rôle de [clients] :
-                                                    // yaor-terminal par défaut (ADR-034), rio
-                                                    // en surcharge — sans recompiler le panel.
+                                                    // yaor-terminal par défaut (ADR-034),
+                                                    // surchargeable sans recompiler le panel.
                                                     let (cfg, _) =
                                                         yaor_config::DesktopConfig::load();
                                                     let term = cfg
@@ -5088,15 +5086,32 @@ mod tests {
 
     /// Catalogue factice pour les tests de géométrie du menu.
     fn apps_de_test() -> Vec<yaor_assets::AppEntry> {
-        ["Luciole", "Rio", "Réglages", "Web"]
-            .iter()
-            .map(|n| yaor_assets::AppEntry {
-                id: n.to_lowercase(),
-                name: n.to_string(),
-                exec: n.to_lowercase(),
+        vec![
+            yaor_assets::AppEntry {
+                id: "yaor-files".into(),
+                name: "Fichiers".into(),
+                exec: "yaor-explorer".into(),
                 icon: None,
-            })
-            .collect()
+            },
+            yaor_assets::AppEntry {
+                id: "yaor-terminal".into(),
+                name: "Terminal".into(),
+                exec: "yaor-terminal".into(),
+                icon: None,
+            },
+            yaor_assets::AppEntry {
+                id: "yaor-settings".into(),
+                name: "Réglages".into(),
+                exec: "yaor-settings".into(),
+                icon: None,
+            },
+            yaor_assets::AppEntry {
+                id: "firefox".into(),
+                name: "Web".into(),
+                exec: "firefox".into(),
+                icon: None,
+            },
+        ]
     }
 
     /// v0.8 lot A : la liste du menu montre le catalogue (recherche vide)
@@ -5114,13 +5129,13 @@ mod tests {
             None,
             "la grille n'est pas une liste"
         );
-        // Recherche « rio » : un seul résultat, sous le champ de recherche.
-        let yr = menu_list_y("rio");
+        // Recherche « terminal » : un seul résultat, sous le champ de recherche.
+        let yr = menu_list_y("terminal");
         assert_eq!(yr, 116, "les résultats démarrent sous le champ");
-        assert_eq!(menu_list_apps(&apps, "rio").len(), 1);
-        assert_eq!(menu_app_at(&apps, "rio", yr), Some(0));
+        assert_eq!(menu_list_apps(&apps, "terminal").len(), 1);
+        assert_eq!(menu_app_at(&apps, "terminal", yr), Some(0));
         assert_eq!(
-            menu_app_at(&apps, "rio", yr - 1),
+            menu_app_at(&apps, "terminal", yr - 1),
             None,
             "au-dessus de la liste"
         );
@@ -5128,10 +5143,10 @@ mod tests {
         assert_eq!(menu_app_at(&apps, "zzz", yr), None);
         // Capacité d'affichage : jamais sous le footer.
         assert!(
-            menu_list_capacity("rio") >= 4,
+            menu_list_capacity("terminal") >= 4,
             "au moins 4 lignes de résultats"
         );
-        let bas = yr + (menu_list_apps(&apps, "rio").len() as i32 - 1) * MENU_ROW_H + MENU_ROW_H;
+        let bas = yr + (menu_list_apps(&apps, "terminal").len() as i32 - 1) * MENU_ROW_H + MENU_ROW_H;
         assert!(
             bas <= MENU_H as i32 - MENU_FOOTER_H,
             "la liste reste au-dessus du footer"
@@ -5172,18 +5187,18 @@ mod tests {
         assert_eq!(JUMPLIST_W, 300, "volet 300 px (arbitrage 16/12/2026)");
         let rows = vec![
             (JlRow::NewWindow, "Nouvelle fenêtre".to_string()),
-            (JlRow::Window(0), "Luciole — Documents".to_string()),
+            (JlRow::Window(0), "Fichiers — Documents".to_string()),
         ];
         assert_eq!(
             jumplist_height(&rows),
             JUMPLIST_HEADER_H + 2 * JUMPLIST_ROW_H + 8
         );
-        assert_eq!(app_label_from_app_id("dev.noctalia.luciole"), "Luciole");
-        assert_eq!(app_label_from_app_id("rio"), "Rio");
+        assert_eq!(app_label_from_app_id("org.exemple.editeur"), "Editeur");
+        assert_eq!(app_label_from_app_id("yaor-terminal"), "Yaor-terminal");
         // Rendu pur : le volet peint autre chose que du vide.
         let (w, h) = (JUMPLIST_W, jumplist_height(&rows));
         let mut cv = vec![0u8; (w * h * 4) as usize];
-        paint_jumplist(&mut cv, w, h, "Luciole", &rows, (0, 0));
+        paint_jumplist(&mut cv, w, h, "Fichiers", &rows, (0, 0));
         let opaque = cv.chunks_exact(4).filter(|p| p[3] > 0).count();
         assert!(opaque > (w * h / 2) as usize, "volet peint");
     }
@@ -5260,15 +5275,15 @@ mod tests {
         let (mw, mh) = (MENU_W as i32, MENU_H as i32);
         let demo_apps = vec![
             yaor_assets::AppEntry {
-                id: "dev.noctalia.luciole".into(),
-                name: "Luciole".into(),
-                exec: "luciole".into(),
+                id: "yaor-files".into(),
+                name: "Fichiers".into(),
+                exec: "yaor-explorer".into(),
                 icon: None,
             },
             yaor_assets::AppEntry {
-                id: "rio".into(),
-                name: "Rio".into(),
-                exec: "rio".into(),
+                id: "yaor-terminal".into(),
+                name: "Terminal".into(),
+                exec: "yaor-terminal".into(),
                 icon: None,
             },
             yaor_assets::AppEntry {
@@ -5308,12 +5323,12 @@ mod tests {
         let mut tb = vec![0u8; (tw * th_ * 4) as usize];
         let items = vec![
             TbItem {
-                app_id: "dev.noctalia.luciole".into(),
+                app_id: "yaor-files".into(),
                 activated: true,
                 minimized: false,
             },
             TbItem {
-                app_id: "rio".into(),
+                app_id: "yaor-terminal".into(),
                 activated: false,
                 minimized: false,
             },
@@ -5340,7 +5355,7 @@ mod tests {
             if tiling {
                 Panel::draw_tilingbar(&mut bar, bw, bh, 1, &[]);
             } else {
-                Panel::draw_menubar(&mut bar, bw, bh, "Luciole");
+                Panel::draw_menubar(&mut bar, bw, bh, "Fichiers");
             }
             assert!(
                 BAR_TRAY_X.load(std::sync::atomic::Ordering::Relaxed) < bw - 40,
@@ -5366,9 +5381,9 @@ mod tests {
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(format!("{dir}/panel-menu-taskbar.ppm"), out).unwrap();
 
-            // États v0.8 lot A : recherche active (« ri » → Rio seul)
+            // États v0.8 lot A : recherche active (« term » → Terminal seul)
             // et sous-menu d'alimentation ouvert.
-            for (nom, recherche, power) in [("recherche", "ri", false), ("power", "", true)] {
+            for (nom, recherche, power) in [("recherche", "term", false), ("power", "", true)] {
                 let mut d = yaor_assets::wallpaper_argb(&wall_path, true, sw as u32, sh as u32)
                     .unwrap_or_else(|| vec![24u8; (sw * sh * 4) as usize]);
                 let mut m = vec![0u8; (mw * mh * 4) as usize];

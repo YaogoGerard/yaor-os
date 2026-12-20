@@ -1,0 +1,13 @@
+# YAOR — vérification d'identité (ADR-035 décision C, lot J0).
+#
+# Service PAM de l'agent polkit (J1) et des opérations sensibles du bureau :
+# la pile vérifie l'identité SANS ouvrir de session ni d'identifiants
+# (ni auth nor session stack beyond auth/account). Le compte desktop `yaor`
+# est verrouillé tant qu'aucun mot de passe n'a été défini : avec le
+# drapeau DISALLOW_NULL_AUTHTOK passé par yaor-auth, une identité sans
+# jeton échoue (PAM_AUTH_ERR) — jamais de contournement silencieux.
+#
+# Les chaînes communes (system-auth / system-account, ADR-014) portent
+# pam_unix : une seule source de vérité sur l'algorithme (yescrypt).
+auth      include    system-auth
+account   include    system-account

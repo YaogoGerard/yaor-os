@@ -57,8 +57,8 @@ livré : la capacité existe côté compositor, sans parcours utilisateur encore
 |---|---|---|
 | Installateur | `yaor-install` | GPT (systemd-repart), écriture de l'image, noyau sur l'ESP, Limine |
 | Slots | `yaor-slot` | État A/B, sélection, retour arrière ; piloté par `yaor-slot.service` et `yaor-slot-confirm.service` |
-| Terminal | `yaor-terminal` (natif YAOR) | Rôle `terminal` de `[clients]` (défaut depuis le 16/12/2026, ADR-030/034) : VT/UTF-8, JetBrains Mono rasterisée (ab_glyph), scrollback 2 000 lignes + molette, sélection + copie Wayland (Ctrl+Maj+C), écran alternatif (`less`/`man`/`vim`). `rio`/`kgx` en surcharge. `foot` et `yaor-term` retirés |
-| Fichiers | `luciole` (client tiers) | Gestionnaire de fichiers graphique Wayland natif (aperçu, archives, recherche, ACL) ; rôle `files` de `[clients]`, lancé directement par le panel (ADR-031, amendement 08/12/2026). `yazi` et `yaor-files` retirés |
+| Terminal | `yaor-terminal` (natif YAOR) | Rôle `terminal` de `[clients]` (défaut depuis le 16/12/2026, ADR-030/034) : VT/UTF-8, JetBrains Mono rasterisée (ab_glyph), scrollback 2 000 lignes + molette, sélection + copie Wayland (Ctrl+Maj+C), écran alternatif (`less`/`man`/`vim`). `kgx` en surcharge possible. `foot`, `yaor-term` et `rio` (retiré le 20/12/2026, ADR-031 décision 12) hors image |
+| Fichiers | `yaor-explorer` (natif YAOR) | Explorateur de fichiers graphique : navigation, tri, recherche, aperçu, menu contextuel (ADR-034, maquette `classique/06`) ; rôle `files` de `[clients]`, lancé directement par le panel. `yazi`, `yaor-files` et `luciole` (retiré le 20/12/2026, ADR-031 décision 12) hors image |
 
 ## 4. Préparation GPU
 

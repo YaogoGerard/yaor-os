@@ -102,8 +102,8 @@ impl DesktopEntry {
         if self.wm_class.as_deref().map(normalize) == Some(id.clone()) {
             return 45;
         }
-        // app_id en DNS inversé (dev.noctalia.luciole) ou nom court
-        // (« luciole ») : le dernier segment du fichier desktop est le nom
+        // app_id en DNS inversé (org.exemple.yaor-files) ou nom court
+        // (« yaor-files ») : le dernier segment du fichier desktop est le nom
         // d'application.
         if stem.rsplit('.').next() == Some(id.as_str())
             || id.rsplit('.').next() == Some(stem.as_str())
@@ -308,13 +308,13 @@ mod tests {
     #[test]
     fn score_reconnait_le_fichier_et_la_classe_wm() {
         let e = DesktopEntry {
-            stem: "dev.noctalia.luciole".to_string(),
-            icon: Some("dev.noctalia.luciole".to_string()),
+            stem: "org.exemple.yaor-files".to_string(),
+            icon: Some("org.exemple.yaor-files".to_string()),
             wm_class: None,
             name: None,
         };
-        assert_eq!(e.score("dev.noctalia.luciole"), 50);
-        assert_eq!(e.score("luciole"), 30, "dernier segment DNS");
+        assert_eq!(e.score("org.exemple.yaor-files"), 50);
+        assert_eq!(e.score("yaor-files"), 30, "dernier segment DNS");
         assert_eq!(e.score("inconnu"), 0);
     }
 
@@ -322,17 +322,17 @@ mod tests {
     fn parse_desktop_ne_lit_que_le_groupe_principal() {
         let dir = std::env::temp_dir().join(format!("yaor-icons-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("rio.desktop");
+        let path = dir.join("yaor-terminal.desktop");
         std::fs::write(
             &path,
-            "[Desktop Entry]\nName=Rio\nIcon=rio\nStartupWMClass=rio\n\n\
+            "[Desktop Entry]\nName=Terminal\nIcon=yaor-terminal\nStartupWMClass=yaor-terminal\n\n\
              [Desktop Action new]\nIcon=ignored\n",
         )
         .unwrap();
         let e = parse_desktop(&path).unwrap();
-        assert_eq!(e.icon.as_deref(), Some("rio"));
-        assert_eq!(e.wm_class.as_deref(), Some("rio"));
-        assert_eq!(e.score("rio"), 50);
+        assert_eq!(e.icon.as_deref(), Some("yaor-terminal"));
+        assert_eq!(e.wm_class.as_deref(), Some("yaor-terminal"));
+        assert_eq!(e.score("yaor-terminal"), 50);
         std::fs::remove_dir_all(&dir).ok();
     }
 

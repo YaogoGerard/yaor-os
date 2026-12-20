@@ -239,10 +239,11 @@ Le palier 2 comble les deux manques de la parité :
   est écarté puis restauré au retour.
 
 **`[clients] terminal` bascule de `rio` à `yaor-terminal`** (défaut compilé
-et `default.toml` ; `rio`/`kgx` restent en surcharge, chaîne vide = tuile
-inerte). Les rôles `launcher`, `files` et `terminal` sont désormais tenus
-par des clients YAOR natifs — la dernière app tierce par défaut est
-partie (arbitrage porteur 16/12/2026).
+et `default.toml` ; `rio`/`kgx` restent en surcharge — `rio` sera retiré le
+20/12/2026, voir la note ci-dessous —, chaîne vide = tuile inerte). Les rôles
+`launcher`, `files` et `terminal` sont désormais tenus par des clients YAOR
+natifs — la dernière app tierce par défaut est partie (arbitrage porteur
+16/12/2026).
 
 Écarts assumés vs rio (consignés, pas simulés) : OSC 52 (copie depuis
 distant), sixel/graphics, splits, vraie couleur quantifiée 6×6×6 (palette
@@ -363,3 +364,27 @@ avec smithay patché) → `05` → `06` ; SHA-256 desktop
 s'affichent et basculent à chaud (5,6 à 9,8 % de pixels changés), 24/24
 sur `qa-desktop-visual.sh` (rapport § 4g). Reste la revue visuelle du
 porteur (check-liste `09`).
+
+## Note du 20/12/2026 — retrait de Rio et Luciole (amendements ADR-030/031)
+
+Décision du porteur (lot J0 de la roadmap de complétion) : `rio` (terminal)
+et `luciole` (fichiers) sont **retirés du dépôt, du build, de la configuration
+et des tests** — plus livrés ni par défaut, ni en surcharge documentée. Les
+rôles `terminal` et `files` sont tenus exclusivement par `yaor-terminal` et
+`yaor-explorer`, clients natifs de la présente ADR.
+
+Démantelés avec eux : les entrées `sources/manifest.tsv` et les phases de
+build (`phase_rio`, `phase_luciole`, `phase_glslang`, `phase_libattr`,
+`phase_libacl`, `phase_libarchive`, `phase_tomlplusplus`, `phase_nlohmann_json`,
+`phase_stb`, `phase_librsvg2`), la terminfo et les configurations propres à
+Rio, le loader SVG de gdk-pixbuf (librsvg 2.56.4 système n'existe plus ; GTK4
+conserve son sous-projet 2.40.23) et les dépendances qui n'existaient que
+pour Luciole. `fuzzel` (surcharge du lanceur) et `mako` (notifications en
+option) restent les seuls clients tiers.
+
+Le rootfs incrémental est purgé de ces résidus et un garde-fou de
+non-régression dans `phase_yaor_components` interdit leur retour. Les rôles
+restants (`launcher` fuzzel, `notifications` yaor-notifyd/mako) ne changent
+pas. La revalidation E2E QEMU (7 tests) a accompagné la reconstruction
+d'image du 20/12/2026 : **7/7 PASS** (rapport § 4h de
+`docs/06-testing/03-test-report.md`).

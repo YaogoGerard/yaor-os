@@ -5,7 +5,9 @@
 - **Décideurs** : porteur du projet, mainteneur
 - **Complète** : ADR-030 (bureau complet par réutilisation)
 - **Amendements** : 06/12/2026 (yazi), 07/12/2026 (outils de build), 08/12/2026 (Rio,
-  Luciole), 10/12/2026 (arbitrage lanceur, calcul et `> commande` retirés)
+  Luciole), 10/12/2026 (arbitrage lanceur, calcul et `> commande` retirés),
+  20/12/2026 (retrait de Rio et Luciole — rôles `terminal`/`files` tenus par
+  `yaor-terminal`/`yaor-explorer`, cf. décision 12)
 
 ## Contexte
 
@@ -131,6 +133,19 @@ que s'il apporte une fonction qui manque.** La règle appliquée ici est donc :
     produits, `--version` OK) ; la mesure PSS de Luciole et de Rio en QEMU reste à
     rejouer avant de les déclarer « adoptés » au sens de la règle des +5 %.
 
+12. **Retrait de Rio et Luciole** (amendement du 20/12/2026) : les deux clients sont
+    retirés du dépôt, du build, de la configuration et des tests. Les rôles `terminal`
+    et `files` sont tenus exclusivement par les clients natifs YAOR `yaor-terminal` et
+    `yaor-explorer` (ADR-034) ; `rio`/`luciole` ne restent même plus en surcharge
+    documentée. Sont également retirées du manifeste et du build les dépendances qui
+    n'existaient que pour eux : `libattr`, `libacl`, `libarchive`, `tomlplusplus`,
+    `nlohmann_json`, `stb`, `librsvg2` 2.56.4 système (le loader SVG de gdk-pixbuf
+    sort de l'image ; GTK4 conserve son sous-projet 2.40.23) et l'outil de build
+    `glslang`. La règle « pas de double fournisseur » et la contrainte de RAM restent
+    valables ; les clients tiers survivants (`fuzzel`, `mako` en option, `ashell`
+    sélectionnable) sont inchangés. La purge du rootfs incrémental et un garde-fou
+    de non-régression (`phase_yaor_components`) complètent le retrait.
+
 ## Budget et mesure
 
 - Mesure : PSS (`smem -P`), RSS, et nombre de processus, après 60 s d'inactivité, dans
@@ -149,11 +164,11 @@ que s'il apporte une fonction qui manque.** La règle appliquée ici est donc :
 | `ext-session-lock-v1` | **Fait côté compositor** | `SessionLockManagerState` + rendu plein écran des surfaces de verrou sur fond noir, entrées routées vers le verrou ; aucun client de verrou n'est encore livré (swaylock/gtklock à évaluer) |
 | `ext-data-control-v1` | **Fait** | `DataControlState` + `delegate_ext_data_control!` : gestionnaires de presse-papiers (ADR-032) |
 | `ext-image-copy-capture-v1` / screencopy | **À faire** | Aucun module Smithay ; requis par les portails (capture, partage d'écran) |
-| `text-input-v3` / `input-method-v2` | **À faire** | Smithay fournit `text_input` et `input_method` ; conditionne l'IME de Rio |
+| `text-input-v3` / `input-method-v2` | **À faire** | Smithay fournit `text_input` et `input_method` ; conditionne l'IME des clients du rôle `terminal` (`yaor-terminal`) |
 | `xdg-desktop-portal` + backend | **À faire** | Absent de l'image ; bloque Flatpak et sélecteurs de fichiers |
 | Barre alternative (ashell/wayle) | **ashell mesurée : non adoptée par défaut** | ashell 0.12.1 compilée hors-ligne (vendoring 937 Mio incluant iced_layershell/softbuffer/hyprland git) et exécutée en QEMU derrière `[clients.macos] bar = "ashell"` : surfaces layer-shell mappées, `ext-workspace-v1` lié (client générique confirmé), rendu tiny-skia (wgpu sans Vulkan sur virtio, repli logiciel assumé). **PSS 28,3 Mio vs `yaor-panel` 3,7–3,9 Mio (×7)** → dépasse la règle des +5 %, `yaor-panel` reste le défaut ; ashell reste sélectionnable par `[clients]`. Coûts enregistrés : bibliothèque cliente `libpulse` ajoutée à l'image (phase `pulseaudio`, daemon désactivé, ≈ 1 Mio) et `libclang` hôte monté en lecture seule pour bindgen (outil de build, jamais livré — patron ADR-019). Anomalie : une instance du premier boot est sortie silencieusement (~15 s, non reproduite au boot suivant) ; le launcher ne récoltait pas les enfants morts (corrigé : `Launcher::reap` périodique). wayle (GTK4, couramment 60–120 Mio) n'est plus candidat crédible au défaut : écart mémoire supérieur au candidat déjà mesuré |
-| Gestionnaire de fichiers (Luciole) | **Validé en QEMU (rendu), PSS à mesurer** | `phase_luciole` + `phase_libattr`/`phase_libacl`/`phase_libarchive` + `phase_tomlplusplus`/`phase_nlohmann_json`/`phase_stb` + `phase_librsvg2` + entrées `sources/manifest.tsv` + rôle `files` de `[clients]` ; le panel lance Luciole directement. Preuves 08/12/2026 : `luciole --version` → « 1.0.0 (yaor) » (hôte + rootfs) ; rendu QEMU complet sur le compositor remanié — Wayland/xdg-shell, GLES 3.1 softpipe (repli logiciel sans pilote DRM QEMU), taskbar « root - Luciole » (capture `yaor-luciole-qemu`). Reste : PSS propre (l'échantillon série était brouillé) et lancement par la tuile du panel |
-| Terminal (Rio) | **Compilé (hôte + chroot) ; correctif rendu CPU à livrer en ISO** | `phase_rio` (cargo `--locked`, backend X11 coupé) + terminfo `xterm-rio` + entrée `sources/manifest.tsv` + rôle `terminal` de `[clients]`. Outil de build `glslang` 16.1.0 (`phase_glslang`, requis par le build.rs de sugarloaf) installé puis **retiré de l'image** (`remove_glslang_tool`, ADR-019) ; foot/yazi purgés (`remove_replaced_clients`). **Constat QEMU 08/12** : sugarloaf panique sans `libvulkan.so.1` (image sans Vulkan — mesa softpipe sans LLVM) → correctif câblé : config `renderer.use-cpu = true` livrée dans `/usr/share/rio/config.toml` (backend CPU de sugarloaf) + `RIO_CONFIG_HOME` dans `yaor-session.service` + copie `/root/.config/rio`. Reste : ISO corrigée, lancement et mesure PSS en QEMU |
+| Gestionnaire de fichiers (Luciole) | **Retiré le 20/12/2026** (décision 12 — rôle tenu par `yaor-explorer`, ADR-034 ; dépendances dédiées démantelées) | Historique — `phase_luciole` + `phase_libattr`/`phase_libacl`/`phase_libarchive` + `phase_tomlplusplus`/`phase_nlohmann_json`/`phase_stb` + `phase_librsvg2` + entrées `sources/manifest.tsv` + rôle `files` de `[clients]` ; le panel lance Luciole directement. Preuves 08/12/2026 : `luciole --version` → « 1.0.0 (yaor) » (hôte + rootfs) ; rendu QEMU complet sur le compositor remanié — Wayland/xdg-shell, GLES 3.1 softpipe (repli logiciel sans pilote DRM QEMU), taskbar « root - Luciole » (capture `yaor-luciole-qemu`). Reste : PSS propre (l'échantillon série était brouillé) et lancement par la tuile du panel |
+| Terminal (Rio) | **Retiré le 20/12/2026** (décision 12 — rôle tenu par `yaor-terminal`, ADR-034 ; `glslang` et terminfo démantelés) | Historique — `phase_rio` (cargo `--locked`, backend X11 coupé) + terminfo `xterm-rio` + entrée `sources/manifest.tsv` + rôle `terminal` de `[clients]`. Outil de build `glslang` 16.1.0 (`phase_glslang`, requis par le build.rs de sugarloaf) installé puis **retiré de l'image** (`remove_glslang_tool`, ADR-019) ; foot/yazi purgés (`remove_replaced_clients`). **Constat QEMU 08/12** : sugarloaf panique sans `libvulkan.so.1` (image sans Vulkan — mesa softpipe sans LLVM) → correctif câblé : config `renderer.use-cpu = true` livrée dans `/usr/share/rio/config.toml` (backend CPU de sugarloaf) + `RIO_CONFIG_HOME` dans `yaor-session.service` + copie `/root/.config/rio`. Reste : ISO corrigée, lancement et mesure PSS en QEMU |
 
 Aucun composant n'est annoncé comme remplacé avant d'être compilé, mesuré et validé en
 QEMU. La présente ADR autorise l'évaluation ; elle ne proclame pas les candidats adoptés.

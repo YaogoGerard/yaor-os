@@ -1,0 +1,11 @@
+# YAOR — déverrouillage de l'écran verrouillé (ADR-035 décisions C et D,
+# lots J0/J4).
+#
+# Service PAM de `yaor-lock` (écran de verrouillage sur
+# ext-session-lock-v1) : même politique que `yaor-auth` (vérification
+# d'identité seule, pas de session). Fichier séparé pour que la politique
+# de verrouillage puisse évoluer seule (ex. compteur d'échecs, restriction
+# de groupe) sans toucher à l'identité générale ni à l'ouverture de
+# session.
+auth      include    system-auth
+account   include    system-account

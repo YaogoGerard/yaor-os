@@ -160,27 +160,11 @@ while IFS=$'\t' read -r group name version url expected fname; do
     # (ashell dépend d'iced_layershell épinglé). Recopier cette sortie est la seule
     # façon de rendre un arbre à dépendance git compilable hors-ligne ;
     # l'ancien bloc écrit à la main ne couvrait que crates.io.
-    if [[ "$name" == "rio" ]]; then
-        # Rio : le dossier source appartient à root (extraction 04) ; « cargo
-        # vendor » n'y peut pas créer vendor/. Son arbre est donc vendu dans le
-        # cache de build, à côté des sources (build/work/rio-vendor). La
-        # redirection vers ce cache est écrite par la phase de build (04) dans
-        # un CARGO_HOME dédié : le .cargo/config.toml amont (rustflags
-        # wasm/windows) reste intact et rien d'root-owned n'est modifié ici.
-        vendordir="$BUILD_DIR/work/rio-vendor"
-        rm -rf "$vendordir"
-        mkdir -p "$vendordir"
-        ( cd "$srcdir" && cargo vendor --versioned-dirs "$vendordir" ) >/dev/null \
-            || die "cargo vendor : échec pour $name"
-        log "arbre vendu : $vendordir (config de remplacement posée par l'étape 04)"
-        continue
-    else
-        vendor_cfg="$( cd "$srcdir" && cargo vendor --versioned-dirs vendor )" \
-            || die "cargo vendor : échec pour $name"
-    fi
+    vendor_cfg="$( cd "$srcdir" && cargo vendor --versioned-dirs vendor )" \
+        || die "cargo vendor : échec pour $name"
     # Toutes les sources n'ont pas de dossier .cargo/ (findutils, par exemple).
     mkdir -p "$(dirname "$cfg")"
-    # Une config amont peut ne pas finir par un saut de ligne (Rio) : sans ce
+    # Une config amont peut ne pas finir par un saut de ligne : sans ce
     # garde-fou, la section générée se collerait au dernier « ] » et le TOML
     # deviendrait invalide.
     if [[ -s "$cfg" && -n "$(tail -c 1 "$cfg")" ]]; then
@@ -203,8 +187,22 @@ if [[ -f "$COMPONENTS_DIR/Cargo.toml" && -f "$COMPONENTS_DIR/Cargo.lock" ]]; the
     section "Vendoring des composants internes YAOR (components/Cargo.lock)"
     vendor_dir="$BUILD_DIR/work/smithay-0.7.0/vendor"
     mkdir -p "$vendor_dir"
-    ( cd "$BUILD_DIR" && cargo vendor --locked --no-delete --versioned-dirs \
-        --manifest-path "$COMPONENTS_DIR/Cargo.toml" "$vendor_dir" ) >/dev/null \
-        || die "cargo vendor : échec pour components/ (Cargo.lock ou accès crates.io)"
-    log "dépendances des composants vendues dans $vendor_dir"
+    if ( cd "$BUILD_DIR" && cargo vendor --locked --no-delete --versioned-dirs \
+        --manifest-path "$COMPONENTS_DIR/Cargo.toml" "$vendor_dir" ) >/dev/null; then
+        log "dépendances des composants vendues dans $vendor_dir"
+    else
+        # Le Cargo.lock ne couvre pas encore le manifeste du workspace
+        # (nouvelles dépendances ajoutées — ex. zbus/zvariant pour yaor-auth,
+        # lot J0). Résolution réseau ici UNIQUEMENT : cargo met le lock à jour
+        # au minimum (les versions déjà épinglées sont conservées, seules les
+        # crates manquantes sont résolues), puis l'arbre est vendu. Les
+        # exécutions suivantes repartent sur --locked (build hors-ligne,
+        # ADR-016/018). Lancé depuis $BUILD_DIR pour ne pas relire
+        # components/.cargo/config.toml (remplacement vendored circulaire).
+        log "Cargo.lock en retard sur le manifeste : résolution des dépendances manquantes (réseau, unique fois par ajout)"
+        ( cd "$BUILD_DIR" && cargo vendor --no-delete --versioned-dirs \
+            --manifest-path "$COMPONENTS_DIR/Cargo.toml" "$vendor_dir" ) >/dev/null \
+            || die "cargo vendor : échec pour components/ (Cargo.lock ou accès crates.io)"
+        log "Cargo.lock mis à jour ; dépendances des composants vendues dans $vendor_dir"
+    fi
 fi

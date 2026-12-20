@@ -11,3 +11,6 @@ components/target/
 
 # Exports de session d'agents — journaux hors dépôt
 session-*.md
+
+# Bytecode Python (bancs QA)
+__pycache__/

@@ -557,9 +557,9 @@ mod tests {
     fn catalog() -> Vec<AppEntry> {
         vec![
             app("firefox", "Firefox"),
-            app("rio", "Rio"),
+            app("yaor-terminal", "Terminal"),
             app("yaor-settings", "Réglages"),
-            app("luciole", "Luciole"),
+            app("yaor-explorer", "Explorateur"),
             app("vlc", "VLC"),
             app("gimp", "GIMP"),
             app("nautilus", "Nautilus"),
@@ -637,8 +637,9 @@ mod tests {
         let mut s = Spotlight::new(catalog());
         assert_eq!(s.filtered().len(), 8, "requête vide : tout");
         s.type_char('r');
-        // « rio », « Réglages », « Thunderbird »… (sous-chaîne « r »).
-        assert!(s.filtered().iter().any(|a| a.id == "rio"));
+        // « Terminal », « Réglages », « Explorateur », « Thunderbird »…
+        // (sous-chaîne « r »).
+        assert!(s.filtered().iter().any(|a| a.id == "yaor-terminal"));
         assert!(s
             .filtered()
             .iter()
@@ -713,7 +714,7 @@ mod tests {
     fn navigation_sur_resultats_fusionnes() {
         let t = TmpRoot::new("nav");
         let mut s = Spotlight::new(catalog());
-        // « r » : rio, Réglages, Thunderbird… matchent ; aucun fichier
+        // « r » : Terminal, Réglages, Thunderbird… matchent ; aucun fichier
         // « r » dans l'arbre de test — la fusion reste testable via le
         // cercle complet apps + fichiers.
         s.query = "r".into();

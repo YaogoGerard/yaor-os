@@ -1,0 +1,44 @@
+# yaor-auth — authentification PAM partagée YAOR (lot J0, ADR-035 décision C).
+#
+# Bibliothèque d'authentification unique pour l'agent polkit (J1), l'écran de
+# verrouillage (J4, yaor-lock) et le gestionnaire de connexion (J4,
+# yaor-sessiond + greeter) : vérification d'identité via libpam (déjà dans
+# l'image, phase linux-pam), fichiers PAM dédiés yaor-auth / yaor-lock /
+# yaor-login (config/rootfs/etc/pam.d/).
+#
+# Règle ADR-035 : aucun secret en argv, en variable d'environnement ni dans
+# les journaux — le mot de passe voyage uniquement par la conversation PAM
+# (mémoire) et la copie rendue à libpam est effacée au mieux
+# (conversation::scrub).
+#
+# zbus/zvariant : épinglés dès J0 (décision B, ADR-035) pour les intégrations
+# D-Bus logind/polkit ; consommation à partir de J1 (agent polkit) et J4
+# (yaor-sessiond, yaor-lock). Le workspace ne dépend d'aucun registre : ces
+# crates sont vendues hors-ligne par scripts/01_download.sh (ADR-018/019).
+[package]
+name = "yaor-auth"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Authentification PAM partagée YAOR (vérification d'identité, verrouillage, ouverture de session)"
+
+[lib]
+name = "yaor_auth"
+path = "src/lib.rs"
+
+# CLI de vérification (banc QA + dépannage) : `yaor-auth check <service> <user>`.
+# Saisie du secret par terminal (écho coupé), jamais en argv.
+[[bin]]
+name = "yaor-auth"
+path = "src/bin/yaor_auth.rs"
+
+# FFI libpam (pam_start/pam_authenticate/...) + termios pour la saisie tty
+# sans écho. libc est déjà dans l'arbre vendu (crates partagées du workspace).
+[dependencies.libc]
+version = "0.2"
+
+# D-Bus asynchrone — épinglé dès J0 (décision B, ADR-035) ; consumption à
+# partir de J1/J4 (logind, polkit, ext-session-lock). zvariant arrive avec.
+[dependencies.zbus]
+version = "5"

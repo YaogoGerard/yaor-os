@@ -96,9 +96,9 @@ Rendu : `maquettes/ui-ux/screens/tiling/07-ecran.png`.
   `master-stack`, ratio 58 % et gaps 8 — maquette Tiling 2026) ;
 - **Barre supérieure** : espaces de travail (1-5), titre de la
   fenêtre focusée — repli sur le nom de l'application quand le client
-  ne publie pas de titre (cas de Rio), comme la barre de Hyprland —,
-  indicateur de layout, état système ; pas de taskbar basse
-  (contrairement à Classique) ;
+  ne publie pas de titre, comme la barre de Hyprland —, indicateur de
+  layout, état système ; pas de taskbar basse (contrairement à
+  Classique) ;
 - **Navigation clavier** : focus, ratio, close/quit (raccourcis
   `keys.*` de la configuration) ;
 - **Espaces de travail** (`yaor-ctl workspace N`).

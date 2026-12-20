@@ -147,7 +147,7 @@ responsable.
 
 | Risque / dette | Effet | Réponse |
 |---|---|---|
-| `yaor-term` (tampon de lignes) ne savait pas émuler un VT | `vim`/`htop` inutilisables | **Écarté** : `yaor-term` retiré, `rio` 0.5.20 tient le rôle `terminal` (ADR-030, amendement 08/12/2026) |
+| `yaor-term` (tampon de lignes) ne savait pas émuler un VT | `vim`/`htop` inutilisables | **Écarté** : `yaor-term` retiré ; le rôle `terminal` est tenu par `yaor-terminal` (natif, ADR-034) — `rio` 0.5.20 l'avait brièvement tenu (ADR-030, amendement 08/12/2026) avant son retrait du 20/12/2026 (ADR-031 décision 12) |
 | Flou du verre limité au fond d'écran | Pas de flou des fenêtres derrière une barre | GL dynamique prévu v0.8 ([`préparation GL`](../06-testing/05-gl-preparation-v07.md)) |
 | Sondes pixel historiques obsolètes | QA visuelle à ré-étalonner | `qa/qa-glass.sh`, `qa/qa-components.sh` |
 | Build LFS long et fragile | Cycle de livraison lent | Vendor + scripts ; rootfs reconstruit à partir de l'EROFS |

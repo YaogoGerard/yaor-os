@@ -4,6 +4,9 @@
 **Date :** 14/10/2026
 **Décisionnaire(s) :** Équipe YAOR
 **Décisions liées :** ADR-000, ADR-002, ADR-004, ADR-006, ADR-012
+**Complétion (20/12/2026) :** l'ADR-035 tranche le modèle de compte et d'authentification
+graphique qui manquait (compte desktop `yaor`, PAM dédié, verrouillage/connexion natifs)
+— lot J0 de la roadmap de complétion.
 
 ## Contexte
 

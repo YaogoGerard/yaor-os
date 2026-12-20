@@ -19,7 +19,7 @@ running yaor-notifyd && ok "yaor-notifyd tourne" || ko "yaor-notifyd absent"
 
 # --- aller-retour : le jeton CALCULÉ doit arriver dans l'historique
 t="QA$((1234 * 7))x"
-yaor-notify -a luciole -t 1500 "$t" "corps de test" ; rc=$?
+yaor-notify -a yaor-files -t 1500 "$t" "corps de test" ; rc=$?
 [ "$rc" = 0 ] && ok "yaor-notify code 0" || ko "yaor-notify code $rc"
 sleep 1
 grep -q "$t" "$rt/history.log" 2>/dev/null && ok "historique contient le jeton" || ko "historique sans le jeton"
@@ -97,8 +97,11 @@ kill "$p2" 2>/dev/null; wait "$p2" 2>/dev/null
 
 # --- contrat D-Bus standard (ADR-032) : le démon parle la spécification
 # Freedesktop, pas seulement YN1. busctl est présent dans l'image.
-if [ -S "${XDG_RUNTIME_DIR:-/run/user/0}/bus" ] || [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
-    export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=${XDG_RUNTIME_DIR:-/run/user/0}/bus}"
+# Le bus de session vit dans le runtime dir de la session graphique
+# (compte desktop `yaor`, UID 1000 — ADR-035 décision A) ; XDG_RUNTIME_DIR
+# s'il est posé prime, sinon le bus de la session yaor.
+if [ -S "${XDG_RUNTIME_DIR:-/run/user/1000}/bus" ] || [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=${XDG_RUNTIME_DIR:-/run/user/1000}/bus}"
     busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications \
         org.freedesktop.Notifications GetServerInformation >/tmp/qa-dbus-info 2>/dev/null
     if grep -q YAOR /tmp/qa-dbus-info; then

@@ -162,13 +162,3 @@ base	libcroco	0.6.13	https://download.gnome.org/sources/libcroco/0.6/libcroco-0.
 base	librsvg	2.40.23	https://gitlab.gnome.org/GNOME/librsvg/-/archive/librsvg-gtk-2.40.23/librsvg-librsvg-gtk-2.40.23.tar.gz	103e407bf99bceac90f39a04aa7b1599bdb98d220cc2aff75454d74230fe2905	librsvg-gtk-2.40.23.tar.gz
 base	scdoc	1.11.2	https://git.sr.ht/~sircmpwn/scdoc/archive/1.11.2.tar.gz	e9ff9981b5854301789a6778ee64ef1f6d1e5f4829a9dd3e58a9a63eacc2e6f0	scdoc-1.11.2.tar.gz
 base	pulseaudio	17.0	https://freedesktop.org/software/pulseaudio/releases/pulseaudio-17.0.tar.xz	053794d6671a3e397d849e478a80b82a63cb9d8ca296bd35b73317bb5ceb87b5	pulseaudio-17.0.tar.xz
-rust	rio	0.5.20	https://github.com/raphamorim/rio/archive/refs/tags/v0.5.20.tar.gz	f2823b69b2ba4b4107382835a7196192c7ad193e5a4acd1da6b140da9820a8b0	rio-0.5.20.tar.gz
-rust	librsvg2	2.56.4	https://download.gnome.org/sources/librsvg/2.56/librsvg-2.56.4.tar.xz	ea87fdcf5159348fcb08b14c43e91a9d3d9e45dc2006a875d1711bb65b6740f5	librsvg-2.56.4.tar.xz
-base	glslang	16.1.0	https://github.com/KhronosGroup/glslang/archive/refs/tags/16.1.0.tar.gz	32c605822ed63a0cdc2d24f318c3d912fa14e58573aff1d8eac0cf69f1a6b6d2	glslang-16.1.0.tar.gz
-base	luciole	1.0.0	https://github.com/noctalia-dev/luciole/archive/refs/tags/v1.0.0.tar.gz	024324a26a445ee009e6363c702c669dc2ea383b2148cf37000b3277ebf8a61f	luciole-1.0.0.tar.gz
-base	libattr	2.5.2	https://download.savannah.gnu.org/releases/attr/attr-2.5.2.tar.gz	39bf67452fa41d0948c2197601053f48b3d78a029389734332a6309a680c6c87	attr-2.5.2.tar.gz
-base	libacl	2.3.2	https://download.savannah.nongnu.org/releases/acl/acl-2.3.2.tar.xz	97203a72cae99ab89a067fe2210c1cbf052bc492b479eca7d226d9830883b0bd	acl-2.3.2.tar.xz
-base	libarchive	3.8.3	https://github.com/libarchive/libarchive/releases/download/v3.8.3/libarchive-3.8.3.tar.xz	90e21f2b89f19391ce7b90f6e48ed9fde5394d23ad30ae256fb8236b38b99788	libarchive-3.8.3.tar.xz
-base	tomlplusplus	3.4.0	https://github.com/marzer/tomlplusplus/archive/refs/tags/v3.4.0.tar.gz	8517f65938a4faae9ccf8ebb36631a38c1cadfb5efa85d9a72e15b9e97d25155	tomlplusplus-3.4.0.tar.gz
-base	nlohmann_json	3.12.0	https://github.com/nlohmann/json/archive/refs/tags/v3.12.0.tar.gz	4b92eb0c06d10683f7447ce9406cb97cd4b453be18d7279320f7b2f025c10187	json-3.12.0.tar.gz
-base	stb	f1c79c02	https://github.com/nothings/stb/archive/f1c79c02822848a9bed4315b12c8c8f3761e1296.tar.gz	a39b0f2d96d9b64171ac1fd73295b7c5866f904e653b379da886d050a6900db9	stb-f1c79c02.tar.gz

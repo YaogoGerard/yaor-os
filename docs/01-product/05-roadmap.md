@@ -74,7 +74,11 @@ Les critères détaillés et l'état des preuves sont dans `01-product/06-milest
    `yazi`. **Amendement du 08/12/2026 :** `foot` et `yazi` ont eux-mêmes cédé leurs
    rôles par défaut à `rio` (terminal) et `luciole` (gestionnaire de fichiers
    graphique), cf. ADR-031. REQ-SW-030 a été révisée le 10/12/2026 : le calcul et
-   `> commande` sortent du périmètre du lanceur, l'écart n° 9 est clos.)*
+   `> commande` sortent du périmètre du lanceur, l'écart n° 9 est clos.
+   **Amendement du 20/12/2026 :** `rio` et `luciole` sont retirés du dépôt, du
+   build et de l'image ; les rôles `terminal` et `files` sont tenus par les
+   clients natifs `yaor-terminal` et `yaor-explorer` (ADR-031 décision 12,
+   ADR-034).)*
 
 ### Étape C — Construire l'expérience complète
 

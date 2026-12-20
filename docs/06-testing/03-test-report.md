@@ -331,6 +331,49 @@ Le correctif scan-out est donc embarqué dans l'ISO et vérifié au boot
 normal (sans média hotfix). Reste la revue visuelle des trois profils par
 le porteur (check-liste `09`).
 
+## 4h. Lot J0 — session utilisateur, PAM et retrait de Rio/Luciole (20/12/2026)
+
+Lot J0 de la roadmap de complétion (ADR-035) + retrait de Rio/Luciole
+(ADR-031 décision 12, note ADR-034) : compte desktop `yaor` (UID 1000),
+PAM (`yaor-auth`, `yaor-lock`, `yaor-login`, `systemd-user`), crate
+`yaor-auth` (FFI libpam manuel, conversation à rappel Rust, secret effacé
+au mieux), session utilisateur (`yaor-session.service` : `User=yaor`,
+`PAMName=yaor-login`, backend seatd — socket `root:seat 0770` —,
+`/run/user/1000`, linger `user@1000`).
+
+**Vérifications hôte** (sysroot rootfs de référence) :
+
+| Vérification | Résultat |
+|---|---|
+| `cargo test --workspace --offline` | **PASS** — 53 suites, 0 échec (dont 18 tests `yaor-auth` + doctest) |
+| CLI `yaor-auth` (smoke) | **PASS** — codes de sortie 0/1/2/3 documentés (stdin pipé, service inconnu, usage) |
+| Vendoring `zbus 5.19` / `zvariant 5.15` | **PASS** — repli « lock en retard » de `01_download.sh` ; build hors-ligne |
+| Build chroot (étape 04) | **PASS** — `yaor-auth` compilé hors-ligne et installé ; gardes de présence et d'absence (Rio/Luciole) |
+
+**E2E QEMU** (ISO desktop reconstruite le 20/12/2026, SHA-256
+`fb0d3a44d87debce6d7d68fe80cf9245e7c3815357352eecfaced723da873eda`),
+banc adapté à la session `yaor` (`RT=/run/user/1000`, `yaor-ctl` avec
+`HOME=/home/yaor`, bus de `/run/user/1000`) :
+
+| Test | Résultat |
+|---|---|
+| T1 processus session Classique | **PASS** — compositor/panel/notifyd/desktop présents (session `yaor`) |
+| T2 bascule de profils | **PASS** — classic↔macos↔tiling : processus + jetons |
+| T3 bascule de thèmes | **PASS** — Papier (#C2651C) ↔ Braise (#E8862E) relus |
+| T4 notification → historique | **PASS** — jeton dans `/run/user/1000/yaor/history.log` |
+| T5 rendu classic / papier | **PASS** — 1664 / 1670 couleurs distinctes, 15209 / 198 px accent |
+| T6 lancement apps | **PASS** — settings + explorer lancés et vivants |
+
+**E2E : 7/7 PASS** (code 0). Captures : `build/e2e/e2e-classic.ppm`,
+`build/e2e/e2e-papier.ppm` — revue visuelle du porteur en attente.
+
+**Non couvert par cette campagne** : l'authentification PAM réelle (compte
+`yaor` verrouillé par conception — le flux de vérification d'identité
+arrive avec J1/J4 ; la crate `yaor-auth` est validée au niveau unitaire et
+au smoke CLI) ; les mesures PSS (aucun composant résident ajouté à la
+session au-delà du gestionnaire utilisateur) ; `yaor-lock` et le
+gestionnaire de connexion (J4).
+
 ## 5. Écarts connus
 
 | ID | Écart | Effet | Réponse | Responsable | Échéance |
@@ -387,6 +430,12 @@ le porteur (check-liste `09`).
 
 ## 8. Historique
 
+- J0 (20/12/2026) : session utilisateur (compte `yaor` UID 1000, PAM
+  dédiée, seatd, linger) + crate `yaor-auth` + retrait de Rio/Luciole
+  (build, manifeste, rootfs purgé, garde-fous) ; hôte : 53 suites vertes
+  dont 18 tests `yaor-auth` ; QEMU : **7/7 E2E PASS** sur la session
+  `yaor` (§ 4h) ; ISO desktop
+  `fb0d3a44d87debce6d7d68fe80cf9245e7c3815357352eecfaced723da873eda`.
 - v0.16 (16/12/2026) : revues runtime des clients natifs (terminal
   C1–C4/H1–H3/M1–M4, spotlight, explorateur) ; apport du collage
   Ctrl+Maj+V (protocole `wl_data_offer.receive`, nettoyage testé) ;

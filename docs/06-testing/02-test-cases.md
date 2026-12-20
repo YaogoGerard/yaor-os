@@ -423,13 +423,14 @@ protocole standard `wlr-foreign-toplevel-management` v1
 panel : requêtes `activate`/`unset_minimized`). Rendus
 `taskbar-{barre,focus-w1,w2-minimisee,w2-restauree}.png`.
 
-**Remplacements de clients (06/12/2026, révisé le 08/12/2026) —** les tuiles « Terminal »
+**Remplacements de clients (06/12/2026, révisé le 08/12/2026 puis le 20/12/2026) —** les tuiles « Terminal »
 et « Fichiers » du menu ne nomment plus de binaire en dur : elles résolvent les rôles
-`terminal` et `files` de `[clients]`. Le défaut est `rio` pour le terminal et `luciole`
-pour les fichiers ; ce dernier est un client graphique Wayland lancé **directement**,
-sans terminal intermédiaire. Une chaîne vide laisse la tuile inerte.
-Vérification : ouvrir le menu, cliquer « Fichiers » → Luciole s'ouvre dans sa propre
-fenêtre ; « Terminal » → Rio seul. Surcharger `[clients]` avec un autre binaire dans
+`terminal` et `files` de `[clients]`. Le défaut est `yaor-terminal` pour le terminal et `yaor-explorer`
+pour les fichiers (depuis le 20/12/2026 — `rio`/`luciole` retirés, ADR-031 décision 12) ;
+ce sont des clients graphiques Wayland lancés **directement**, sans terminal intermédiaire.
+Une chaîne vide laisse la tuile inerte.
+Vérification : ouvrir le menu, cliquer « Fichiers » → yaor-explorer s'ouvre dans sa propre
+fenêtre ; « Terminal » → yaor-terminal seul. Surcharger `[clients]` avec un autre binaire dans
 `~/.config/yaor/desktop.toml` doit changer le lancement sans recompiler le panel.
 
 TEST-UI-001 est **refermé** (REQ-SW-008 « de type Windows-like » :
@@ -470,7 +471,7 @@ sont **pas rejoués** dans la revue documentaire du 05/12/2026.
 | centrage | barre centrée horizontalement | bord gauche ≈ bord droit (±2 px) sur le screendump |
 | aucune zone réservée | une fenêtre maximisée occupe tout l'écran, le dock la recouvre | différence de tiling nulle vs sans dock |
 | transparence | hors de la barre, le fond d'écran reste visible (pas de rectangle noir) | pixels du screendump égaux au fond (±2) |
-| tuiles | emblème + une tuile par **application** — les trois épinglées (Luciole, Rio, Réglages) restent visibles fermées, une seule tuile par `app_id` | journal `dock : rendu N tuile(s)`, largeur surface = 274 px pour 4 tuiles |
+| tuiles | emblème + une tuile par **application** — les trois épinglées (Fichiers, Terminal, Réglages) restent visibles fermées, une seule tuile par `app_id` | journal `dock : rendu N tuile(s)`, largeur surface = 274 px pour 4 tuiles |
 | activation | clic sur une tuile restaure puis active la fenêtre | journal `dock : activation envoyée idx=…` et focus effectif |
 | lancement | clic sur une application épinglée fermée la lance | journal `dock : lancement yaor-settings (pid …)` ; sonde fonctionnelle du 10/12/2026 |
 | lanceur | clic sur l'emblème YAOR ouvre le lanceur d'applications (`fuzzel`) | journal `dock : lancement fuzzel` |
@@ -566,7 +567,7 @@ une valeur hors bornes est refusée (code 2), sans repli silencieux.
 **Vérifie :** REQ-SW-029
 
 1. Vérifier que `yaor-notifyd` tourne et que `notify.sock` existe.
-2. `yaor-notify -a luciole "Titre" "Corps"` : la carte s'affiche.
+2. `yaor-notify -a yaor-files "Titre" "Corps"` : la carte s'affiche.
 3. Vérifier la présence de la ligne dans `history.log`.
 4. Activer `dnd`, envoyer une notification normale : carte absente, historique présent.
 5. Envoyer une notification critique : carte affichée malgré `dnd`.

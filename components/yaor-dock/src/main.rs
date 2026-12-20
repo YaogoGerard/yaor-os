@@ -408,8 +408,7 @@ struct Entry {
 /// fermées, comme les icônes permanentes du dock macOS. Couple
 /// (app_id Wayland, binaire lancé quand l'application est fermée).
 /// Identités NATIVES YAOR (ADR-034 — les app_ids sont ceux des fenêtres
-/// réelles) ; luciole/rio restent en surcharge : leurs tuiles
-/// apparaissent alors comme applications ouvertes non épinglées.
+/// réelles).
 const PINNED: &[(&str, &str)] = &[
     ("yaor-files", "yaor-explorer"),
     ("yaor-terminal", "yaor-terminal"),
@@ -1457,7 +1456,7 @@ mod tests {
         let geom = Geometry::from_config(&yaor_config::DockConfig::default());
         let theme = Theme::CANONIQUE;
         let items = vec![DockItem {
-            app_id: "rio".into(),
+            app_id: "yaor-terminal".into(),
             running: true,
             activated: false,
             minimized: false,
@@ -1491,7 +1490,7 @@ mod tests {
         let geom = geometrie();
         let theme = Theme::CANONIQUE;
         let items = vec![DockItem {
-            app_id: "rio".into(),
+            app_id: "yaor-terminal".into(),
             running: true,
             activated: true,
             minimized: false,

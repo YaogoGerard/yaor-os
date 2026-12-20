@@ -464,19 +464,6 @@ pub fn app_style(app_id: &str) -> AppStyle {
     let known = |icon, top, bottom| AppStyle { icon, top, bottom };
     match id.as_str() {
         "yaor-files" => known(Icon::Folder, 0xFFFFA24A, 0xFFE8600A),
-        // yazi (client tiers TUI, rôle `files`) : même famille visuelle que
-        // l'ancien explorateur YAOR, teinte distincte.
-        "yazi" => known(Icon::Folder, 0xFFFFB86B, 0xFFD97706),
-        // luciole (client tiers Wayland, surcharge possible du rôle
-        // `files` — le défaut est l'explorateur YAOR natif, ADR-034) :
-        // même famille visuelle ; app_id natif Wayland dev.noctalia.luciole.
-        "luciole" | "dev.noctalia.luciole" | "dev.noctalia.luciole-chooser" => {
-            known(Icon::Folder, 0xFFFFB86B, 0xFFD97706)
-        }
-        "foot" => known(Icon::Terminal, 0xFF2A3142, 0xFF141821),
-        // rio (client tiers Wayland, rôle `terminal` par défaut — en
-        // attendant la parité de yaor-terminal, ADR-034).
-        "rio" | "rioterm" => known(Icon::Terminal, 0xFF2A3142, 0xFF141821),
         // yaor-terminal (natif YAOR — palier 1 ; bascule du rôle à la
         // parité : défilement + sélection, ADR-034).
         "yaor-terminal" => known(Icon::Terminal, 0xFF2A3142, 0xFF141821),

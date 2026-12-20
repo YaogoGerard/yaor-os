@@ -1,15 +1,24 @@
-# seatd — gestion de siège (libseat) pour le compositor de validation anvil
-# (v0.4, ADR-024). Anvil tourne sous root (autologin QA, ADR-014) : pas
-# d'affinage de permissions de socket nécessaire. Une session via logind
-# serait envisageable, seatd reste déterministe (pas de dépendance à une
-# session logind active pour la prise du siège).
+# seatd — gestion de siège (libseat) pour le compositor YAOR.
+#
+# Deux consommateurs (ADR-024, ADR-035 décision A) :
+#   - le banc QA / la console root : compositor lancé en root, backend
+#     logind (session tty1 tracée par logind) — seatd alors inutilisé ;
+#   - la session desktop `yaor` (yaor-session.service, User=yaor) : la
+#     session PAM de l'unité (PAMName=yaor-login) n'a pas de VT, donc pas
+#     de siège logind — le compositor YAOR bascule sur le backend seatd
+#     (YAOR_LIBSEAT_BACKEND=seatd), déterministe et déjà éprouvé (v0.3).
+#
+# `-g seat` : la socket /run/seatd.sock est posée en root:seat 0770 (seatd
+# chmod/chown uniquement quand -u/-g est donné) — le groupe `seat` (créé
+# par la phase de configuration, GID 995) donne l'accès aux comptes du
+# siège (yaor) sans l'ouvrir à tous. root conserve l'accès (DAC override).
 [Unit]
 Description=Seat management daemon
 Documentation=man:seatd(1)
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/seatd
+ExecStart=/usr/bin/seatd -g seat
 Restart=always
 RestartSec=3
 

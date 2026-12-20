@@ -74,10 +74,6 @@ ALL_PHASES=(
     gcc
     perl
     ninja meson pkgconf cmake
-    # glslang : compilateur GLSL→SPIR-V exigé par le build.rs de sugarloaf
-    # (Rio). Outil de build seulement (ADR-019) : phase_rio le retire de
-    # l'image après avoir compilé le terminal.
-    glslang
     libcap libxcrypt
     # Mode installé (ADR-015) : openssl puis curl sont bâtis AVANT systemd, qui
     # les exige pour ses fonctions « sysupdate » et « repart ». systemd-importd
@@ -112,12 +108,6 @@ ALL_PHASES=(
     # GTK4's pinned librsvg fallback requires libxml2; build it from source
     # so the graphical stack remains reproducible and offline.
     libxml2
-    # Permissions POSIX de Luciole : libattr (socle xattr) puis libacl, bâtis
-    # tôt parce que libarchive s'en sert pour préserver les ACL à l'extraction.
-    libattr libacl
-    # Header-only requis par Luciole : TOML++ (configuration), nlohmann_json
-    # (métadonnées), en-tête stb (redimensionnement d'images).
-    tomlplusplus nlohmann_json stb
     libelf
     # Le kconfig du noyau régénère lexer.lex.c (et parser.tab.c) depuis
     # lexer.l/parser.y : flex est donc requis. L'archive flex fournit ses
@@ -126,9 +116,6 @@ ALL_PHASES=(
     # CONFIG_KERNEL_ZSTD fait compresser l'image du noyau par l'outil « zstd » :
     # il doit être présent dans le chroot au moment de la phase kernel.
     zstd
-    # libarchive (formats d'archive de Luciole) après zstd pour activer son
-    # filtre ; zlib/openssl sont bâtis plus tôt et liblzma vient de l'étape 03.
-    libarchive
     # Lot stockage (2/3) : outils de systèmes de fichiers (btrfs-progs exige
     # libzstd, donc après zstd).
     e2fsprogs btrfs-progs dosfstools exfatprogs
@@ -172,7 +159,7 @@ ALL_PHASES=(
     freetype libpng libjpeg libtiff fontconfig harfbuzz fribidi cairo pango gdk_pixbuf \
     libcroco \
     graphene libepoxy gtk gtk4-layer-shell \
-    fonts mako-notify scdoc fuzzel librsvg2 luciole pulseaudio ashell
+    fonts mako-notify scdoc fuzzel pulseaudio ashell
     # Chaîne X pour XWayland (v0.4 étape 4) : le serveur autonome exige
     # pkg-config('x11') — tout l'arbre Xlib/XCB — plus libxcvt, libxkbfile
     # et libxfont2 ; xkbcomp est l'outil runtime XKB. Après xkeyboard-config
@@ -193,12 +180,9 @@ ALL_PHASES=(
     # toolchain de l'hôte sert seule à les compiler (ADR-019).
     rust-findutils
     rust-coreutils
-    # Terminal Rio (rôle `terminal`) : bâti après les clients C mais avant les
-    # composants internes, pour que ces derniers puissent être testés avec lui.
-    rio
-    # Icônes SVG → PNG (Luciole, Rio) : le bureau ne décode que du PNG
-    # (ADR-018). Après l'installation de tous les paquets qui posent des
-    # icônes, avant les composants qui les affichent.
+    # Icônes SVG → PNG : le bureau ne décode que du PNG (ADR-018). Après
+    # l'installation de tous les paquets qui posent des icônes, avant les
+    # composants qui les affichent.
     icon-cache
     # Composants internes YAOR (yaor-install, yaor-slot), en tout dernier :
     # sources du dépôt (components/), bâties par la toolchain de l'hôte
@@ -608,8 +592,8 @@ phase_glibc() {
 
 # --- Phase : locale UTF-8 minimale ------------------------------------------
 # L'image est volontairement dépourvue des sources i18n de glibc (17 Mio),
-# mais Rio et plusieurs clients GTK exigent qu'une locale UTF-8 soit
-# réellement compilée. On génère uniquement C.UTF-8 : l'archive résultante
+# mais plusieurs clients GTK et le runtime Wayland exigent qu'une locale UTF-8
+# soit réellement compilée. On génère uniquement C.UTF-8 : l'archive résultante
 # (~400 Kio) est livrée sous /usr/lib/locale, les sources restent exclues.
 phase_locale() {
     log "génération de la locale runtime C.UTF-8"
@@ -2107,8 +2091,8 @@ phase_fonts() {
     run chroot_run "install -d /usr/share/fonts/inter /usr/share/fonts/jetbrains-mono"
     run install -Dm0644 "$(source_archive inter)" "$LFS/usr/share/fonts/inter/InterVariable.ttf"
     run install -Dm0644 "$(source_archive inter-italic)" "$LFS/usr/share/fonts/inter/InterVariable-Italic.ttf"
-    # Monospace du terminal : Rio et Luciole composent une grille de caractères,
-    # Inter (proportionnelle) y produirait des colonnes désalignées.
+    # Monospace du terminal : la grille de caractères exige une police à
+    # chasse fixe ; Inter (proportionnelle) produirait des colonnes désalignées.
     run install -Dm0644 "$(source_archive jetbrains-mono)" "$LFS/usr/share/fonts/jetbrains-mono/JetBrainsMonoVariable.ttf"
     run install -Dm0644 "$(source_archive jetbrains-mono-italic)" "$LFS/usr/share/fonts/jetbrains-mono/JetBrainsMonoVariable-Italic.ttf"
     log "reconstruction du cache fontconfig"
@@ -2137,8 +2121,8 @@ phase_mako_notify() {
     run chroot_run "cd '$d' && ninja -C build7"
     log "installation mako"
     run chroot_run "cd '$d' && ninja -C build7 install"
-    # mako n'a pas d'option --version (contrairement à rio/luciole) : --help
-    # vérifie que le binaire s'exécute et que la configuration se charge.
+    # mako n'a pas d'option --version : --help vérifie que le binaire
+    # s'exécute et que la configuration se charge.
     run chroot_run "test -x /usr/bin/mako && /usr/bin/mako --help >/dev/null && test -f /usr/share/dbus-1/services/fr.emersion.mako.service && echo 'mako opérationnel'"
 }
 
@@ -2184,195 +2168,12 @@ phase_fuzzel() {
     run chroot_run "test -x /usr/bin/fuzzel && /usr/bin/fuzzel --version && echo 'fuzzel opérationnel'"
 }
 
-# --- Phase : permissions POSIX — libattr puis libacl (dépendances de Luciole) -
-# Luciole édite les ACL (vue « permissions »). libacl fournit sys/acl.h et
-# libacl.pc ; libattr, le socle xattr (attr/attributes.h, libattr.pc) sur lequel
-# elle s'appuie. Bibliothèques partagées seules (aucun .a livré) et NLS
-# coupé : les messages restent en anglais, l'image ne tire pas gettext.
-phase_libattr() {
-    require_archive libattr
-    local d; d="$(ci_work libattr)"
-    log "configure libattr (autotools)"
-    run chroot_run "cd '$d' && rm -rf build7 && mkdir build7 && cd build7 && ../configure --prefix=/usr --libdir=/usr/lib --disable-static --disable-nls"
-    log "compilation libattr"
-    run chroot_run "cd '$d'/build7 && make -j\$(nproc)"
-    log "installation libattr"
-    run chroot_run "cd '$d'/build7 && make install"
-    # NB : attr 2.5.x ne livre plus attr/xattr.h (supprimé au profit du
-    # sys/xattr.h de glibc, que Luciole inclut) ; l'en-tête installé est
-    # attr/attributes.h.
-    run chroot_run "test -f /usr/lib/libattr.so.1 && test -f /usr/include/attr/attributes.h && test -f /usr/lib/pkgconfig/libattr.pc && echo 'libattr installée'"
-}
-
-phase_libacl() {
-    require_archive libattr
-    require_archive libacl
-    local d; d="$(ci_work libacl)"
-    log "configure libacl (autotools)"
-    run chroot_run "cd '$d' && rm -rf build7 && mkdir build7 && cd build7 && ../configure --prefix=/usr --libdir=/usr/lib --disable-static --disable-nls"
-    log "compilation libacl"
-    run chroot_run "cd '$d'/build7 && make -j\$(nproc)"
-    log "installation libacl"
-    run chroot_run "cd '$d'/build7 && make install"
-    run chroot_run "test -f /usr/lib/libacl.so.1 && test -f /usr/include/sys/acl.h && test -f /usr/lib/pkgconfig/libacl.pc && echo 'libacl installée'"
-}
-
-# --- Phase : libarchive (formats d'archive de Luciole) ------------------------
-# Lecture/écriture des archives (zip, tar, 7z, rar…) pour le gestionnaire de
-# fichiers. Seule la BIBLIOTHÈQUE est livrée : bsdtar/bsdcat/bsdcpio/bsdunzip
-# doublonneraient l'outil « tar » de l'image. Filtres activés pour les formats
-# courants — zlib (déjà bâti), liblzma (étape 03), zstd (phase zstd) et
-# openssl (hashes mtree/xar) ; bzip2 et lz4, absents de l'image, sont coupés,
-# comme xar via libxml2 (format rare). Les ACL sont conservées à l'extraction
-# grâce à libacl bâti juste avant.
-phase_libarchive() {
-    require_archive libarchive
-    local d; d="$(ci_work libarchive)"
-    log "configure libarchive (autotools)"
-    run chroot_run "cd '$d' && rm -rf build7 && mkdir build7 && cd build7 && ../configure --prefix=/usr --libdir=/usr/lib --disable-static --enable-shared --with-zlib --with-lzma --with-zstd --with-openssl --without-bz2lib --without-lz4 --without-xml2 --without-nettle --disable-bsdtar --disable-bsdcpio --disable-bsdcat --disable-bsdunzip"
-    log "compilation libarchive"
-    run chroot_run "cd '$d'/build7 && make -j\$(nproc)"
-    log "installation libarchive"
-    run chroot_run "cd '$d'/build7 && make install"
-    run chroot_run "test -f /usr/lib/libarchive.so.13 && test -f /usr/include/archive.h && test -f /usr/lib/pkgconfig/libarchive.pc && echo 'libarchive installée'"
-}
-
-# --- Phase : tomlplusplus (header-only, configuration de Luciole) -------------
-# Luciole lit sa configuration en TOML via toml++ (MIT). Le paquet amont est
-# header-only et ne publie pas de .pc : on installe l'arborescence
-# include/toml++/ puis on écrit tomlplusplus.pc à la main pour que
-# dependency('tomlplusplus', version: '>=3.4') le trouve sous pkg-config.
-phase_tomlplusplus() {
-    require_archive tomlplusplus
-    local d; d="$(ci_work tomlplusplus)"
-    log "installation tomlplusplus (header-only)"
-    run chroot_run "install -d /usr/include && cp -a '$d/include/toml++' /usr/include/"
-    cat > "$LFS/usr/lib/pkgconfig/tomlplusplus.pc" <<EOF
-prefix=/usr
-exec_prefix=\${prefix}
-includedir=\${prefix}/include
-
-Name: tomlplusplus
-Description: Header-only TOML config parser and serializer for C++17
-Version: $(manifest_field tomlplusplus 3)
-Cflags: -I\${includedir}
-EOF
-    run chroot_run "test -f /usr/include/toml++/toml.hpp && test -f /usr/lib/pkgconfig/tomlplusplus.pc && echo 'tomlplusplus installé'"
-}
-
-# --- Phase : nlohmann_json (header-only, métadonnées de Luciole) --------------
-# Métadonnées et échanges JSON (MIT). Le meson amont installe l'en-tête
-# unique et son nlohmann_json.pc : aucune compilation, seulement l'installation.
-phase_nlohmann_json() {
-    require_archive nlohmann_json
-    local d; d="$(ci_work nlohmann_json)"
-    log "installation nlohmann_json (header-only, meson)"
-    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload"
-    run chroot_run "cd '$d' && ninja -C build7 install"
-    run chroot_run "test -f /usr/include/nlohmann/json.hpp && test -f /usr/lib/pkgconfig/nlohmann_json.pc && echo 'nlohmann_json installé'"
-}
-
-# --- Phase : en-têtes stb (redimensionnement d'images de Luciole) -------------
-# Luciole exige <stb/stb_image_resize2.h> à la compilation (aperçus et
-# vignettes). stb est épinglé au commit retenu par le packaging amont ;
-# toutes ses en-têtes sont installées (petites, sans dépendance).
-phase_stb() {
-    require_archive stb
-    local d; d="$(ci_work stb)"
-    log "installation des en-têtes stb"
-    run chroot_run "install -d /usr/include/stb && install -m 0644 '$d'/*.h /usr/include/stb/"
-    run chroot_run "test -f /usr/include/stb/stb_image_resize2.h && echo 'stb installé'"
-}
-
-# --- Phase : librsvg 2.56.4 système (API exigée par Luciole) ------------------
-# L'image ne livrait jusqu'ici que librsvg 2.40.23, en sous-projet de GTK : il
-# n'installe ni librairie système ni en-têtes/.pc, et n'expose pas l'API moderne
-# (`rsvg_handle_render_document`, `rsvg_handle_get_intrinsic_size_in_pixels`)
-# qu'utilise Luciole pour rasteriser les vignettes SVG. Cette phase bâtit donc
-# la version amont 2.56.4 en bibliothèque système — cœur Rust (dépendances
-# cargo vendues par 01_download.sh, toolchain de l'hôte en hors-ligne) et API C
-# en autotools. La 2.56.4 est la dernière publiée en autotools : les suivantes
-# exigent l'outil « cargo-cbuild » (cargo-c) au configure, absent de l'image.
-# Le loader gdk-pixbuf est conservé pour que les SVG se décodent aussi hors de
-# Luciole ; introspection, Vala et documentation sont coupées.
-phase_librsvg2() {
-    require_archive librsvg2
-    ensure_host_rust
-    local d; d="$(ci_work librsvg2)"
-    log "configure librsvg 2.56.4 (autotools, API système pour Luciole)"
-    run chroot_rust "cd '$d' && rm -rf build7 && mkdir build7 && cd build7 && ../configure --prefix=/usr --libdir=/usr/lib --disable-static --disable-gtk-doc --enable-introspection=no --enable-vala=no --disable-Bsymbolic"
-    log "compilation librsvg 2.56.4"
-    run chroot_rust "cd '$d'/build7 && make -j\$(nproc)"
-    log "installation librsvg 2.56.4"
-    run chroot_rust "cd '$d'/build7 && make install"
-    run chroot_run "gdk-pixbuf-query-loaders --update-cache 2>/dev/null || true"
-    run chroot_run "test -f /usr/lib/pkgconfig/librsvg-2.0.pc && test -f /usr/include/librsvg-2.0/librsvg/rsvg.h && test -f /usr/lib/librsvg-2.so.2 && echo 'librsvg 2.56.4 système installé'"
-}
-
-# --- Phase : gestionnaire de fichiers Luciole (rôle `files`) ------------------
-# Luciole 1.0.0 (MIT, C++23/Meson) remplace l'explorateur `yaor-files` et
-# l'ancien rôle terminal (yazi) : client Wayland natif (EGL/GLES via epoxy,
-# cairo/pango, gdk-pixbuf, glib/gio), lancé directement par le panel sans
-# terminal intermédiaire. Dépendances de build : la pile GTK4 (pango, glib,
-# gdk-pixbuf), libcurl/libxml2, plus libarchive/libacl/libattr, tomlplusplus,
-# nlohmann_json et l'en-tête stb installés juste avant. GCC 16.2 du chroot
-# correspond à la toolchain vérifiée en amont ; werror reste actif.
-phase_luciole() {
-    require_archive luciole
-    local d; d="$(ci_work luciole)"
-    log "configure luciole (meson)"
-    run chroot_run "rm -rf '$d/build7' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dtests=disabled -Dbuild_revision=yaor"
-    log "compilation luciole"
-    run chroot_run "cd '$d' && ninja -C build7"
-    log "installation luciole"
-    run chroot_run "cd '$d' && ninja -C build7 install"
-    run chroot_run "test -x /usr/bin/luciole && /usr/bin/luciole --version && echo 'luciole opérationnel'"
-}
-
-# --- Phase : glslang (OUTIL DE BUILD de Rio, jamais livré — ADR-019) ----------
-# Le build.rs de sugarloaf (Rio) compile les shaders GLSL du renderer en
-# SPIR-V au moment du build, via glslc/glslangValidator — Linux only. Le
-# chroot n'a pas ce compilateur : on le bâtit ici (statique, sans
-# spirv-tools ni HLSL) et phase_rio retire binaire/bibliothèques/en-têtes
-# de l'image une fois Rio compilé.
-phase_glslang() {
-    require_archive glslang
-    local d; d="$(ci_work glslang)"
-    log "configure glslang (cmake, outil de build de Rio)"
-    run chroot_run "rm -rf '$d/build7' && cd '$d' && cmake -B build7 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_SHARED_LIBS=OFF -DENABLE_OPT=OFF -DGLSLANG_TESTS=OFF -DENABLE_HLSL=OFF"
-    log "compilation glslang"
-    run chroot_run "cd '$d' && cmake --build build7 -j\$(nproc)"
-    log "installation glslang"
-    run chroot_run "cd '$d' && cmake --install build7"
-    run chroot_run "test -x /usr/bin/glslangValidator && /usr/bin/glslangValidator --version | head -1 && echo 'glslang installé (outil de build, non livré)'"
-}
-
-# remove_glslang_tool : débarrasse l'image de l'outil de build glslang
-# (binaire, en-têtes, archives statiques, configs cmake).
-remove_glslang_tool() {
-    run chroot_run "rm -f /usr/bin/glslangValidator /usr/bin/glslang /usr/lib/libglslang* /usr/lib/libSPIRV* /usr/lib/libHLSL* /usr/lib/libGenericCodeGen* /usr/lib/libMachineIndependent* /usr/lib/libOGLCompiler* && rm -rf /usr/include/glslang /usr/lib/cmake/glslang && echo \"glslang retire de l image (outil de build)\""
-}
-
-# remove_replaced_clients : purge des clients remplacés par Rio/Luciole.
-# Un rootfs incrémental garde encore foot (0,8 Mo) et yazi (27 Mo) d'un build
-# antérieur — binaire mort, terminfo foot/foot-direct et /etc/xdg/foot
-# compris. Idempotent : sans effet sur un rootfs neuf.
-remove_replaced_clients() {
-    run chroot_run "rm -f /usr/bin/foot /usr/bin/footclient /usr/bin/yazi /usr/share/terminfo/f/foot /usr/share/terminfo/f/foot+base /usr/share/terminfo/f/foot-direct /usr/share/terminfo/y/yazi* && rm -rf /etc/xdg/foot && rm -f /usr/share/applications/foot*.desktop /usr/share/icons/hicolor/*/apps/foot*.png /usr/share/icons/hicolor/*/apps/foot*.svg && echo \"foot et yazi purges du rootfs (binaires, desktop, icônes)\""
-}
-
 # --- Phase : pré-rendu des icônes SVG (thème hicolor) -----------------------
 # yaor-assets::app_icon ne décode que du PNG (ADR-018 : pas de ligature SVG
-# dans le bureau). Les applications livrent souvent leur icône en SVG
-# (Luciole, Rio) : on pré-rend chaque `scalable/apps/*.svg` aux tailles
-# hicolor demandées par la résolution, une fois tous les paquets installés.
-# Phase séparée de `rio` pour qu'un rootfs incrémental (marqueur ch7.rio
-# déjà posé) reçoive quand même l'entrée .desktop et l'icône de Rio.
+# dans le bureau). Les applications livrent souvent leur icône en SVG : on
+# pré-rend chaque `scalable/apps/*.svg` aux tailles hicolor demandées par la
+# résolution, une fois tous les paquets installés.
 phase_icon_cache() {
-    require_archive rio
-    local d; d="$(ci_work rio)"
-    log "entrée .desktop et icône de Rio"
-    run chroot_run "install -Dm0644 '$d/misc/rio.desktop' /usr/share/applications/rio.desktop && install -Dm0644 '$d/misc/logo-2024.svg' /usr/share/icons/hicolor/scalable/apps/rio.svg"
     # Applications internes YAOR : icône amont inexistante (pas de paquet
     # freedesktop), on installe la nôtre — « Réglages » est épinglée et
     # apparaît dans la taskbar, le dock et l'Alt+Tab.
@@ -2400,61 +2201,6 @@ phase_icon_cache() {
         echo "icônes SVG pré-rendues : $made PNG"
     ' _ "$LFS"
 
-}
-
-# --- Phase : terminal Rio (rôle `terminal`) -----------------------------------
-# Rio 0.5.20 (MIT, Rust) remplace foot : émulateur GPU complet, Wayland natif.
-# Dépendances cargo figées par 01_download.sh (cargo vendor) et compilées
-# hors-ligne avec la toolchain de l'hôte (ADR-018/019). `--no-default-features
-# --features wayland` coupe le backend X11 de rio-backend/rio-window ; le cœur
-# `wgpu` reste lié (dépendance non optionnelle de rioterm 0.5.20 — vérifié le
-# 08/12/2026), seuls les filtres librashader demeureraient optionnels via
-# `--features wgpu`, non activés ici. La terminfo amont est compilée pour que
-# TERM=xterm-rio résolve (repli xterm-256color sinon).
-phase_rio() {
-    require_archive rio
-    ensure_host_rust
-    # Le compilateur GLSL est un prérequis du build.rs de sugarloaf ; s'il a
-    # été retiré par une exécution précédente de cette phase, le réinstaller.
-    if ! chroot "$LFS" /usr/bin/test -x /usr/bin/glslangValidator \
-        && ! chroot "$LFS" /usr/bin/test -x /usr/bin/glslc; then
-        log "glslangValidator absent : réinstallation de l'outil de build"
-        phase_glslang
-    fi
-    local d; d="$(ci_work rio)"
-    log "compilation rio (Rust, rôle terminal)"
-    # Rio a un graphe cargo distinct du workspace Smithay ; son cache vendored
-    # (build/work/rio-vendor, préparé par 01_download.sh) est branché par un
-    # CARGO_HOME dédié — le .cargo/config.toml amont (rustflags wasm/windows)
-    # n'est pas modifié.
-    run chroot_run "install -d /build/work/.cargo-rio && printf '%s\\n' '[source.crates-io]' 'replace-with = \"vendored-sources\"' '' '[source.vendored-sources]' 'directory = \"/build/work/rio-vendor\"' > /build/work/.cargo-rio/config.toml"
-    # Le profil amont (lto = true, codegen-units = 1, debug = "full") fait
-    # culminer le link LTO final de `rio` à ~3,5 Gio de RSS : sur une machine
-    # à 7,5 Gio, l'OOM killer tue rustc. Le binaire est de toute façon strippé
-    # (strip = "symbols") : debug=0 ne change rien au résultat, thin LTO et
-    # 16 unités de codegen réduisent fortement le pic mémoire du link.
-    run chroot_rust "cd '$d' && CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo build --release --locked -p rioterm --no-default-features --features wayland" /build/work/.cargo-rio
-    log "installation rio et de sa terminfo"
-    run chroot_run "install -m 0755 '$d/target/release/rio' /usr/bin/rio"
-    run chroot_run "mkdir -p /usr/share/terminfo && tic -x -o /usr/share/terminfo '$d/misc/rio.terminfo'"
-    log "configuration rio par défaut (rendu CPU — pas de Vulkan dans l'image)"
-    # Sugarloaf panique au premier rendu si libvulkan.so.1 manque (le chargeur
-    # Vulkan est dlopen-é) : l'image n'a pas de pilote Vulkan (mesa softpipe,
-    # sans LLVM), donc le défaut amont (GPU) est inopérant. `renderer.use-cpu`
-    # bascule sur le rastériseur CPU de sugarloaf — même philosophie que le
-    # rendu logiciel du compositor (ADR-031, contrainte RAM). La police est
-    # le mono du design system (JetBrains Mono, installé par phase_fonts).
-    # Rio ne lit PAS /etc/xdg : la config vit dans RIO_CONFIG_HOME (posé par
-    # yaor-session) et une copie par défaut dans /root/.config/rio.
-    run chroot_run "install -d /usr/share/rio /root/.config/rio"
-    run chroot_run "printf '%s\\n' '# Rio — configuration du bureau YAOR' '[renderer]' 'use-cpu = true' '' '[font]' 'family = \"JetBrains Mono\"' 'size = 12.0' > /usr/share/rio/config.toml"
-    run chroot_run "install -m 0644 /usr/share/rio/config.toml /root/.config/rio/config.toml"
-    run chroot_run "test -f /usr/share/terminfo/r/rio && test -f /usr/share/terminfo/x/xterm-rio && /usr/bin/rio --version"
-    # L'outil de build ne part pas dans l'image (ADR-019) ; les clients
-    # remplacés (foot/yazi d'un rootfs incrémental) non plus.
-    remove_glslang_tool
-    remove_replaced_clients
-    run chroot_run "test -x /usr/bin/rio && test -f /usr/share/terminfo/r/rio && ! test -e /usr/bin/glslangValidator && ! test -e /usr/bin/foot && ! test -e /usr/bin/footclient && ! test -e /usr/bin/yazi && echo 'rio opérationnel'"
 }
 
 # --- Phase : bibliothèque cliente PulseAudio (dépendance d'ashell) -----------
@@ -2543,6 +2289,31 @@ phase_configure_system() {
     # et /etc/gshadow de /etc/passwd et /etc/group.
     chroot_run "[ -f /etc/shadow ]  || pwconv"
     chroot_run "[ -f /etc/gshadow ] || grpconv"
+
+    section "Compte desktop yaor (ADR-035 décision A)"
+    # Compte non-root du bureau : UID 1000 FIGÉ (reproductibilité de
+    # l'image et des chemins /run/user/1000 et /home/yaor — ADR-035),
+    # groupe primaire homonyme (USERGROUPS_ENAB), membre de wheel (sudo —
+    # ADR-012/014), des groupes matériels (siège DRM/KMS, son,
+    # périphériques d'entrée) et du groupe `seat` (socket seatd — la
+    # session desktop yaor passe par le backend seatd, ADR-035). Mot de
+    # passe VERROUILLÉ : la session graphique s'ouvre par PAMName=
+    # yaor-login (pile de session, aucune authentification interactive) ;
+    # une identité sans jeton échoue (DISALLOW_NULL_AUTHTOK — yaor-auth).
+    # Le mot de passe sera défini par l'utilisateur (flux J1/J4), jamais
+    # livré en clair. Idempotent : le rootfs incrémental est conservé d'une
+    # reconstruction à l'autre.
+    chroot_run "grep -q '^seat:' /etc/group || echo 'seat:x:995:' >> /etc/group"
+    chroot_run "id -u yaor >/dev/null 2>&1 || useradd --uid 1000 --user-group --create-home --home-dir /home/yaor --shell /bin/bash --comment 'Compte desktop YAOR' yaor"
+    chroot_run "usermod -aG wheel,audio,video,render,input,seat yaor"
+    chroot_run "passwd -l yaor"
+    # Linger : le gestionnaire utilisateur `systemd --user` de yaor
+    # (user@1000.service) démarre au boot, sans session de connexion —
+    # /run/user/1000, bus D-Bus de session et audio --global (pipewire /
+    # wireplumber) sont donc disponibles pour la session desktop
+    # (ADR-035 décision A). Le marqueur est le fichier que pose
+    # `loginctl enable-linger` ; logind le honore au démarrage.
+    chroot_run "install -d /var/lib/systemd/linger && install -m 0644 /dev/null /var/lib/systemd/linger/yaor"
 
     # Sessions : dbus.socket (paquet dbus) et systemd-logind.service (systemd)
     # sont activés par les liens symboliques posés à l'installation de leurs
@@ -2712,10 +2483,10 @@ phase_yaor_components() {
     # dossier (cargo vendor depuis components/Cargo.lock, ADR-018).
     [[ -d "$WORK/smithay-0.7.0/vendor/hayro-0.10.0" && -d "$WORK/smithay-0.7.0/vendor/hayro-syntax-0.10.0" ]] \
         || die "hayro absent de $WORK/smithay-0.7.0/vendor — dépendance yaor-view (relancer 01_download.sh pour vendre components/Cargo.lock)"
-    log "compilation des composants internes YAOR (yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-desktop, yaor-explorer, yaor-spotlight, yaor-palette, yaor-terminal, yaor-ctl, yaor-config, yaor-settings, yaor-notifyd, yaor-center, yaor-switcher, yaor-calc, yaor-edit, yaor-monitor, yaor-view) version $prodver"
+    log "compilation des composants internes YAOR (yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-desktop, yaor-explorer, yaor-spotlight, yaor-palette, yaor-terminal, yaor-ctl, yaor-config, yaor-settings, yaor-notifyd, yaor-center, yaor-switcher, yaor-calc, yaor-edit, yaor-monitor, yaor-view, yaor-auth) version $prodver"
     run chroot_rust "cd /build/components && CARGO_TARGET_DIR=/build/work/yaor-target cargo build --release --locked"
-    log "installation de yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-desktop, yaor-explorer, yaor-spotlight, yaor-palette, yaor-terminal, yaor-ctl, yaor-settings, yaor-notifyd, yaor-notify, yaor-center, yaor-switcher, yaor-calc, yaor-edit, yaor-monitor, yaor-view dans /usr/bin"
-    run chroot_run "install -m 0755 /build/work/yaor-target/release/yaor-install /build/work/yaor-target/release/yaor-slot /build/work/yaor-target/release/yaor-compositor /build/work/yaor-target/release/yaor-panel /build/work/yaor-target/release/yaor-dock /build/work/yaor-target/release/yaor-widget /build/work/yaor-target/release/yaor-desktop /build/work/yaor-target/release/yaor-explorer /build/work/yaor-target/release/yaor-spotlight /build/work/yaor-target/release/yaor-palette /build/work/yaor-target/release/yaor-terminal /build/work/yaor-target/release/yaor-ctl /build/work/yaor-target/release/yaor-settings /build/work/yaor-target/release/yaor-notifyd /build/work/yaor-target/release/yaor-notify /build/work/yaor-target/release/yaor-center /build/work/yaor-target/release/yaor-switcher /build/work/yaor-target/release/yaor-calc /build/work/yaor-target/release/yaor-edit /build/work/yaor-target/release/yaor-monitor /build/work/yaor-target/release/yaor-view /usr/bin/"
+    log "installation de yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-desktop, yaor-explorer, yaor-spotlight, yaor-palette, yaor-terminal, yaor-ctl, yaor-settings, yaor-notifyd, yaor-notify, yaor-center, yaor-switcher, yaor-calc, yaor-edit, yaor-monitor, yaor-view, yaor-auth dans /usr/bin"
+    run chroot_run "install -m 0755 /build/work/yaor-target/release/yaor-install /build/work/yaor-target/release/yaor-slot /build/work/yaor-target/release/yaor-compositor /build/work/yaor-target/release/yaor-panel /build/work/yaor-target/release/yaor-dock /build/work/yaor-target/release/yaor-widget /build/work/yaor-target/release/yaor-desktop /build/work/yaor-target/release/yaor-explorer /build/work/yaor-target/release/yaor-spotlight /build/work/yaor-target/release/yaor-palette /build/work/yaor-target/release/yaor-terminal /build/work/yaor-target/release/yaor-ctl /build/work/yaor-target/release/yaor-settings /build/work/yaor-target/release/yaor-notifyd /build/work/yaor-target/release/yaor-notify /build/work/yaor-target/release/yaor-center /build/work/yaor-target/release/yaor-switcher /build/work/yaor-target/release/yaor-calc /build/work/yaor-target/release/yaor-edit /build/work/yaor-target/release/yaor-monitor /build/work/yaor-target/release/yaor-view /build/work/yaor-target/release/yaor-auth /usr/bin/"
     # Entrées .desktop des applications natives (calculatrice, éditeur,
     # moniteur, visionneuse) — visibles dans le menu Démarrer et le launcher.
     log "pose des entrées .desktop des applications natives"
@@ -2726,11 +2497,17 @@ phase_yaor_components() {
     run chroot_run "install -d /usr/share/xdg-desktop-portal/portals && install -m 0644 /build/components/data/portals/yaor.portal /usr/share/xdg-desktop-portal/portals/yaor.portal && install -m 0644 /build/components/data/portals/yaor-portals.conf /usr/share/xdg-desktop-portal/yaor-portals.conf && echo 'portails configurés'"
     # Les rôles « launcher », « terminal » et « files » de [clients] sont
     # tenus par les clients YAOR natifs (yaor-spotlight, yaor-terminal,
-    # yaor-explorer — ADR-034) ; les clients tiers (fuzzel, rio,
-    # luciole) restent en surcharge : on vérifie les uns et les autres,
-    # sinon le bureau aurait des raccourcis/tuiles inertes ou des
-    # surcharges cassées.
-    run chroot_run "test -x /usr/bin/yaor-slot && test -x /usr/bin/yaor-install && test -x /usr/bin/yaor-compositor && test -x /usr/bin/yaor-panel && test -x /usr/bin/yaor-dock && test -x /usr/bin/yaor-widget && test -x /usr/bin/yaor-desktop && test -x /usr/bin/yaor-explorer && test -x /usr/bin/yaor-spotlight && test -x /usr/bin/yaor-palette && test -x /usr/bin/yaor-terminal && test -x /usr/bin/yaor-settings && test -x /usr/bin/yaor-ctl && test -x /usr/bin/yaor-calc && test -x /usr/bin/yaor-edit && test -x /usr/bin/yaor-monitor && test -x /usr/bin/yaor-view && test -f /usr/share/terminfo/x/xterm-256color && test -f /usr/share/applications/yaor-files.desktop && test -f /usr/share/applications/yaor-terminal.desktop && test -f /usr/share/applications/yaor-settings.desktop && test -f /usr/share/applications/yaor-calc.desktop && test -f /usr/share/applications/yaor-edit.desktop && test -f /usr/share/applications/yaor-monitor.desktop && test -f /usr/share/applications/yaor-view.desktop && test -f /usr/share/xdg-desktop-portal/portals/yaor.portal && test -f /usr/share/xdg-desktop-portal/yaor-portals.conf && test -x /usr/bin/fuzzel && test -x /usr/bin/rio && test -x /usr/bin/luciole && echo 'composants YAOR installés'"
+    # yaor-explorer — ADR-034) ; les clients tiers restants (fuzzel)
+    # restent en surcharge : on vérifie les uns et les autres, sinon le
+    # bureau aurait des raccourcis/tuiles inertes ou des surcharges cassées.
+    run chroot_run "test -x /usr/bin/yaor-slot && test -x /usr/bin/yaor-install && test -x /usr/bin/yaor-compositor && test -x /usr/bin/yaor-panel && test -x /usr/bin/yaor-dock && test -x /usr/bin/yaor-widget && test -x /usr/bin/yaor-desktop && test -x /usr/bin/yaor-explorer && test -x /usr/bin/yaor-spotlight && test -x /usr/bin/yaor-palette && test -x /usr/bin/yaor-terminal && test -x /usr/bin/yaor-settings && test -x /usr/bin/yaor-ctl && test -x /usr/bin/yaor-calc && test -x /usr/bin/yaor-edit && test -x /usr/bin/yaor-monitor && test -x /usr/bin/yaor-view && test -x /usr/bin/yaor-auth && test -f /usr/share/terminfo/x/xterm-256color && test -f /usr/share/applications/yaor-files.desktop && test -f /usr/share/applications/yaor-terminal.desktop && test -f /usr/share/applications/yaor-settings.desktop && test -f /usr/share/applications/yaor-calc.desktop && test -f /usr/share/applications/yaor-edit.desktop && test -f /usr/share/applications/yaor-monitor.desktop && test -f /usr/share/applications/yaor-view.desktop && test -f /usr/share/xdg-desktop-portal/portals/yaor.portal && test -f /usr/share/xdg-desktop-portal/yaor-portals.conf && test -x /usr/bin/fuzzel && echo 'composants YAOR installés'"
+    # Garde-fou de non-régression : Rio (terminal) et Luciole (fichiers)
+    # sont retirés du dépôt et de l'image (amendement 20/12/2026 des
+    # ADR-031/034) ; leurs rôles `terminal`/`files` sont tenus par les
+    # clients natifs yaor-terminal / yaor-explorer. Un résidu dans un
+    # rootfs incrémental trahirait une purge incomplète — l'outil de
+    # build glslang (prérequis de Rio) ne doit jamais plus revenir.
+    run chroot_run "! test -e /usr/bin/rio && ! test -e /usr/bin/luciole && ! test -e /usr/bin/glslangValidator && ! test -e /usr/share/rio && ! test -e /usr/share/luciole && echo 'Rio/Luciole : absents'"
     # Configuration du bureau par défaut (v0.5, REQ-SW-006/015) : la
     # valeur d'usine vit dans l'image (/etc/yaor/desktop.toml) — l'écran
     # profil Classique est la valeur d'usine ; l'utilisateur la surcharge
@@ -2758,15 +2535,19 @@ phase_yaor_components() {
     run chroot_run "cat > /usr/bin/yaor-session <<'EOS'
 #!/usr/bin/env bash
 # yaor-session — lanceur de la session graphique (unité yaor-session).
-# Le compositor tourne tel quel ; en QEMU (pas de GPU hôte) le rendu
+# Session du compte desktop yaor (ADR-035 décision A) : le runtime dir
+# /run/user/1000 est créé par user-runtime-dir@1000 (tiré par le
+# gestionnaire utilisateur user@1000 — linger — et réclamé en Wants=
+# par l'unité) ; il peut ne pas être encore créé au moment où l'unité
+# démarre — attente courte. La session logind (PAMName=yaor-login →
+# pam_systemd, REQ-SW-021) enregistre la session auprès de logind. Le
+# compositor tourne tel quel ; en QEMU (pas de GPU hôte) le rendu
 # logiciel est requis — détecté par la présence du module virtio_gpu,
 # sans toucher à un ordinateur réel (la variable est absente).
 if [ -d /sys/module/virtio_gpu ]; then
     export YAOR_SOFTWARE_OK=1
 fi
-# /run/user/0 vient de l'autologin (login -f → pam_systemd) : il peut
-# n'être pas encore créé au moment où l'unité démarre — attente courte.
-runtime_dir=/run/user/0
+runtime_dir="\${XDG_RUNTIME_DIR:-/run/user/1000}"
 i=0
 while [ ! -d "\$runtime_dir" ] && [ "\$i" -lt 40 ]; do
     i=\$((\$i+1))
@@ -2778,7 +2559,9 @@ export XDG_CURRENT_DESKTOP=YAOR
 export XDG_SESSION_DESKTOP=yaor
 export XDG_SESSION_TYPE=wayland
 # Bus D-Bus de session : les démons de notifications, les portails et les
-# contrôles de barre en dépendent. dbus-daemon est déjà dans l'image.
+# contrôles de barre en dépendent. Le gestionnaire utilisateur
+# (user@<uid>) le fournit normalement (dbus.service) ; repli : un
+# dbus-daemon de session si la socket est absente.
 export DBUS_SESSION_BUS_ADDRESS="unix:path=\$runtime_dir/bus"
 if [ ! -S "\$runtime_dir/bus" ]; then
     dbus-daemon --session --fork --address="\$DBUS_SESSION_BUS_ADDRESS" >/dev/null 2>&1 || true
@@ -2789,25 +2572,38 @@ chmod 0755 /usr/bin/yaor-session"
     run chroot_run "cat > /etc/systemd/system/yaor-session.service <<'EOS'
 [Unit]
 Description=YAOR session graphique (compositor + surfaces du profil)
-# Après l'autologin (logind a enregistré la session et créé
-# /run/user/0) ; le bureau remplace fbcon à l'arrivée du maître DRM,
-# la console tty1 reste dessous comme repli en sortie de session.
-After=systemd-logind.service multi-user.target
+# Session du compte desktop yaor (ADR-035 décision A) : la pile de
+# session PAM (PAMName=yaor-login → pam_systemd) enregistre la session
+# auprès de logind (REQ-SW-021) et donne au compte son /run/user/1000 ;
+# user-runtime-dir@1000 et le gestionnaire utilisateur user@1000
+# (systemd --user, décision A : /run/user/1000, bus D-Bus de session,
+# audio --global) sont réclamés en garantie, avec ordre — le linger de
+# yaor les démarre déjà au boot ; Wants/After rend le résultat
+# déterministe même si logind ne les tire pas.
+# Le bureau remplace fbcon à l'arrivée du maître DRM ; la console tty1
+# (autologin root, ADR-014) reste dessous comme repli en sortie de
+# session — root demeure le secours console (ADR-035 décision A).
+After=systemd-logind.service user-runtime-dir@1000.service user@1000.service multi-user.target
+Wants=user-runtime-dir@1000.service user@1000.service
 ConditionPathExists=/etc/yaor/desktop-autostart
 
 [Service]
 Type=simple
+User=yaor
+PAMName=yaor-login
+# Siège via seatd (ADR-035 décision A) : la session PAM de l'unité
+# (PAMName=yaor-login) n'a pas de VT — donc pas de siège logind ; le
+# backend seatd (socket root:seat 0770, yaor dans le groupe seat) est le chemin
+# déterministe, déjà éprouvé en v0.3. Le backend logind reste le défaut
+# du compositor pour les sessions de connexion (console root, J4).
+Environment=YAOR_LIBSEAT_BACKEND=seatd
 # HOME : les services système n'en héritent pas ; les clients Wayland lancés
-# par le panel (Luciole notamment) exigent un HOME absolu pour résoudre
-# ~/.config et ~/.local — sans lui, « luciole » s'arrête aussitôt.
-Environment=HOME=/root
-Environment=XDG_CONFIG_HOME=/root/.config
-Environment=XDG_CACHE_HOME=/root/.cache
-Environment=XDG_DATA_HOME=/root/.local/share
-# RIO_CONFIG_HOME : Rio ne lit pas /etc/xdg — la config par défaut (rendu
-# CPU, police JetBrains Mono) vit dans /usr/share/rio, héritée par tous les
-# clients lancés depuis la session (panel, dock, terminal).
-Environment=RIO_CONFIG_HOME=/usr/share/rio
+# par le panel exigent un HOME absolu pour résoudre ~/.config et ~/.local.
+Environment=HOME=/home/yaor
+Environment=XDG_CONFIG_HOME=/home/yaor/.config
+Environment=XDG_CACHE_HOME=/home/yaor/.cache
+Environment=XDG_DATA_HOME=/home/yaor/.local/share
+Environment=XDG_RUNTIME_DIR=/run/user/1000
 ExecStart=/usr/bin/yaor-session
 Restart=no
 StandardOutput=journal
