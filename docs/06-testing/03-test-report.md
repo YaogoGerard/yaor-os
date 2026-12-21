@@ -461,6 +461,72 @@ reportée au porteur) ; l'authentification via `yaor-auth` elle-même
 (J4 — `yaor-lock`, greeter ; le compte `yaor` reste verrouillé par
 design dans l'image).
 
+## 4j. Lot J2 — trousseau de clés `yaor-keyring` (21/12/2026)
+
+Lot J2 de la roadmap de complétion (`docs/01-product/07-roadmap-completion.md`,
+option B validée par le porteur) : trousseau natif — crate
+`yaor-keyring` (coffre argon2id + ChaCha20-Poly1305, CLI, démon D-Bus
+`org.yaor.keyring` à activation standard, invite GUI yaor-app). Le
+dialecte Secret Service freedesktop (gnome-keyring/libsecret) est reporté
+en incrément J4 (enquête : aucun provider ni libsecret/libgcrypt dans
+l'image ; sessions DH exigées par le dialecte de facto).
+
+**Vérifications hôte** :
+
+| Vérification | Résultat |
+|---|---|
+| `cargo test -p yaor-keyring --offline` (debug + release) | **PASS** — 22 tests + doctest, 0 échec |
+| `cargo test -p yaor-auth --offline` (debug + release) | **PASS** — 21 tests lib (refactor `tty`), FDI ignoré par défaut |
+| `cargo check --workspace --locked --offline` | **PASS** — 0 erreur |
+
+**Validation QEMU** (ISO desktop J1 + hot-swap binaire/PAM/service D-Bus ;
+compte `yaor` re-verrouillé par l'overlay éphémère, mot de passe reposé par
+`chpasswd` corrigé) :
+
+| Test | Résultat |
+|---|---|
+| CLI `init` / `add` / `list` / `search` / `show` / `check` / `rm` (stdin pipé) | **PASS** — coffre créé 0600 (magie `YAORKEY1`), allers-retours secrets exacts (`show` → « secret-wifi-test »), suppression cohérente |
+| Activation D-Bus (`StartServiceByName`) | **PASS** — démon lancé à la demande (pid dédié), nom `org.yaor.keyring` |
+| Propriété `Locked` | **PASS** — `true` au boot du démon, `false` après `Unlock`, `true` après `Lock` |
+| `Unlock` + invite GUI | **PASS** — fenêtre yaor-app (détection du socket Wayland côté démon), saisie, PAM `yaor-auth` via `unix_chkpwd` setuid, AEAD → `()` |
+| `AddItem` / `SearchItems` (libellé + attributs) / `GetSecret` / `Lock` | **PASS** — id hexadécimal rendu, entrée retrouvée par « wi-fi » et par `ssid=yaor-test`, secret `73 65 63 72 65 74` = « secret », verrouillage effectif |
+| Garde « trousseau verrouillé — Unlock() d'abord » | **PASS** — opérations refusées avec erreur D-Bus explicite |
+| `user@1000` + unités utilisateur | **PASS** — après correctif PAM : `dbus`, `pipewire`, `wireplumber` actifs (gestionnaire utilisateur vivant depuis le boot) |
+
+**Bugs latents dénichés et corrigés** (détail : ADR-035, notes J2) :
+
+1. **UB `read_line` en release** (`yaor-auth::tty`, présent depuis J0) :
+   écriture via `as_ptr()` d'un local immuable recasté en `*mut` —
+   l'optimiseur release+LTO présume la valeur initiale à travers l'appel
+   FFI : `read_line` rendait des NUL au lieu du contenu du pipe
+   (« conversation failed » → `PAM_AUTHTOK_ERR`). Invisible en debug
+   (smoke J0 hôte) ; **le binaire release de l'image était cassé**.
+   Corrigé (`let mut` + `as_mut_ptr()`) ; les tests unitaires existants ne
+   le ratent qu'en profil **release** — leçon QA : jouer les tests en
+   release. Diagnostic mené par instrumentations successives (hôte debug
+   vert / hôte release rouge, capture `tee` du pipe propre) — l'UB était
+   confirmée par profil de build, pas par le code.
+2. **`user@<uid>` cassé depuis J0** : `/etc/pam.d/systemd-user` (sans
+   `pam_systemd` — qui pose `$XDG_RUNTIME_DIR`) éclipsait la pile vendor
+   `/usr/lib/pam.d/systemd-user` (correcte) → échec au boot masqué par le
+   repli `dbus-daemon` de `yaor-session`. Corrigé : fichier J0 supprimé
+   (`rm -f` dans configure-system, rootfs incrémental).
+3. **`unix_chkpwd` non setuid** : Linux-PAM 1.7 (meson) l'installe 0755
+   (au lieu du 4755 traditionnel) — authentification non-root impossible.
+   Corrigé : `chmod 4755` en phase linux-pam + garde auto-réparatrice.
+4. **Section d'activation D-Bus** : `[D-Bus Service]` ignoré silencieusement
+   (le parseur attend `[D-BUS Service]`). Corrigé + garde-fou.
+
+**Captures** : `build/e2e/j10-keyring-dialogue.ppm` (dialogue de
+déverrouillage — revue visuelle du porteur en attente).
+
+**Non couvert par cette campagne** : E2E 7/7 et battery sur l'ISO **finale**
+(reconstruction en attente — `scripts/build.sh`, sudo porteur) ; le
+dialecte Secret Service freedesktop (incrément J4 — aucun client réel dans
+l'image aujourd'hui) ; l'auto-déverrouillage à la connexion (J3) ; la
+résistance offline du coffre au-delà des tests unitaires (attaque par
+force brute sur le fichier — hors périmètre v1).
+
 ## 5. Écarts connus
 
 | ID | Écart | Effet | Réponse | Responsable | Échéance |
@@ -517,6 +583,14 @@ design dans l'image).
 
 ## 8. Historique
 
+- J2 (21/12/2026) : trousseau `yaor-keyring` (option B — API native
+  `org.yaor.keyring` ; coffre argon2id + ChaCha20-Poly1305, CLI, démon à
+  activation D-Bus, invite GUI yaor-app) ; quatre bugs latents corrigés
+  (UB `read_line` release depuis J0, `user@<uid>` cassé par la pile PAM J0,
+  `unix_chkpwd` non setuid, section d'activation D-Bus) ; hôte : 22 + 21
+  tests verts en debug **et release** ; QEMU : CLI + battery D-Bus complets
+  par hot-swap (§ 4j) ; E2E 7/7 en attente de la reconstruction de l'ISO
+  finale.
 - J1 (21/12/2026) : agent polkit `yaor-polkit-agent` (objet D-Bus
   `AuthenticationAgent` sur le bus système, enregistrement `unix-session`,
   helper setuid + dialogue yaor-app, délai 180 s, surveillant polkitd,

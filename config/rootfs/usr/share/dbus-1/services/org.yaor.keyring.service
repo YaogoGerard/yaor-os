@@ -1,0 +1,8 @@
+[D-BUS Service]
+# YAOR — trousseau de clés natif (lot J2, ADR-035 décision B option porteur).
+# Activation à la demande sur le bus de session : le démon yaor-keyring ne
+# coûte rien tant qu'aucun client ne l'appelle (E-10 : budget RAM par
+# composant résident). API native org.yaor.keyring — le dialecte Secret
+# Service freedesktop (libsecret/gnome-keyring) est l'incrément J4.
+Name=org.yaor.keyring
+Exec=/usr/bin/yaor-keyring --daemon

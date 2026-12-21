@@ -45,13 +45,22 @@ pub fn disable_echo(fd: libc::c_int) -> Option<EchoGuard> {
 /// Lit une ligne sur `fd` (écho déjà coupé par l'appelant), octet par
 /// octet ; sans le saut de ligne final. `None` en cas d'EOF immédiate ou de
 /// saisie vide. Les interruptions (EINTR) sont reprises.
+///
+/// **Piège UB (bug J2, 21/12/2026)** : le tampon DOIT être `mut` et lu via
+/// `as_mut_ptr()`. Un local immuable (`let byte = [0u8; 1]` + `as_ptr()`
+/// recasté en `*mut`) est de l'UB : l'optimiseur release (LTO) présume la
+/// valeur initiale travers l'appel FFI opaque — `byte[0]` restait alors à
+/// 0, le `\n` n'était jamais reconnu, et `read_line` rendait des NUL à la
+/// place du contenu du pipe (« conversation failed » PAM en VM ; le test
+/// unitaire ci-dessous ne le voit qu'en profil release).
 pub fn read_line(fd: libc::c_int) -> Option<String> {
     let mut buf: Vec<u8> = Vec::new();
-    let byte = [0u8; 1];
+    let mut byte = [0u8; 1];
     loop {
-        // SAFETY : lecture d'un octet dans un tampon de 1 octet ; errno
-        // vérifié pour distinguer EINTR (reprise) de la fin.
-        let n = unsafe { libc::read(fd, byte.as_ptr() as *mut libc::c_void, 1) };
+        // SAFETY : lecture d'un octet dans un tampon de 1 octet MUTABLE
+        // (voir le piège UB ci-dessus) ; errno vérifié pour distinguer
+        // EINTR (reprise) de la fin.
+        let n = unsafe { libc::read(fd, byte.as_mut_ptr() as *mut libc::c_void, 1) };
         if n > 0 {
             if byte[0] == b'\n' {
                 break;

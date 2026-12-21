@@ -21,7 +21,7 @@ configuration fournie par YAOR prime sur les fichiers par défaut des paquets.
 | `etc/systemd/network/25-wireless.network` | DHCP sur le Wi-Fi (`systemd-networkd`) | ADR-013 |
 | `etc/systemd/resolved.conf.d/yaor.conf` | pas de DNS de repli ni de DNSSEC | ADR-013 |
 | `etc/iwd/main.conf` | `iwd` limité à la couche 2 | ADR-013 |
-| `etc/pam.d/*` | chaînes PAM, dont `pam_systemd`, les services dédiés `yaor-auth` / `yaor-lock` / `yaor-login` et `systemd-user` (gestionnaire utilisateur) ; réécritures de `chpasswd` / `newusers` / `chfn` / `chsh` (shadow installe « `password include system-auth` » — pile password vide, J1) | ADR-014, ADR-035 (J1) |
+| `etc/pam.d/*` | chaînes PAM, dont `pam_systemd`, les services dédiés `yaor-auth` / `yaor-lock` / `yaor-login` ; réécritures de `chpasswd` / `newusers` / `chfn` / `chsh` (shadow installe « `password include system-auth` » — pile password vide, J1). **Pas de `systemd-user`** : la pile vendor `usr/lib/pam.d/systemd-user` (systemd) prime — celle de J0 omittaient `pam_systemd` (qui pose `$XDG_RUNTIME_DIR`) et cassait `user@<uid>` au boot ; supprimée en J2 | ADR-014, ADR-035 (J1/J2) |
 | `etc/systemd/system/seatd.service` | siège seatd (`-g seat`) pour le backend libseat de la session desktop | ADR-024, ADR-035 |
 | `etc/sudoers`, `etc/sudoers.d/00-wheel` | administration par le groupe `wheel` | ADR-012, ADR-014 |
 | `etc/polkit-1/rules.d/49-yaor-udisks.rules` | actions `udisks2` pour `wheel` | ADR-014 |

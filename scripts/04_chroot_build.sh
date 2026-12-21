@@ -752,6 +752,16 @@ phase_linux_pam() {
     log "configure linux-pam (meson)"
     run chroot_run "rm -rf '$b' && cd '$d' && meson setup build7 --prefix=/usr --libdir=/usr/lib --buildtype=release -Ddocs=disabled -Di18n=disabled -Daudit=disabled -Dselinux=disabled -Deconf=auto -Delogind=disabled -Dlogind=disabled -Dopenssl=disabled -Dpwaccess=disabled -Dpam_userdb=disabled -Dexamples=false"
     run chroot_run "cd '$d' && ninja -C build7 && ninja -C build7 install"
+    # J2 (21/12/2026) : Linux-PAM 1.7 (meson) installe unix_chkpwd SANS le
+    # bit setuid (mode par défaut rwxr-xr-x), alors que pam_unix l'exige pour
+    # l'authentification non-root (il lit /etc/shadow via
+    # _unix_run_verify_binary) — le démon yaor-keyring (bus de session, sous
+    # `yaor`) et le futur yaor-lock (J4) en dépendent. On rétablit le mode
+    # traditionnel 4755. Seul setuid ajouté ici : unix_update n'est pas
+    # rétabli (les changements de mot de passe de l'image se font root —
+    # sudo), surface d'attaque minimale.
+    run chroot_run "chmod 4755 /usr/sbin/unix_chkpwd"
+    run chroot_run "test -u /usr/sbin/unix_chkpwd"
 }
 
 phase_util_linux() {
@@ -2279,6 +2289,15 @@ phase_configure_system() {
     # ainsi posés appartiennent donc au compte qui exécute la construction
     # (root, la phase 04 étant privilégiée).
     run cp -a --no-preserve=ownership "$CONFIG_DIR/rootfs/." "$LFS/"
+    # J2 (21/12/2026) : le fichier /etc/pam.d/systemd-user de J0 (sans
+    # pam_systemd — qui pose $XDG_RUNTIME_DIR pour systemd --user) ÉCLIPSAIT
+    # la pile vendor /usr/lib/pam.d/systemd-user (correcte, livrée par
+    # systemd) et cassait user@<uid> à chaque boot (« Trying to run as user
+    # instance, but $XDG_RUNTIME_DIR is not set »). Le fichier ne vit plus
+    # dans config/rootfs ; le rootfs étant incrémental, l'ancienne copie est
+    # retirée ici — après la copie, donc même si quelqu'un le réajoutait un
+    # jour à config/rootfs, la pile vendor primerait.
+    chroot_run "rm -f /etc/pam.d/systemd-user"
     # sudoers et son complément ne doivent pas être lisibles par tous.
     chroot_run "chmod 440 /etc/sudoers /etc/sudoers.d/00-wheel"
 
@@ -2483,10 +2502,10 @@ phase_yaor_components() {
     # dossier (cargo vendor depuis components/Cargo.lock, ADR-018).
     [[ -d "$WORK/smithay-0.7.0/vendor/hayro-0.10.0" && -d "$WORK/smithay-0.7.0/vendor/hayro-syntax-0.10.0" ]] \
         || die "hayro absent de $WORK/smithay-0.7.0/vendor — dépendance yaor-view (relancer 01_download.sh pour vendre components/Cargo.lock)"
-    log "compilation des composants internes YAOR (yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-desktop, yaor-explorer, yaor-spotlight, yaor-palette, yaor-terminal, yaor-ctl, yaor-config, yaor-settings, yaor-notifyd, yaor-center, yaor-switcher, yaor-calc, yaor-edit, yaor-monitor, yaor-view, yaor-auth, yaor-polkit-agent) version $prodver"
+    log "compilation des composants internes YAOR (yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-desktop, yaor-explorer, yaor-spotlight, yaor-palette, yaor-terminal, yaor-ctl, yaor-config, yaor-settings, yaor-notifyd, yaor-center, yaor-switcher, yaor-calc, yaor-edit, yaor-monitor, yaor-view, yaor-auth, yaor-polkit-agent, yaor-keyring) version $prodver"
     run chroot_rust "cd /build/components && CARGO_TARGET_DIR=/build/work/yaor-target cargo build --release --locked"
-    log "installation de yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-desktop, yaor-explorer, yaor-spotlight, yaor-palette, yaor-terminal, yaor-ctl, yaor-settings, yaor-notifyd, yaor-notify, yaor-center, yaor-switcher, yaor-calc, yaor-edit, yaor-monitor, yaor-view, yaor-auth, yaor-polkit-agent dans /usr/bin"
-    run chroot_run "install -m 0755 /build/work/yaor-target/release/yaor-install /build/work/yaor-target/release/yaor-slot /build/work/yaor-target/release/yaor-compositor /build/work/yaor-target/release/yaor-panel /build/work/yaor-target/release/yaor-dock /build/work/yaor-target/release/yaor-widget /build/work/yaor-target/release/yaor-desktop /build/work/yaor-target/release/yaor-explorer /build/work/yaor-target/release/yaor-spotlight /build/work/yaor-target/release/yaor-palette /build/work/yaor-target/release/yaor-terminal /build/work/yaor-target/release/yaor-ctl /build/work/yaor-target/release/yaor-settings /build/work/yaor-target/release/yaor-notifyd /build/work/yaor-target/release/yaor-notify /build/work/yaor-target/release/yaor-center /build/work/yaor-target/release/yaor-switcher /build/work/yaor-target/release/yaor-calc /build/work/yaor-target/release/yaor-edit /build/work/yaor-target/release/yaor-monitor /build/work/yaor-target/release/yaor-view /build/work/yaor-target/release/yaor-auth /build/work/yaor-target/release/yaor-polkit-agent /usr/bin/"
+    log "installation de yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-desktop, yaor-explorer, yaor-spotlight, yaor-palette, yaor-terminal, yaor-ctl, yaor-settings, yaor-notifyd, yaor-notify, yaor-center, yaor-switcher, yaor-calc, yaor-edit, yaor-monitor, yaor-view, yaor-auth, yaor-polkit-agent, yaor-keyring dans /usr/bin"
+    run chroot_run "install -m 0755 /build/work/yaor-target/release/yaor-install /build/work/yaor-target/release/yaor-slot /build/work/yaor-target/release/yaor-compositor /build/work/yaor-target/release/yaor-panel /build/work/yaor-target/release/yaor-dock /build/work/yaor-target/release/yaor-widget /build/work/yaor-target/release/yaor-desktop /build/work/yaor-target/release/yaor-explorer /build/work/yaor-target/release/yaor-spotlight /build/work/yaor-target/release/yaor-palette /build/work/yaor-target/release/yaor-terminal /build/work/yaor-target/release/yaor-ctl /build/work/yaor-target/release/yaor-settings /build/work/yaor-target/release/yaor-notifyd /build/work/yaor-target/release/yaor-notify /build/work/yaor-target/release/yaor-center /build/work/yaor-target/release/yaor-switcher /build/work/yaor-target/release/yaor-calc /build/work/yaor-target/release/yaor-edit /build/work/yaor-target/release/yaor-monitor /build/work/yaor-target/release/yaor-view /build/work/yaor-target/release/yaor-auth /build/work/yaor-target/release/yaor-polkit-agent /build/work/yaor-target/release/yaor-keyring /usr/bin/"
     # Entrées .desktop des applications natives (calculatrice, éditeur,
     # moniteur, visionneuse) — visibles dans le menu Démarrer et le launcher.
     log "pose des entrées .desktop des applications natives"
@@ -2500,7 +2519,12 @@ phase_yaor_components() {
     # yaor-explorer — ADR-034) ; les clients tiers restants (fuzzel)
     # restent en surcharge : on vérifie les uns et les autres, sinon le
     # bureau aurait des raccourcis/tuiles inertes ou des surcharges cassées.
-    run chroot_run "test -x /usr/bin/yaor-slot && test -x /usr/bin/yaor-install && test -x /usr/bin/yaor-compositor && test -x /usr/bin/yaor-panel && test -x /usr/bin/yaor-dock && test -x /usr/bin/yaor-widget && test -x /usr/bin/yaor-desktop && test -x /usr/bin/yaor-explorer && test -x /usr/bin/yaor-spotlight && test -x /usr/bin/yaor-palette && test -x /usr/bin/yaor-terminal && test -x /usr/bin/yaor-settings && test -x /usr/bin/yaor-ctl && test -x /usr/bin/yaor-calc && test -x /usr/bin/yaor-edit && test -x /usr/bin/yaor-monitor && test -x /usr/bin/yaor-view && test -x /usr/bin/yaor-auth && test -x /usr/bin/yaor-polkit-agent && test -f /usr/share/terminfo/x/xterm-256color && test -f /usr/share/applications/yaor-files.desktop && test -f /usr/share/applications/yaor-terminal.desktop && test -f /usr/share/applications/yaor-settings.desktop && test -f /usr/share/applications/yaor-calc.desktop && test -f /usr/share/applications/yaor-edit.desktop && test -f /usr/share/applications/yaor-monitor.desktop && test -f /usr/share/applications/yaor-view.desktop && test -f /usr/share/xdg-desktop-portal/portals/yaor.portal && test -f /usr/share/xdg-desktop-portal/yaor-portals.conf && test -x /usr/bin/fuzzel && echo 'composants YAOR installés'"
+    run chroot_run "test -x /usr/bin/yaor-slot && test -x /usr/bin/yaor-install && test -x /usr/bin/yaor-compositor && test -x /usr/bin/yaor-panel && test -x /usr/bin/yaor-dock && test -x /usr/bin/yaor-widget && test -x /usr/bin/yaor-desktop && test -x /usr/bin/yaor-explorer && test -x /usr/bin/yaor-spotlight && test -x /usr/bin/yaor-palette && test -x /usr/bin/yaor-terminal && test -x /usr/bin/yaor-settings && test -x /usr/bin/yaor-ctl && test -x /usr/bin/yaor-calc && test -x /usr/bin/yaor-edit && test -x /usr/bin/yaor-monitor && test -x /usr/bin/yaor-view && test -x /usr/bin/yaor-auth && test -x /usr/bin/yaor-polkit-agent && test -x /usr/bin/yaor-keyring && test -f /usr/share/dbus-1/services/org.yaor.keyring.service && test -f /usr/share/terminfo/x/xterm-256color && test -f /usr/share/applications/yaor-files.desktop && test -f /usr/share/applications/yaor-terminal.desktop && test -f /usr/share/applications/yaor-settings.desktop && test -f /usr/share/applications/yaor-calc.desktop && test -f /usr/share/applications/yaor-edit.desktop && test -f /usr/share/applications/yaor-monitor.desktop && test -f /usr/share/applications/yaor-view.desktop && test -f /usr/share/xdg-desktop-portal/portals/yaor.portal && test -f /usr/share/xdg-desktop-portal/yaor-portals.conf && test -x /usr/bin/fuzzel && echo 'composants YAOR installés'"
+    # Garde-fou J2 : la section du fichier d'activation D-Bus est sensible
+    # à la casse — le parseur (desktop-file partagé avec GLib) attend
+    # « [D-BUS Service] » ; « [D-Bus Service] » est silencieusement ignoré
+    # (activation impossible : « not provided by any .service files »).
+    run chroot_run "grep -q '^.D-BUS Service.' /usr/share/dbus-1/services/org.yaor.keyring.service"
     # Garde-fou de non-régression : Rio (terminal) et Luciole (fichiers)
     # sont retirés du dépôt et de l'image (amendement 20/12/2026 des
     # ADR-031/034) ; leurs rôles `terminal`/`files` sont tenus par les
@@ -2695,6 +2719,15 @@ if [[ -f "$STAMP_DIR/ch7.configure-system" ]]; then
               "$STAMP_DIR/ch8.initramfs" "$STAMP_DIR/ch9.iso"
         log "marqueurs invalidés : ch7.configure-system, ch8.initramfs, ch9.iso (cascade)"
     fi
+fi
+
+# Garde-fou J2 : Linux-PAM 1.7 (meson) installe unix_chkpwd sans le bit
+# setuid (voir phase_linux_pam). Si la phase est marquée faite mais que le
+# bit manque (image antérieure au correctif), on refait la phase — la
+# cascade lève configure-system/initramfs/ISO comme partout ici.
+if stamp_exists "ch7.linux-pam" && ! chroot_run "test -u /usr/sbin/unix_chkpwd"; then
+    log "unix_chkpwd non setuid — phase linux-pam à refaire"
+    rm -f "$STAMP_DIR/ch7.linux-pam"
 fi
 
 # Scan-out logiciel (QEMU sans GPU hôte) : le renderer llvmpipe peut ne

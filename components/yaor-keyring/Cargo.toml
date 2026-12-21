@@ -1,0 +1,60 @@
+# yaor-keyring — trousseau de clés du bureau YAOR (lot J2, ADR-035 décisions B/C).
+#
+# Rôle : provider Secret Service freedesktop natif (org.freedesktop.secrets —
+# les navigateurs, Git et les clients mail en dépendent via libsecret ;
+# NetworkManager (J4) y stockera les PSK Wi-Fi), démon à activation D-Bus
+# standard, CLI de gestion et invite GUI (squelette yaor-app, pattern J1).
+#
+# Crypto au repos : argon2id (KDF — m=64 Mio/t=3/p=1, pic transitoire à
+# l'ouverture seulement, rien de résident : ADR-031, écart E-10) +
+# ChaCha20-Poly1305 (AEAD). Crates RustCrypto venduedées par
+# scripts/01_download.sh (décision B ADR-035), versions épinglées dans
+# Cargo.lock, builds hors-ligne ensuite (ADR-016/018).
+#
+# Ouverture : mot de passe vérifié par PAM (crate yaor-auth, service
+# yaor-auth) ET dérivé pour la clé maîtresse — un seul secret, jamais en
+# argv/env/journaux (décision C ADR-035). Auto-déverrouillage à la
+# connexion : hook J2, implémentation J3 (greeter).
+
+[package]
+name = "yaor-keyring"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Trousseau de clés YAOR — provider Secret Service freedesktop natif (lot J2)"
+
+[lib]
+name = "yaor_keyring"
+path = "src/lib.rs"
+
+[dependencies]
+libc = "0.2"
+
+# D-Bus asynchrone/blocking — épinglé J0 (décision B, ADR-035) ; le démon
+# Secret Service (phase 2 du lot) l'exporte sur le bus de session.
+[dependencies.zbus]
+version = "5"
+
+# KDF + AEAD — RustCrypto (lot J2, décision B ADR-035).
+[dependencies.argon2]
+version = "0.5"
+
+[dependencies.chacha20poly1305]
+version = "0.10"
+
+# Aléa système (sel, nonce, identifiants) — déjà dans l'arbre J0 ;
+# getrandom direct (OsRng de rand_core 0.9 est tombant — TryRngCore).
+[dependencies.getrandom]
+version = "0.3"
+
+# Authentification PAM (vérification d'identité à l'ouverture — décision C).
+[dependencies.yaor-auth]
+path = "../yaor-auth"
+
+# Squelette de fenêtre (xdg-shell + wl_shm + thème) et rastérisateur pour
+# l'invite GUI de déverrouillage (phase 2 — pattern J1).
+[dependencies.yaor-app]
+path = "../yaor-app"
+[dependencies.yaor-ui]
+path = "../yaor-ui"

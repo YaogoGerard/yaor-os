@@ -12,7 +12,8 @@ documents courts, statuts explicites, exigences identifiées et traçables.
 ```text
 docs/
 ├── 01-product/          01-prd, 02-business-rules, 03-glossary,
-│                        04-design-principles, 05-roadmap, 06-milestones
+│                        04-design-principles, 05-roadmap, 06-milestones,
+│                        07-roadmap-completion
 ├── 02-requirements/     01-srs, 02-hrs, 03-traceability
 ├── 03-architecture/     01-c4-model, 02-sad, 03-deployment, 04-component-selection
 ├── 04-security/         01-security-privacy

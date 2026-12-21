@@ -1,6 +1,9 @@
 # ADR-035 — Session utilisateur et authentification graphique
 
-**Statut :** Accepté (implémentation : lot J0 de la roadmap de complétion)
+**Statut :** Accepté (implémentations : lots J0 et J1 ; la roadmap de
+complétion fait foi dans `docs/01-product/07-roadmap-completion.md` — les
+étiquettes « trousseau J3 / verrouillage J4 / capture J8 » de ce document
+sont réalignées en J2 / J3 / J7 par l'ordre du porteur du 21/12/2026)
 **Date :** 20/12/2026
 **Décisionnaire(s) :** Porteur du projet (décisions A à E validées le 20/12/2026)
 **Décisions liées :** ADR-004 (init systemd), ADR-014 (sessions, comptes et services),
@@ -90,9 +93,14 @@ compositor YAOR :
 - **PAM** : `yaor-auth` / `yaor-lock` / `yaor-login` (services dédiés,
   chaînes communes `system-*`) + **`systemd-user`** (pile du gestionnaire
   utilisateur — sans elle, `other` refuse tout et `user@<uid>` n'ouvre
-  jamais sa session). `yaor-login` porte la pile de session
-  (`pam_systemd` via `system-session`, REQ-SW-021) ; l'authentification
-  n'est jamais appelée par une unité (pile de session seule).
+  jamais sa session). *(Correction J2, 21/12/2026 : ce fichier — sans
+  `pam_systemd`, qui pose `$XDG_RUNTIME_DIR` — éclipsait la pile vendor
+  `usr/lib/pam.d/systemd-user` (correcte) et `user@<uid>` échouait au boot
+  depuis J0, masqué par le repli `dbus-daemon` de `yaor-session`.
+  Supprimé en J2 ; la pile vendor prime.)* `yaor-login` porte la pile de
+  session (`pam_systemd` via `system-session`, REQ-SW-021) ;
+  l'authentification n'est jamais appelée par une unité (pile de session
+  seule).
 - **Crate `yaor-auth`** : FFI libpam manuel (Linux-PAM 1.7), conversation
   à rappel Rust `'static` (frontière C : `*mut Box<Prompt>`), secret effacé
   au mieux (`conversation::scrub`), résultats typés + messages français,
@@ -165,6 +173,70 @@ les trois profils) :
   `yaor-polkit-agent` + 21 `yaor-auth` verts. Puis **E2E 7/7 + battery
   complète sur l'ISO finale** `1417b8cf…` (rapport § 4i).
 
+## Notes d'implémentation (lot J2, 21/12/2026)
+
+Trousseau de clés `yaor-keyring` — **option B validée par le porteur le
+21/12/2026** (API native d'abord ; le dialecte Secret Service freedesktop
+est l'incrément J4) :
+
+- **API native `org.yaor.keyring`** (bus de session, activation D-Bus
+  standard — coût résident nul tant qu'aucun client n'appelle) : propriété
+  `Locked`, `Unlock`/`Lock`, `AddItem`/`SearchItems`/`GetSecret`/
+  `SetSecret`/`DeleteItem` ; recherche par attributs (égalité exacte —
+  sémantique Secret Service) puis libellé (contient). Enquête du 21/12 :
+  aucun provider Secret Service dans l'image, ni libsecret ni libgcrypt ;
+  le dialecte de facto (gnome-keyring) exige des sessions DH
+  (`dh-ietf1024-sha256-aes128-cbc-pkcs7`) et des `Prompt` asynchrones —
+  sans client réel dans l'image pour valider la compatibilité aujourd'hui.
+- **Crypto** (décision B) : argon2id (m=64 Mio/t=3/p=1 — pic transitoire à
+  la déverrouillage seulement, ADR-031/E-10) + ChaCha20-Poly1305 ; coffre
+  versionné `~/.local/share/yaor/keyring/login.ykr` (0600, écriture
+  atomique, sérialisation binaire interne, secrets effacés au drop) ;
+  **mot de passe unique** : vérifié PAM (`yaor-auth`, service `yaor-auth`)
+  et dérivé pour la clé maîtresse (décision C — jamais en argv/env/journaux).
+- **Invite GUI** : self-spawn `yaor-keyring --prompt` (yaor-app, pattern
+  J1) — trois essais, annulation = erreur D-Bus ; le démon activé par D-Bus
+  n'hérite pas l'environnement du compositeur : le socket Wayland de la
+  session est détecté (`$XDG_RUNTIME_DIR/wayland-*`) et passé explicitement.
+- **Auto-déverrouillage à la connexion** : hook conçu (note `daemon.rs`),
+  implémentation J3 (le greeter détiendra le secret de session).
+
+### Bugs latents dénichés par J2 (corrigés)
+
+1. **UB `read_line` en release** (`yaor-auth::tty`, présent depuis J0) :
+   écriture via `as_ptr()` d'un local **immuable** recasté en `*mut` —
+   l'optimiseur release (LTO) présume la valeur initiale travers l'appel
+   FFI opaque : `read_line` rendait des NUL au lieu du contenu du pipe
+   (« conversation failed » → `PAM_AUTHTOK_ERR`). Invisible en debug
+   (smoke J0 hôte) ; **le binaire de l'image (release) était cassé**.
+   Correctif : `let mut` + `as_mut_ptr()` ; les tests unitaires existants
+   ne le ratent qu'en profil **release** — leçon : tests release en QA.
+2. **`user@<uid>` cassé depuis J0** : `/etc/pam.d/systemd-user` (J0, sans
+   `pam_systemd` — qui pose `$XDG_RUNTIME_DIR`) **éclipsait** la pile
+   vendor `/usr/lib/pam.d/systemd-user` (correcte, livrée par systemd) :
+   « Trying to run as user instance, but $XDG_RUNTIME_DIR is not set » à
+   chaque boot — masqué par le repli `dbus-daemon` de `yaor-session`.
+   Correctif : fichier J0 supprimé (la pile vendor prime, `rm -f` dans
+   configure-system car le rootfs est incrémental) ; `user@1000` actif,
+   unités utilisateur (`dbus`, `pipewire`, `wireplumber`) lancées.
+3. **`unix_chkpwd` non setuid** : Linux-PAM 1.7 (meson) l'installe 0755
+   au lieu du 4755 traditionnel — authentification `pam_unix` non-root
+   impossible (démon J2, futur `yaor-lock` J4). Correctif : `chmod 4755`
+   dans la phase linux-pam + garde auto-réparatrice (stamp présent mais
+   bit absent → phase refaite).
+4. **Section d'activation D-Bus sensible à la casse** : `[D-Bus Service]`
+   est silencieusement ignoré — le parseur attend `[D-BUS Service]`
+   (« not provided by any .service files »). Correctif + garde-fou.
+
+### Validation J2 (QEMU, hot-swap sur l'ISO desktop)
+
+CLI (`init`/`add`/`list`/`search`/`show`/`check`/`rm` — stdin pipé), D-Bus
+(activation, `Locked`, `Unlock` + invite GUI, `AddItem`, `SearchItems`
+libellé + attributs, `GetSecret` → « secret », `Lock`, garde « trousseau
+verrouillé »), `user@1000` + unités utilisateur, `chpasswd`/`passwd`.
+Hôte : 22 tests `yaor-keyring` + 21 `yaor-auth` verts **en debug comme en
+release**. E2E 7/7 + ISO finale : en attente de reconstruction (rapport § 4j).
+
 ## Conséquences
 
 - **Positives :** conformité `REQ-SW-021/023` ; socle direct pour J1 (polkit), J3
@@ -184,6 +256,11 @@ les trois profils) :
   **implémenté et validé en QEMU** — hot-swap (débogage, deux correctifs)
   puis **E2E 7/7 + battery complète sur l'ISO finale** `1417b8cf…`
   (commit `32e467c`, rapport § 4i).
+- **Suivi J2 (21/12/2026) :** trousseau `yaor-keyring` **implémenté et
+  validé en QEMU** (hot-swap) — API native `org.yaor.keyring` (option B),
+  quatre bugs latents corrigés (UB release `yaor-auth`, `user@<uid>` J0,
+  `unix_chkpwd` setuid, activation D-Bus) ; E2E 7/7 + ISO finale en
+  attente de reconstruction (rapport § 4j).
   Prochain lot : J4 (`yaor-lock`, `yaor-sessiond` + greeter —
   l'authentification PAM réelle via `yaor-auth` sera validée là, le compte
   `yaor` étant verrouillé par conception en J0/J1).
