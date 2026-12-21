@@ -485,6 +485,9 @@ def t7_verrouillage():
     time.sleep(2.5)  # confirmation du verrou + rendu plein écran
     # 2) Écran de verrou : le fond de panneau couvre l'écran (contenu de
     #    session invisible — thème glass-braise, Caméléon coupé par T3).
+    #    Un écran NOIR (client de verrou mort, session figée verrouillée)
+    #    tient aussi dans la tolérance PANEL — l'horloge (texte clair) et
+    #    un minimum de couleurs distinctes distinguent le vrai écran.
     snap = screendump("e2e-verrou", wait=1.5)
     if not snap:
         ok = False
@@ -492,9 +495,17 @@ def t7_verrouillage():
     else:
         w, h, px = read_ppm(snap)
         n = color_count(px, w, h, PANEL)
-        if n < w * h // 2:
+        dc = distinct_colors(px, w, h)
+        bright = sum(
+            1
+            for j in range(0, w * h, 7)
+            if px[3 * j] > 190 and px[3 * j + 1] > 180 and px[3 * j + 2] > 170
+        )
+        if n < w * h // 2 or dc < 3 or bright < 50:
             ok = False
-            details.append(f"écran de verrou non affiché ({n}/{w * h} px fond de panneau)")
+            details.append(
+                f"écran de verrou non affiché ({n}/{w * h} px fond, {dc} couleurs, {bright} px clairs)"
+            )
     # 3) Mot de passe FAUX : refus — le dialogue de verrou tient.
     _send_keys(["0", "0", "0", "0", "ret"], 0.3)
     time.sleep(3)
@@ -516,25 +527,27 @@ def t7_verrouillage():
         if distinct_colors(px, w, h) <= 40:
             ok = False
             details.append("bureau non restauré après déverrouillage (écran vierge)")
-    # 5) Déverrouillage D'URGENCE : re-verrou, puis Mod+Shift+L (le
-    #    compositor intercepte la touche AVANT le client de verrou).
-    ser_cmd(f"XDG_RUNTIME_DIR={RT} yaor-ctl lock", 2)
-    if not _wait_running("yaor-lock"):
+    # 5) Déverrouillage D'URGENCE : Mod+Shift+L — le compositor
+    #    intercepte la touche AVANT le client de verrou. Envoyé
+    #    inconditionnellement : un verrou figé (client mort verrouillé —
+    #    la session reste verrouillée) est précisément le scénario que
+    #    le raccourci couvre. Re-verrou d'abord si la session ne l'est
+    #    pas.
+    if not running("yaor-lock"):
+        ser_cmd(f"XDG_RUNTIME_DIR={RT} yaor-ctl lock", 2)
+        _wait_running("yaor-lock", 10)
+        time.sleep(2)  # confirmation du verrou
+    _send_keys(["meta_l-shift-l"], 1.5)
+    time.sleep(1.5)
+    if running("yaor-lock"):
         ok = False
-        details.append("yaor-lock non relancé pour l'essai d'urgence")
-    else:
-        time.sleep(2)
-        _send_keys(["meta_l-shift-l"], 1.5)
-        if not _wait_gone("yaor-lock", 10):
+        details.append("Mod+Shift+L n'a pas déverrouillé (raccourci d'urgence)")
+    snap = screendump("e2e-urgence", wait=1.5)
+    if snap:
+        w, h, px = read_ppm(snap)
+        if distinct_colors(px, w, h) <= 40:
             ok = False
-            details.append("Mod+Shift+L n'a pas déverrouillé (raccourci d'urgence)")
-        time.sleep(1.5)
-        snap = screendump("e2e-urgence", wait=1.5)
-        if snap:
-            w, h, px = read_ppm(snap)
-            if distinct_colors(px, w, h) <= 40:
-                ok = False
-                details.append("bureau non restauré après déverrouillage d'urgence")
+            details.append("bureau non restauré après déverrouillage d'urgence")
     record("T7 verrouillage + déverrouillage", ok,
            "; ".join(details) or "yaor-ctl lock → refus faux → PAM juste → bureau ; Mod+Shift+L urgence")
 

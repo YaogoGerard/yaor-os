@@ -426,6 +426,28 @@ mod tests {
         Some(path)
     }
 
+    /// Lance le helper factice avec reprise sur « Text file busy »
+    /// (ETXTBSY) : sous charge, la fenêtre entre l'écriture tmpfs et
+    /// l'`execve` peut rendre transitoirement cette erreur (flake
+    /// observé ~2/10 exécutions, un test différent à chaque fois —
+    /// infrastructure de test J1, code produit non concerné). La reprise
+    /// est **test only** : le helper setuid réel est installé à la
+    /// construction de l'image et jamais exécuté juste après écriture.
+    fn spawn_fake(path: &std::path::Path, user: &str, cookie: &str) -> HelperSession {
+        let mut last = String::new();
+        for _ in 0..200 {
+            match HelperSession::spawn(path.to_str().unwrap(), user, cookie) {
+                Ok(session) => return session,
+                Err(e) if e.message.contains("Text file busy") => {
+                    last = e.message;
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                Err(e) => panic!("{}", e.message),
+            }
+        }
+        panic!("helper factice non lancé après 200 essais : {last}");
+    }
+
     #[test]
     fn session_factice_conduit_une_authentification_reussie() {
         // Le helper factice lit le cookie, émet une invite masquée, lit la
@@ -439,7 +461,7 @@ if [ "$reponse" = "correct" ]; then printf 'SUCCESS\n'; exit 0; else printf 'FAI
         ) else {
             return; // bash absent — sauté
         };
-        let mut session = HelperSession::spawn(path.to_str().unwrap(), "yaor", "cookie-123").unwrap();
+        let mut session = spawn_fake(&path, "yaor", "cookie-123");
         // Invite masquée dédéchappée.
         match session.next_message().unwrap() {
             Some(ParsedLine::Prompt { hidden: true, text }) => assert_eq!(text, "Mot de passe : "),
@@ -468,7 +490,7 @@ exit 1"#,
         ) else {
             return;
         };
-        let mut session = HelperSession::spawn(path.to_str().unwrap(), "yaor", "cookie-123").unwrap();
+        let mut session = spawn_fake(&path, "yaor", "cookie-123");
         assert!(matches!(
             session.next_message().unwrap(),
             Some(ParsedLine::Prompt { hidden: true, .. })
@@ -495,7 +517,7 @@ exit 0"#,
         ) else {
             return;
         };
-        let mut session = HelperSession::spawn(path.to_str().unwrap(), "yaor", "cookie-123").unwrap();
+        let mut session = spawn_fake(&path, "yaor", "cookie-123");
         assert!(matches!(
             session.next_message().unwrap(),
             Some(ParsedLine::Prompt { .. })

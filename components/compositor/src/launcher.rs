@@ -153,6 +153,21 @@ impl Launcher {
         self.lock = None;
     }
 
+    /// Le client de verrou est-il mort ? (lot J3 — garde anti-session
+    /// bloquée, appelé seulement quand la session est verrouillée.)
+    /// Smithay ne déverrouille pas un client mort verrouillé : sans
+    /// cette garde, un client de verrou qui crasherait laisserait la
+    /// session verrouillée sans issue (le raccourci d'urgence en est
+    /// la porte manuelle). Slot vide OU processus terminé : mort.
+    /// (Verrouillé ⇒ un verrou a été demandé ⇒ le slot a été posé ;
+    /// s'il est vide, le processus a été récolté — mort.)
+    pub fn lock_child_gone(&mut self) -> bool {
+        match self.lock.as_mut() {
+            None => true,
+            Some((_, child)) => matches!(child.try_wait(), Ok(Some(_))),
+        }
+    }
+
     fn spawn_step(&mut self, socket_name: &Option<OsString>, _avant: Option<Profile>) {
         // Le profil reste l'autorité (quels rôles existent) ; la section
         // [clients] choisit le programme qui tient chaque rôle et peut le

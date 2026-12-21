@@ -712,6 +712,16 @@ pub fn run_udev() {
                 last_reap = std::time::Instant::now();
                 state.launcher.reap(&state.socket_name);
             }
+            // Lot J3 — garde anti-session bloquée : un client de verrou
+            // mort verrouillé laisserait la session sans issue (smithay
+            // ne déverrouille pas un client mort ; le raccourci
+            // d'urgence Mod+Shift+L en est la porte manuelle). Le slot
+            // du lanceur dit si le client vit : mort → déverrouillage
+            // forcé (mêmes étapes que l'urgence).
+            if state.locked && state.launcher.lock_child_gone() {
+                tracing::warn!("verrou : client de verrou mort — déverrouillage forcé");
+                crate::lock::force_unlock(&mut state);
+            }
             display_handle.flush_clients().unwrap();
         }
     }

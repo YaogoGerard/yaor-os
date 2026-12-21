@@ -285,18 +285,34 @@ struct Shell<A: App> {
     /// Verrou demandé — DOIT être conservé vivant : son `Drop` envoie
     /// `destroy` (erreur protocole s'il est verrouillé sans `unlock`).
     lock: Option<SessionLock>,
-    /// Surface de verrou (liée à la fenêtre) — conservée pour sa durée de
+    /// Surface de verrou (liée à `lock_raw`) — conservée pour sa durée de
     /// vie (son `Drop` détruit l'objet protocole).
     lock_surface: Option<SessionLockSurface>,
     /// Taille imposée par le compositor à la surface de verrou (plein écran)
     /// — un configure xdg ultérieur ne doit pas la réduire.
     lock_size: Option<(i32, i32)>,
+    /// Surface dédiée au verrou (mode verrou) : la surface de la fenêtre
+    /// xdg **ne peut pas** servir de surface de verrou — une wl_surface
+    /// porte un rôle unique (la fenêtre porte déjà `xdg_surface` : erreur
+    /// protocole 2 « Surface already has a role »). Consommée par
+    /// `create_lock_surface` à l'octroi du verrou, puis cible du dessin.
+    /// `None` hors mode verrou (ou en dégradation sans global).
+    lock_raw: Option<wl_surface::WlSurface>,
 }
 
 impl<A: App + 'static> Shell<A> {
     fn draw(&mut self) {
         let (w, h) = (self.width, self.height);
         if w <= 0 || h <= 0 {
+            return;
+        }
+        // Mode verrou : la fenêtre xdg reste non committée (invisible) et
+        // la surface de verrou ne doit recevoir aucun buffer avant le
+        // premier ack_configure (erreur protocole CommitBeforeFirstAck),
+        // ni une taille autre que celle du configure
+        // (DimensionsMismatch) — pas de frame avant le premier configure
+        // (sctk ack avant d'appeler le handler, qui dessine ensuite).
+        if self.lock_raw.is_some() && self.lock_size.is_none() {
             return;
         }
         let need = (w * h * 4) as usize;
@@ -312,9 +328,18 @@ impl<A: App + 'static> Shell<A> {
             p.fill_rect(yaor_ui::Rect { x: 0, y: 0, w, h }, self.theme.panel_bg);
             self.app.paint(&mut p, &self.theme, w, h);
         }
-        self.window.wl_surface().damage_buffer(0, 0, w, h);
-        if buffer.attach_to(self.window.wl_surface()).is_ok() {
-            self.window.commit();
+        // Cible du dessin : la surface dédiée au verrou (mode verrou,
+        // configurée) ou la surface de la fenêtre (mode normal).
+        let target: &wl_surface::WlSurface = match &self.lock_raw {
+            Some(raw) => raw,
+            None => self.window.wl_surface(),
+        };
+        target.damage_buffer(0, 0, w, h);
+        if buffer.attach_to(target).is_ok() {
+            match &self.lock_raw {
+                Some(raw) => raw.commit(),
+                None => self.window.commit(),
+            }
         }
     }
 
@@ -434,7 +459,11 @@ impl<A: App + 'static> ShmHandler for Shell<A> {
 impl<A: App + 'static> PointerHandler for Shell<A> {
     fn pointer_frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[SctkPointer]) {
         for ev in events {
-            if &ev.surface != self.window.wl_surface() {
+            // Nos surfaces : la fenêtre (mode normal) ou la surface
+            // dédiée au verrou (mode verrou).
+            let own = &ev.surface == self.window.wl_surface()
+                || self.lock_raw.as_ref().is_some_and(|raw| raw == &ev.surface);
+            if !own {
                 continue;
             }
             let (x, y) = (ev.position.0 as i32, ev.position.1 as i32);
@@ -550,21 +579,33 @@ impl<A: App + 'static> SessionLockHandler for Shell<A> {
     /// le compositor ; multi-écran : J4+), puis l'app dessine.
     fn locked(&mut self, _: &Connection, _: &QueueHandle<Self>, session_lock: SessionLock) {
         self.lock = Some(session_lock.clone());
-        if let Some(output) = self.output_state.outputs().next() {
+        // La surface de verrou est construite depuis la surface dédiée —
+        // la surface de la fenêtre xdg porte déjà le rôle xdg_surface
+        // (un rôle unique par surface : erreur protocole 2).
+        if let (Some(output), Some(raw)) =
+            (self.output_state.outputs().next(), self.lock_raw.clone())
+        {
             self.lock_surface = Some(session_lock.create_lock_surface(
-                SctkSurface::from(self.window.wl_surface().clone()),
+                SctkSurface::from(raw),
                 &output,
                 &self.qh,
             ));
         }
         self.app.locked();
-        self.draw();
+        // Pas de dessin ici : le premier configure doit arriver d'abord —
+        // un buffer avant le premier ack_configure est une erreur
+        // protocole CommitBeforeFirstAck. Le handler configure (appelé
+        // après l'ack par sctk) dessine.
     }
 
     /// Verrou terminé sans `unlock` (déni, destruction) — l'app décide
     /// (typiquement : se retirer).
     fn finished(&mut self, _: &Connection, _: &QueueHandle<Self>, _: SessionLock) {
         self.lock = None;
+        // La surface de verrou est éteinte : les cibles de dessin sont
+        // invalidées (le garde de draw() suspend alors les frames).
+        self.lock_surface = None;
+        self.lock_size = None;
         self.app.lock_finished();
     }
 
@@ -687,7 +728,6 @@ pub fn run<A: App + 'static>(app: A) -> std::process::ExitCode {
     window.set_app_id(prog);
     window.set_title(app.title());
     window.set_min_size(Some((sizes.min.0 as u32, sizes.min.1 as u32)));
-    window.commit();
 
     let data_manager = globals.bind::<WlDataDeviceManager, Shell<A>, ()>(&qh, 1..=3, ()).ok();
     // Mode verrou de session (lot J3) : demande immédiate du verrou. Le
@@ -695,18 +735,29 @@ pub fn run<A: App + 'static>(app: A) -> std::process::ExitCode {
     // destroy) — il est conservé dans le shell ; l'évènement locked() en
     // transmettra une copie au handler. Global absent (compositor sans
     // ext-session-lock) : dégradation en fenêtre normale, journalisée.
-    let (lock_state, lock) = if app.session_lock() {
+    //
+    // La surface de la fenêtre xdg ne peut PAS devenir la surface de
+    // verrou — une wl_surface porte un rôle unique (la fenêtre porte déjà
+    // `xdg_surface` : erreur protocole 2 « Surface already has a role »).
+    // Le verrou dessine donc sur une surface dédiée, et la fenêtre reste
+    // non committée (invisible — elle n'atteint jamais la taskbar) ; elle
+    // n'est committée que sur le chemin de dégradation.
+    let (lock_state, lock, lock_raw) = if app.session_lock() {
         let state = SessionLockState::new(&globals, &qh);
         match state.lock(&qh) {
-            Ok(l) => (Some(state), Some(l)),
+            Ok(l) => (Some(state), Some(l), Some(compositor.create_surface(&qh))),
             Err(e) => {
                 eprintln!("{prog}: verrou de session indisponible : {e}");
-                (Some(state), None)
+                (Some(state), None, None)
             }
         }
     } else {
-        (None, None)
+        (None, None, None)
     };
+    if lock_raw.is_none() {
+        // Mode normal ou dégradation : la fenêtre est la surface visible.
+        window.commit();
+    }
     let (cfg, _) = yaor_config::DesktopConfig::load();
     let mut sh = Shell {
         registry_state: RegistryState::new(&globals),
@@ -737,6 +788,7 @@ pub fn run<A: App + 'static>(app: A) -> std::process::ExitCode {
         lock,
         lock_surface: None,
         lock_size: None,
+        lock_raw,
     };
     let _ = (compositor, xdg); // gardés vivants par les proxys Wayland
     // sctk n'appelle pas new_seat pour les sièges déjà annoncés.
