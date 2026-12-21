@@ -36,6 +36,11 @@ pub struct Launcher {
     dock: Option<(String, Child)>,
     widget: Option<(String, Child)>,
     desktop: Option<(String, Child)>,
+    /// Agent d'authentification polkit (lot J1, ADR-035) : démon de
+    /// session **infrastructure** — programme fixe (pas un rôle
+    /// `[clients]` surchargeable : rien à substituer, l'agent est le
+    /// seul contrat d'authentification graphique du bureau).
+    agent: Option<(String, Child)>,
     /// Outils lancés par raccourci (lanceur, centre, sélecteur) : suivis
     /// seulement pour être récoltés (pas de zombies).
     tools: Vec<Child>,
@@ -148,6 +153,13 @@ impl Launcher {
             _ => "",
         };
         reconcile_slot(&mut self.desktop, desktop, socket_name, "desktop", label);
+
+        // Agent polkit : voulu des trois profils (programme fixe —
+        // infrastructure, pas un rôle surchargeable). L'agent hérite de
+        // l'environnement de session (XDG_SESSION_ID pour son sujet
+        // D-Bus, WAYLAND_DISPLAY/XDG_RUNTIME_DIR pour son dialogue
+        // d'invite) et s'enregistre auprès de polkitd (bus système).
+        reconcile_slot(&mut self.agent, "yaor-polkit-agent", socket_name, "agent", label);
     }
 
     /// Récolte périodique des enfants du shell (leçon QA ashell 07/12) :
@@ -164,6 +176,7 @@ impl Launcher {
             ("dock", &mut self.dock),
             ("widget", &mut self.widget),
             ("desktop", &mut self.desktop),
+            ("agent", &mut self.agent),
         ] {
             let Some((program, child)) = slot.as_mut() else {
                 continue;
@@ -191,6 +204,7 @@ impl Launcher {
             ("dock", &mut self.dock),
             ("widget", &mut self.widget),
             ("desktop", &mut self.desktop),
+            ("agent", &mut self.agent),
         ] {
             if let Some((_, child)) = slot.as_mut() {
                 terminate_child(child);

@@ -18,10 +18,10 @@
 //! d'authentification.
 
 use std::io::Write;
-use std::mem;
 
 use yaor_auth::conversation::{Message, MessageKind};
 use yaor_auth::policy::{self, SERVICE_AUTH, SERVICE_LOCK, SERVICE_LOGIN};
+use yaor_auth::tty::{disable_echo, is_tty, read_line};
 use yaor_auth::{authenticate, Outcome};
 
 const PROG: &str = "yaor-auth";
@@ -35,68 +35,6 @@ fn usage(out: &mut dyn Write) {
         Services : {SERVICE_AUTH} (identité), {SERVICE_LOCK} (verrouillage),\n\
         {SERVICE_LOGIN} (ouverture de session) — ADR-035."
     );
-}
-
-/// Restaure les drapeaux termios d'origine à la sortie de la portée.
-struct EchoGuard {
-    fd: libc::c_int,
-    saved: libc::termios,
-}
-
-impl Drop for EchoGuard {
-    fn drop(&mut self) {
-        // SAFETY : termios `saved` capturée avant modification ; le
-        // descripteur reste valide pour la durée du processus.
-        unsafe { libc::tcsetattr(self.fd, libc::TCSANOW, &self.saved) };
-    }
-}
-
-/// Désactive l'écho sur `fd` (saisie masquée) ; `None` si le terminal
-/// refuse le contrôle (la saisie ne doit alors pas avoir lieu).
-fn disable_echo(fd: libc::c_int) -> Option<EchoGuard> {
-    let mut term: libc::termios = unsafe { mem::zeroed() };
-    // SAFETY : tcgetattr vers un termios zeroed valide.
-    if unsafe { libc::tcgetattr(fd, &mut term) } != 0 {
-        return None;
-    }
-    let saved = term;
-    term.c_lflag &= !libc::ECHO;
-    // SAFETY : tcsetattr avec le termios modifié (ICANON conservé : la
-    // saisie reste éditable, ligne à ligne).
-    if unsafe { libc::tcsetattr(fd, libc::TCSANOW, &term) } != 0 {
-        return None;
-    }
-    Some(EchoGuard { fd, saved })
-}
-
-/// Lit une ligne sur `fd` (écho déjà coupé par l'appelant), octet par
-/// octet ; sans le saut de ligne final. `None` en cas d'EOF immédiate.
-fn read_line(fd: libc::c_int) -> Option<String> {
-    let mut buf: Vec<u8> = Vec::new();
-    let byte = [0u8; 1];
-    loop {
-        // SAFETY : lecture d'un octet dans un tampon de 1 octet ; errno
-        // vérifié pour distinguer EINTR (reprise) de la fin.
-        let n = unsafe { libc::read(fd, byte.as_ptr() as *mut libc::c_void, 1) };
-        if n > 0 {
-            if byte[0] == b'\n' {
-                break;
-            }
-            buf.push(byte[0]);
-        } else if n < 0 {
-            let err = std::io::Error::last_os_error();
-            if err.kind() == std::io::ErrorKind::Interrupted {
-                continue;
-            }
-            break;
-        } else {
-            break; // EOF
-        }
-    }
-    if buf.is_empty() {
-        return None;
-    }
-    String::from_utf8(buf).ok()
 }
 
 fn cmd_services() -> i32 {

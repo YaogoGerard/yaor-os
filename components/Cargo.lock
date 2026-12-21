@@ -2833,6 +2833,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "yaor-polkit-agent"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "yaor-app",
+ "yaor-ui",
+ "zbus",
+]
+
+[[package]]
 name = "yaor-protocol"
 version = "0.2.0"
 dependencies = [

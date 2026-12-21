@@ -1,0 +1,44 @@
+# yaor-polkit-agent — agent d'authentification polkit du bureau YAOR
+# (lot J1, ADR-035 décision C).
+#
+# Rôle : s'enregistrer auprès de polkitd (bus système) comme agent
+# d'authentification de la session `yaor`, recevoir les demandes
+# (org.freedesktop.PolicyKit1.AuthenticationAgent.BeginAuthentication),
+# afficher l'invite (dialogue yaor-app/yaor-ui) et conduire
+# l'authentification via le helper setuid `polkit-agent-helper-1`
+# (PAM service `polkit-1`, chaînes YAOR system-* — phase polkit).
+#
+# Séparation ADR-035 décision C : l'authentification polkit passe par le
+# helper setuid (PAM `polkit-1`), PAS par la crate yaor-auth (qui porte
+# l'UI/politique de saisie partagée et les services yaor-auth/yaor-lock/
+# yaor-login — J4). Le secret ne transite jamais par argv/env/journaux :
+# cookie et réponses du helper passent par stdin/stdout (pipes).
+#
+# Dépendances déjà vendues (J0) : zbus 5 (API blocking dans les défauts),
+# yaor-app/yaor-ui (squelette de fenêtre + rastérisateur du thème).
+[package]
+name = "yaor-polkit-agent"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Agent d'authentification polkit du bureau YAOR (D-Bus + polkit-agent-helper-1)"
+
+[lib]
+name = "yaor_polkit_agent"
+path = "src/lib.rs"
+
+[dependencies]
+libc = "0.2"
+
+# D-Bus asynchrone/blocking — épinglé J0 (décision B, ADR-035) ;
+# l'API blocking (défaut) sert à l'enregistrement et à l'objet agent.
+[dependencies.zbus]
+version = "5"
+
+# Squelette de fenêtre (xdg-shell + wl_shm + thème) et rastérisateur
+# pour le dialogue d'invite (lot J1, étape UI).
+[dependencies.yaor-app]
+path = "../yaor-app"
+[dependencies.yaor-ui]
+path = "../yaor-ui"

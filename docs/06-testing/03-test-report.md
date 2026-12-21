@@ -374,6 +374,70 @@ au smoke CLI) ; les mesures PSS (aucun composant résident ajouté à la
 session au-delà du gestionnaire utilisateur) ; `yaor-lock` et le
 gestionnaire de connexion (J4).
 
+## 4i. Lot J1 — agent polkit `yaor-polkit-agent` (21/12/2026)
+
+Lot J1 de la roadmap (ADR-035, notes d'implémentation J1) : agent D-Bus
+polkit (`AuthenticationAgent` sur le bus système, enregistrement
+`unix-session`), orchestration du helper setuid `polkit-agent-helper-1` +
+dialogue yaor-app (self-spawn `--prompt`), relais à canal fusionné, délai
+180 s, **surveillant polkitd** (ré-enregistrement au redémarrage), slot
+`agent` du lanceur (trois profils) — et correctifs PAM (voir plus bas).
+
+**Vérifications hôte** :
+
+| Vérification | Résultat |
+|---|---|
+| `cargo test -p yaor-polkit-agent --offline` | **PASS** — 25 tests + doctest, 0 échec |
+| `cargo test -p yaor-auth --offline` | **PASS** — 21 tests lib (refactor `tty`), FDI ignoré par défaut |
+| Build release hors-ligne (rootfs de référence) | **PASS** — zéro warning |
+
+**Validation QEMU** (ISO desktop J1 du 21/12/2026 ; binaire agent + fichiers
+PAM posés par hot-swap `sr1` — l'overlay de test étant éphémère, le compte
+`yaor` re-verrouillé à chaque relance, mot de passe `yaor2026` reposé par
+`chpasswd` corrigé) :
+
+| Test | Résultat |
+|---|---|
+| T1 enregistrement polkitd | **PASS** — « Registered Authentication Agent for unix-session:c5 » |
+| T2 authentification bout en bout | **PASS** — dialogue → saisie → yescrypt → `tmpauthz0`, « successfully authenticated as unix-user:yaor » |
+| T3 annulation (Échap) | **PASS** — helper + invite tués, `gdbus` répond en ~4 s (avant correctif : blocage 180 s + dialogue orphelin) |
+| T4 délai 180 s | **PASS** — « authentification expirée », nettoyage complet (helper/invite morts), agent vivant |
+| T5 ré-authentification après délai | **PASS** — `tmpauthz0` (« successfully authenticated ») |
+| T6 surveillant polkitd | **PASS** — restart ×4 : « polkitd a quitté le bus » → « réapparu — agent ré-enregistré », auth immédiate après chaque restart |
+| T7 `chpasswd` / `passwd` (pile PAM corrigée) | **PASS** — rc=0, hash yescrypt `$y$j9T$…`, compte déverrouillé |
+
+**Débogage consigné** : les « authentication failure » de la séance
+précédente venaient du compte **verrouillé** (`!`) — l'overlay de test étant
+éphémère, le mot de passe de la session QEMU précédente avait disparu au
+redémarrage (pas un problème libxcrypt/yescrypt : l'auth yescrypt passe).
+Deux vrais bugs corrigés dans la foulée :
+
+1. **Pile password cassée** : `system-password` portait `try_first_pass
+   use_authtok` (→ `PAM_AUTHTOK_ERR` sans invite : `chpasswd`/`passwd`/
+   `newusers` échouaient en « Authentication token manipulation error ») ;
+   par-dessus, shadow installe `/etc/pam.d/{chpasswd,newusers,chfn,chsh}`
+   avec « `password include system-auth` » — pile password **vide** (notre
+   `system-auth` ne porte qu'une ligne auth). Corrigé : `system-password`
+   épurée + 4 fichiers réécrits dans `config/rootfs` (la copie config prime
+   sur les paquets). Observation : shadow pose `chfn`/`chsh` **setuid root**
+   — hors élévation sudo-rs, arbitrage reporté au porteur.
+2. **Deadlock annulation/délai** : le fil travail appelait `prompt.wait()`
+   stdin de l'invite encore ouvert — sans ligne DONE (Échap, helper mort,
+   délai), dialogue orphelin à l'écran et fil bloqué. Corrigé : le
+   nettoyage ferme stdin (`drop`), l'invite reçoit Eof et se ferme.
+
+**Captures** : `build/e2e/j1-dialogue.ppm` (dialogue d'authentification,
+T2) — revue visuelle du porteur en attente.
+
+**Non couvert par cette campagne** : E2E 7/7 sur l'ISO J1 **finale**
+(reconstruction en attente — `scripts/build.sh` requiere le sudo du
+porteur) ; le flux udisks réel (client de montage) — l'action
+`org.freedesktop.udisks2.filesystem-mount` est déclenchée par `gdbus` ;
+le retry sur mot de passe faux (limite v1 documentée : le dialogue se
+ferme) ; le hazard amont `push_subject` de polkit 124 (abort sur sujet
+`unix-session` + action enregistrée — sans effet sur le flux udisks réel,
+sujet `system-bus-name` ; décision patch reportée au porteur).
+
 ## 5. Écarts connus
 
 | ID | Écart | Effet | Réponse | Responsable | Échéance |
@@ -430,6 +494,14 @@ gestionnaire de connexion (J4).
 
 ## 8. Historique
 
+- J1 (21/12/2026) : agent polkit `yaor-polkit-agent` (objet D-Bus
+  `AuthenticationAgent` sur le bus système, enregistrement `unix-session`,
+  helper setuid + dialogue yaor-app, délai 180 s, surveillant polkitd,
+  slot `agent` du lanceur) ; correctifs PAM (`system-password` épurée,
+  `/etc/pam.d/*` shadow réécrits) et du deadlock annulation/délai ; hôte :
+  25 tests `yaor-polkit-agent` + 21 `yaor-auth` verts ; QEMU : 7 flux
+  validés par hot-swap binaire (§ 4i) ; E2E 7/7 en attente de la
+  reconstruction de l'ISO finale.
 - J0 (20/12/2026) : session utilisateur (compte `yaor` UID 1000, PAM
   dédiée, seatd, linger) + crate `yaor-auth` + retrait de Rio/Luciole
   (build, manifeste, rootfs purgé, garde-fous) ; hôte : 53 suites vertes

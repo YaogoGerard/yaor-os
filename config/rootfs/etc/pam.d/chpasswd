@@ -1,0 +1,11 @@
+# YAOR — changement de mot de passe non interactif (chpasswd, ADR-014).
+#
+# Fichier réécrit : shadow installe « password include system-auth », or
+# system-auth ne porte qu'une ligne auth — la pile password serait vide et
+# pam_chauthtok() échouerait sans jamais inviter (PAM_AUTHTOK_ERR,
+# « Authentication token manipulation error »). La pile password YAOR est
+# system-password (chpasswd répond aux invites via sa conversation PAM).
+#%PAM-1.0
+auth      sufficient  pam_rootok.so
+account   required    pam_permit.so
+password  include     system-password

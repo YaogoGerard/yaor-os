@@ -105,6 +105,66 @@ compositor YAOR :
   `qa/qa-components.sh` retombe sur le bus de `/run/user/1000`. Le shell
   série reste root (autologin ttyS0, repli console ADR-014).
 
+## Notes d'implémentation (lot J1, 21/12/2026)
+
+Agent polkit `yaor-polkit-agent` (crate dédié, slot `agent` du lanceur dans
+les trois profils) :
+
+- **Mécanique polkit 124** (validée dans les sources) : l'agent exporte
+  `org.freedesktop.PolicyKit1.AuthenticationAgent` sur le **bus système** et
+  s'enregistre via `RegisterAuthenticationAgent` avec le sujet
+  `("unix-session", {"session-id": …})` (seule clé attendue ; polkit résout
+  le sujet de chaque vérification vers sa session). `BeginAuthentication` :
+  l'agent conduit la conversation — **le helper setuid de polkit**
+  (`polkit-agent-helper-1`, service PAM `polkit-1`) fait l'authentification
+  PAM et rappelle `AuthenticationAgentResponse2` en cas de succès ; l'agent
+  répond par le vide (conversation en cours) ou par une erreur D-Bus
+  (annulation/échec/délai). Le cookie voyage par stdin du helper (jamais
+  argv). La crate `yaor-auth` n'est pas appelée par ce flux — elle reste le
+  socle d'identité de J4 (`yaor-lock`, greeter) ; son CLI gagne un module
+  `tty` partagé (saisie écho coupé, testée pty/pipe).
+- **Dialogue** : self-spawn `yaor-polkit-agent --prompt` — fenêtre yaor-app
+  (squelette J0), champ masqué pour les invites PAM, texte visible pour les
+  demandes non secrètes, Échap/fenêtre fermée = annulation. Délai global
+  **180 s** : au-delà, `request_cancel()` tue le helper et l'appel répond
+  « authentification expirée ». Pas de retry dans le dialogue en v1 : un
+  mot de passe faux ferme le dialogue (le challenge polkit est unique —
+  l'appelant relance l'action).
+- **Surveillant polkitd** : au redémarrage de polkitd, sa table
+  `sujet → agent` est vidée ; un fil surveille `NameOwnerChanged`
+  (`org.freedesktop.PolicyKit1`) et **ré-enregistre** l'agent dès que le nom
+  réapparaît (sinon plus aucune authentification jusqu'au prochain départ de
+  session). polkit refuse le doublon pour un sujet — l'erreur est journalisée.
+- **Hazard amont polkit (documenté, non corrigé)** : `push_subject`
+  (`polkitbackendduktapeauthority.c`) fait `g_assert_not_reached()` sur un
+  sujet `unix-session` associé à une action enregistrée — abort de polkitd.
+  Le flux udisks réel n'est **pas** touché (sujet `system-bus-name`) ; le
+  hazard reste latent pour tout futur client polkit YAOR passant un sujet
+  session. Décision patch vs. avoidance : reportée au porteur.
+- **Correctifs PAM découverts en J1** : (1) `system-password` portait
+  `try_first_pass use_authtok` — sans jeton déposé en amont, `use_authtok`
+  fait échouer `pam_get_authtok()` **sans invite** (`PAM_AUTHTOK_ERR`,
+  « Authentication token manipulation error ») : `chpasswd`/`passwd`/
+  `newusers` cassés ; (2) shadow installe ses propres `/etc/pam.d/*` avec
+  « `password include system-auth` » — or `system-auth` ne porte qu'une
+  ligne auth : pile password **vide**. Corrigé : `system-password`
+  épurée (`pam_unix.so yescrypt shadow`) + `chpasswd`/`newusers`/`chfn`/
+  `chsh` réécrits dans `config/rootfs` (la copie config prime sur les
+  paquets). Observation : shadow installe `chfn`/`chsh` **setuid root** —
+  hors elevation sudo-rs, à arbitrer (suppression ?).
+- **Correctif annulation/délai** : le fil travail récoltait `prompt.wait()`
+  avec stdin de l'invite encore ouvert — hors succs/échec PAM (annulation,
+  helper mort, délai), l'invite restait orpheline à l'écran et le fil
+  bloqué jusqu'au délai. Le nettoyage ferme stdin (`drop`) : l'invite
+  reçoit Eof et se ferme d'elle-même.
+- **Validation** (QEMU, binaire + PAM posés par hot-swap sur l'ISO J1) :
+  enregistrement, authentification yescrypt bout en bout (`tmpauthz`),
+  annulation (~4 s, plus d'orphelins), délai 180 s (nettoyage complet,
+  agent vivant), ré-authentification après délai, ré-enregistrements
+  polkitd ×4, `chpasswd`/`passwd` yescrypt. Hôte : 25 tests
+  `yaor-polkit-agent` + 21 `yaor-auth` verts. E2E 7/7 : en attente de la
+  reconstruction de l'ISO finale (rapport § 4i).
+
 ## Conséquences
 
 - **Positives :** conformité `REQ-SW-021/023` ; socle direct pour J1 (polkit), J3
@@ -119,7 +179,10 @@ compositor YAOR :
 - **Suivi :** lot J0 **implémenté et validé le 20/12/2026** — hôte : 53 suites
   vertes dont 18 tests `yaor-auth` + doctest ; QEMU : **7/7 E2E PASS** sur la
   session `yaor` (rapport § 4h de `docs/06-testing/03-test-report.md`, ISO
-  desktop `fb0d3a44…`) ; ADR-014 complété (note). Prochains lots : J1 (agent
-  polkit via `yaor-auth` + `polkit-agent-helper-1`) puis J4 (`yaor-lock`,
-  `yaor-sessiond` + greeter — l'authentification PAM réelle sera validée là,
-  le compte `yaor` étant verrouillé par conception en J0).
+  desktop `fb0d3a44…`) ; ADR-014 complété (note).
+- **Suivi J1 (21/12/2026) :** agent polkit `yaor-polkit-agent`
+  **implémenté et validé en QEMU** (hot-swap binaire + PAM sur l'ISO J1 —
+  rapport § 4i) ; E2E 7/7 en attente de la reconstruction de l'ISO finale.
+  Prochain lot : J4 (`yaor-lock`, `yaor-sessiond` + greeter —
+  l'authentification PAM réelle via `yaor-auth` sera validée là, le compte
+  `yaor` étant verrouillé par conception en J0/J1).

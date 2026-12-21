@@ -1,0 +1,11 @@
+# YAOR — changement de shell de connexion (chsh, ADR-014).
+#
+# Fichier réécrit : shadow installe « password include system-auth », or
+# system-auth ne porte qu'une ligne auth. chfn/chsh ne passent pas par
+# pam_chauthtok() (pile password jamais dispatchée), mais la pile est
+# alignée sur system-password par cohérence — toute évolution future de
+# la politique de mot de passe ne trouvera pas de référence cassée.
+#%PAM-1.0
+auth      sufficient  pam_rootok.so
+account   required    pam_permit.so
+password  include     system-password

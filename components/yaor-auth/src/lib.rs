@@ -54,6 +54,7 @@
 pub mod conversation;
 pub mod pam;
 pub mod policy;
+pub mod tty;
 
 pub use conversation::{Message, MessageKind, Prompt};
 pub use policy::{Outcome, SERVICE_AUTH, SERVICE_LOCK, SERVICE_LOGIN};
