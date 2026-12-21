@@ -15,7 +15,7 @@ couleurs). Vérifie que les WORKFLOWS utilisateur fonctionnent :
   T7 verrouillage (J3)      (yaor-ctl lock → écran de verrou → PAM → bureau ;
                              déverrouillage d'urgence Mod+Shift+L du compositor)
   T8 mode greeter (J3)      (drapeau /etc/yaor/greeter → yaor-greeter seul client ;
-                             sans drapeau → session directe — autologin défaut)
+                             succès → done + bureau ; sans drapeau → session directe)
 
 Sortie : une ligne PASS/FAIL par test + récap ; code 0 si tout passe.
 Usage : e2e-suite.py <ser-socket> <mon-socket> <outdir>
@@ -234,11 +234,31 @@ def distinct_colors(px, w, h, sample=4000):
     return len(seen)
 
 
-def screendump(name, wait=2.0):
-    """Capture l'écran via le moniteur → chemin du PPM."""
+def screendump(name, wait=2.0, attempts=4):
+    """Capture l'écran via le moniteur → chemin du PPM.
+
+    Intégrité vérifiée (taille du fichier vs en-tête P6) : sous charge le
+    moniteur peut rendre un PPM inachevé (le fichier de la capture
+    précédente est aussi écarté avant chaque essai — jamais de capture
+    périmée lue comme fraîche). Nouvelle tentative sinon ; None si
+    aucune capture complète.
+    """
     path = os.path.join(OUT, name + ".ppm")
-    mon(f"screendump {path}", wait)
-    return path if os.path.exists(path) else None
+    for _ in range(attempts):
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
+        mon(f"screendump {path}", wait)
+        if os.path.exists(path):
+            try:
+                w, h, px = read_ppm(path)
+                if len(px) >= w * h * 3:
+                    return path
+            except Exception:
+                pass
+        time.sleep(0.8)
+    return None
 
 
 ACCENT = (0xE8, 0x86, 0x2E)      # #E8862E — accent d'usine
@@ -507,13 +527,13 @@ def t7_verrouillage():
                 f"écran de verrou non affiché ({n}/{w * h} px fond, {dc} couleurs, {bright} px clairs)"
             )
     # 3) Mot de passe FAUX : refus — le dialogue de verrou tient.
-    _send_keys(["0", "0", "0", "0", "ret"], 0.3)
+    _send_keys(["0", "0", "0", "0", "ret"], 0.45)
     time.sleep(3)
     if not running("yaor-lock"):
         ok = False
         details.append("verrou levé sur un mot de passe FAUX (PAM ne vérifie pas ?)")
     # 4) Mot de passe juste : PAM → déverrouillage → bureau.
-    _send_keys(list(PASS) + ["ret"], 0.3)
+    _send_keys(list(PASS) + ["ret"], 0.45)
     if not _wait_gone("yaor-lock", 20):
         ok = False
         details.append("yaor-lock vivant après le mot de passe juste")
@@ -557,7 +577,9 @@ def t8_greeter():
 
     Restart de session avec le drapeau : YAOR_GREETER=1 (script
     yaor-session) → le compositor ne lance QUE yaor-greeter (porte
-    d'entrée de la session), pas les surfaces du profil. Sans drapeau :
+    d'entrée de la session), pas les surfaces du profil. Chaîne de
+    succès complète : mot de passe → PAM yaor-auth → fichier done +
+    UnlockWithSecret (meilleur-effort) + SIGHUP → bureau. Sans drapeau :
     session directe (autologin — défaut jusqu'à J4).
     """
     details = []
@@ -578,6 +600,31 @@ def t8_greeter():
                 details.append(f"{p} devrait être absent en mode greeter")
         # Capture de revue pour le porteur (fenêtre centrée sur le fond).
         screendump("e2e-greeter", wait=1.5)
+        # Chaîne de succès complète : mot de passe (posé par T7) →
+        # PAM yaor-auth → fichier done + UnlockWithSecret (meilleur-
+        # effort : le démon re-vérifie PAM ; coffre absent ici) +
+        # SIGHUP → le compositor sort du mode greeter et lance le
+        # bureau. Chiffres seuls (agencement indépendant) ; la fenêtre
+        # greeter reçoit le focus clavier à son map (comme les
+        # dialogues J1/J2).
+        _send_keys(list(PASS) + ["ret"], 0.45)
+        if not _wait_gone("yaor-greeter", 30):
+            ok = False
+            details.append("yaor-greeter vivant après le mot de passe (PAM ou séquence ?)")
+        end = time.time() + 45
+        desktop_ok = False
+        while time.time() < end:
+            if all(running(p) for p in ["yaor-panel", "yaor-desktop", "yaor-notifyd"]):
+                desktop_ok = True
+                break
+            time.sleep(1)
+        if not desktop_ok:
+            ok = False
+            details.append("bureau non lancé après le succès du greeter")
+        r = ser_cmd(f"test -f {RT}/yaor-greeter-done && echo YES", 1.5)
+        if "YES" not in r:
+            ok = False
+            details.append("fichier done absent après le succès du greeter")
     # Sans drapeau : session directe restaurée (défaut autologin).
     ser_cmd("rm -f /etc/yaor/greeter && systemctl stop yaor-session", 3)
     time.sleep(3)

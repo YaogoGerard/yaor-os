@@ -11,12 +11,12 @@
 //!
 //! 1. fichier done (`$XDG_RUNTIME_DIR/yaor-greeter-done`) — le
 //!    lanceur du compositor en sort (mode greeter levé) ;
-//! 2. ouverture du trousseau avec le secret (`UnlockWithSecret` via
-//!    D-Bus — le démon re-vérifie PAM, **jamais de contournement** ;
-//!    meilleur-effort : coffre absent ou démon injoignable ne
-//!    bloquent pas la session) ;
-//! 3. réveil du compositor (SIGHUP — `yaor_config::hup`) : il lance
-//!    les surfaces du profil ;
+//! 2. réveil du compositor (SIGHUP — `yaor_config::hup`) : **d'abord**
+//!    — la session s'ouvre sans attendre le trousseau ;
+//! 3. ouverture du trousseau avec le secret (`UnlockWithSecret` via
+//!    D-Bus — le démon re-vérifie PAM, **jamais de contournement**),
+//!    tentative **bornée à 5 s** : meilleur-effort — un appel suspendu
+//!    (démon lent, activation) ne bloque jamais la session ;
 //! 4. sortie.
 //!
 //! **Le secret ne transite jamais par argv, l'environnement ni les
@@ -246,15 +246,27 @@ impl GreeterDialog {
             // 2. Succès — fichier done : le lanceur du compositor sort
             //    du mode greeter à son prochain réveil.
             let _ = std::fs::write(done_path(), b"ok\n");
-            // 3. Trousseau : ouvert avec le secret (le démon re-vérifie
-            //    PAM) — meilleur-effort, puis effacement de la copie.
-            {
-                let mut guard = secret.lock().unwrap_or_else(|e| e.into_inner());
+            // 3. Réveil du compositor D'ABORD : la session s'ouvre
+            //    immédiatement. Le trousseau est meilleur-effort et ne
+            //    doit jamais la bloquer — un appel D-Bus suspendu (démon
+            //    lent, activation) laisserait la session sur le greeter.
+            yaor_config::hup::notify_compositor();
+            // 4. Trousseau : tentative bornée (≤ 5 s) — le démon re-vérifie
+            //    PAM ; coffre absent (première connexion) ou démon
+            //    injoignable ne bloquent pas la session. Passé le délai,
+            //    la tentative est abandonnée (le fil part avec le
+            //    processus ; le trousseau s'ouvrira plus tard, à la
+            //    demande). La copie du secret est effacée par le fil
+            //    après l'appel.
+            let (tx2, rx2) = mpsc::channel();
+            let secret_k = std::sync::Arc::clone(&secret);
+            thread::spawn(move || {
+                let mut guard = secret_k.lock().unwrap_or_else(|e| e.into_inner());
                 unlock_keyring(&guard);
                 yaor_auth::conversation::scrub(&mut guard);
-            }
-            // 4. Réveil du compositor : il lance les surfaces du profil.
-            yaor_config::hup::notify_compositor();
+                let _ = tx2.send(());
+            });
+            let _ = rx2.recv_timeout(std::time::Duration::from_secs(5));
             let _ = tx.send(Ok(()));
         });
         Reply::redraw()
@@ -284,9 +296,8 @@ impl App for GreeterDialog {
             if let Some(rx) = self.result_rx.take() {
                 match rx.try_recv() {
                     Ok(Ok(())) => {
-                        // Séquence réussie : done posé, trousseau ouvert
-                        // (meilleur-effort), compositor réveillé — la
-                        // fenêtre se retire.
+                        // Séquence réussie : done posé, compositor réveillé,
+                        // trousseau tenté (borné) — la fenêtre se retire.
                         return Reply { quit: true, ..Default::default() };
                     }
                     Ok(Err(message)) => {

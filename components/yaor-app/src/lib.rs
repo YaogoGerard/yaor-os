@@ -802,6 +802,7 @@ pub fn run<A: App + 'static>(app: A) -> std::process::ExitCode {
     let mut next_tick = sh.app.tick_interval().map(|d| Instant::now() + d);
     while !sh.exit {
         if queue.dispatch_pending(&mut sh).is_err() {
+            eprintln!("{prog}: connexion wayland perdue — sortie");
             break;
         }
         let _ = conn.flush();
@@ -857,6 +858,13 @@ pub fn run<A: App + 'static>(app: A) -> std::process::ExitCode {
             }
         }
     }
+    // Flush final : les requêtes en attente doivent atteindre le
+    // compositor avant la sortie — c'est le cas du déverrouillage de
+    // session (`unlock_and_destroy` mis en file par `apply()` sur le
+    // chemin du tick, résultat PAM) : sans lui, la session resterait
+    // verrouillée et la mort du client ne serait rattrapée que par la
+    // garde anti-session figée du compositor (lot J3).
+    let _ = conn.flush();
     std::process::ExitCode::SUCCESS
 }
 
