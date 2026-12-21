@@ -238,26 +238,32 @@ def screendump(name, wait=2.0, attempts=4):
     """Capture l'écran via le moniteur → chemin du PPM.
 
     Intégrité vérifiée (taille du fichier vs en-tête P6) : sous charge le
-    moniteur peut rendre un PPM inachevé (le fichier de la capture
-    précédente est aussi écarté avant chaque essai — jamais de capture
-    périmée lue comme fraîche). Nouvelle tentative sinon ; None si
-    aucune capture complète.
+    moniteur QEMU peut écrire lentement — l'invité rend beaucoup (écran
+    de verrou llvmpipe : la boucle QEMU est saturée par virtio-gpu et la
+    commande HMP attend son tour). On attend donc la complétude du
+    fichier plutôt que de relancer une capture par-dessus une écriture
+    en cours (un unlink par essai faisait race avec l'écriture : le
+    fichier finissait complet APRÈS abandonment — run 4). Le fichier
+    d'une capture précédente est écarté une seule fois (jamais de
+    capture périmée lue comme fraîche). None si aucune capture complète.
     """
     path = os.path.join(OUT, name + ".ppm")
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
     for _ in range(attempts):
-        try:
-            os.unlink(path)
-        except FileNotFoundError:
-            pass
         mon(f"screendump {path}", wait)
-        if os.path.exists(path):
-            try:
-                w, h, px = read_ppm(path)
-                if len(px) >= w * h * 3:
-                    return path
-            except Exception:
-                pass
-        time.sleep(0.8)
+        # L'écriture peut prendre du temps : attendre la complétude.
+        for _ in range(6):
+            if os.path.exists(path):
+                try:
+                    w, h, px = read_ppm(path)
+                    if len(px) >= w * h * 3:
+                        return path
+                except Exception:
+                    pass
+            time.sleep(0.4)
     return None
 
 
@@ -508,7 +514,7 @@ def t7_verrouillage():
     #    Un écran NOIR (client de verrou mort, session figée verrouillée)
     #    tient aussi dans la tolérance PANEL — l'horloge (texte clair) et
     #    un minimum de couleurs distinctes distinguent le vrai écran.
-    snap = screendump("e2e-verrou", wait=1.5)
+    snap = screendump("e2e-verrou", wait=2.5)
     if not snap:
         ok = False
         details.append("screendump du verrou échoué")
@@ -538,7 +544,7 @@ def t7_verrouillage():
         ok = False
         details.append("yaor-lock vivant après le mot de passe juste")
     time.sleep(2)
-    snap = screendump("e2e-deverrou", wait=1.5)
+    snap = screendump("e2e-deverrou", wait=2.5)
     if not snap:
         ok = False
         details.append("screendump post-déverrouillage échoué")
@@ -562,7 +568,7 @@ def t7_verrouillage():
     if running("yaor-lock"):
         ok = False
         details.append("Mod+Shift+L n'a pas déverrouillé (raccourci d'urgence)")
-    snap = screendump("e2e-urgence", wait=1.5)
+    snap = screendump("e2e-urgence", wait=2.5)
     if snap:
         w, h, px = read_ppm(snap)
         if distinct_colors(px, w, h) <= 40:
