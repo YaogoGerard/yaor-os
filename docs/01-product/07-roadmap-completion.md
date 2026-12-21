@@ -20,7 +20,7 @@ sont **réalignées** sur la numérotation canonique J1–J8 ci-dessous — J0
 |---|---|---|
 | J0 | Socle session/PAM : compte `yaor` (UID 1000), PAM dédié, seatd, linger | ✅ livré 20/12/2026 (`1e7ae9a`, rapport § 4h) |
 | J1 | Agent polkit : `yaor-polkit-agent` (bus système, dialogue yaor-app, helper setuid, surveillant polkitd) | ✅ livré 21/12/2026 (`32e467c` + `ee1dd00`, rapport § 4i) |
-| J2 | Trousseau de clés : Secret Service freedesktop natif | 🔧 en cours |
+| J2 | Trousseau de clés : API native `org.yaor.keyring` (option B — dialecte Secret Service → J4) | ✅ livré 21/12/2026 (`96acbfa`, rapport § 4j) |
 | J3 | Verrouillage et écran de connexion | à venir |
 | J4 | Réseau : NetworkManager et Bluetooth | à venir |
 | J5 | Audio : contrôle PipeWire par application/périphérique | à venir |
@@ -34,8 +34,13 @@ sont **réalignées** sur la numérotation canonique J1–J8 ci-dessous — J0
 
 Les navigateurs, Git et les clients mail (via libsecret) dépendent de
 l'API **Secret Service freedesktop** (`org.freedesktop.secrets`) ;
-NetworkManager (J4) y stockera les PSK Wi-Fi. Le trousseau est donc un
-**provider Secret Service natif en Rust** :
+NetworkManager (J4) y stockera les PSK Wi-Fi. **Décision du porteur
+(21/12/2026, option B)** : J2 livre d'abord l'**API native YAOR**
+(`org.yaor.keyring`) — le dialecte Secret Service freedesktop (sessions
+DH gnome-keyring, `Prompt` asynchrones) devient l'incrément J4, quand un
+client réel (NetworkManager) permettra de valider la compatibilité ;
+l'enquête du 21/12 a montré qu'aucun provider ni libsecret/libgcrypt
+n'est dans l'image. Le trousseau :
 
 - crate `yaor-keyring` : démon (activation D-Bus standard), CLI de
   gestion, invite GUI (squelette yaor-app, pattern J1) ;

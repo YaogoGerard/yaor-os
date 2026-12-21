@@ -479,9 +479,16 @@ l'image ; sessions DH exigées par le dialecte de facto).
 | `cargo test -p yaor-auth --offline` (debug + release) | **PASS** — 21 tests lib (refactor `tty`), FDI ignoré par défaut |
 | `cargo check --workspace --locked --offline` | **PASS** — 0 erreur |
 
-**Validation QEMU** (ISO desktop J1 + hot-swap binaire/PAM/service D-Bus ;
-compte `yaor` re-verrouillé par l'overlay éphémère, mot de passe reposé par
-`chpasswd` corrigé) :
+**Validation QEMU** — deux étapes, comme J1 : (a) **développement** par
+hot-swap (binaire + PAM + service D-Bus posés sur `sr1` de l'ISO desktop
+J1 — l'overlay de test étant éphémère, le compte `yaor` re-verrouillé à
+chaque relance, mot de passe `yaor2026` reposé par `chpasswd` corrigé) ;
+(b) **ISO finale** reconstruite le 21/12/2026 à partir du commit `96acbfa`
+(SHA-256
+`2c37fd0c522b2fe89c1c99dba4c926fed98ef7c5d23e0fc27ab2d9ae3be8b7ca`) —
+E2E et battery rejoués dessus, sans hot-swap.
+
+Étape (a) — hot-swap :
 
 | Test | Résultat |
 |---|---|
@@ -492,6 +499,18 @@ compte `yaor` re-verrouillé par l'overlay éphémère, mot de passe reposé par
 | `AddItem` / `SearchItems` (libellé + attributs) / `GetSecret` / `Lock` | **PASS** — id hexadécimal rendu, entrée retrouvée par « wi-fi » et par `ssid=yaor-test`, secret `73 65 63 72 65 74` = « secret », verrouillage effectif |
 | Garde « trousseau verrouillé — Unlock() d'abord » | **PASS** — opérations refusées avec erreur D-Bus explicite |
 | `user@1000` + unités utilisateur | **PASS** — après correctif PAM : `dbus`, `pipewire`, `wireplumber` actifs (gestionnaire utilisateur vivant depuis le boot) |
+
+Étape (b) — ISO finale `2c37fd0c…` (21/12/2026, 14:08) :
+
+| Test | Résultat |
+|---|---|
+| E2E (`qa/e2e-suite.py`) | **PASS — 7/7** : processus session, profils classic↔macos↔tiling, thèmes Papier↔Braise, notification → historique, rendus classic/papier, lancement apps |
+| Contenu de l'image | **PASS** — `yaor-keyring`/`yaor-polkit-agent`/`yaor-auth` (13:57), `unix_chkpwd` **setuid** (`-rwsr-xr-x`), `/etc/pam.d/systemd-user` **absent** (pile vendor), PAM corrigées, `[D-BUS Service]` (casse), compte `yaor` verrouillé (L) |
+| `user@1000` + unités utilisateur au boot | **PASS** — `dbus`, `pipewire`, `wireplumber` actifs sans hot-swap |
+| `chpasswd` (compte verrouillé → yescrypt) | **PASS** — rc=0, hash `$y$j9T$…` |
+| CLI `init` / `add` / `list` | **PASS** — coffre + entrée `5183f26f… « Wi-Fi test »` |
+| Sanity J1 (agent polkit) | **PASS** — `tmpauthz0`, « successfully authenticated as unix-user:yaor » |
+| D-Bus : activation, `Locked`, `Unlock` + GUI, `AddItem`, `SearchItems`, `GetSecret`, `Lock` | **PASS** — `SearchItems` « wi-fi » rend **les deux entrées** (CLI + D-Bus : coffre partagé), secret `73 65 63 72 65 74` = « secret », verrouillage effectif |
 
 **Bugs latents dénichés et corrigés** (détail : ADR-035, notes J2) :
 
@@ -518,14 +537,15 @@ compte `yaor` re-verrouillé par l'overlay éphémère, mot de passe reposé par
    (le parseur attend `[D-BUS Service]`). Corrigé + garde-fou.
 
 **Captures** : `build/e2e/j10-keyring-dialogue.ppm` (dialogue de
-déverrouillage — revue visuelle du porteur en attente).
+déverrouillage, ISO finale) ; `build/e2e/e2e-classic.ppm` +
+`build/e2e/e2e-papier.ppm` (E2E, ISO finale) — revue visuelle du porteur
+en attente.
 
-**Non couvert par cette campagne** : E2E 7/7 et battery sur l'ISO **finale**
-(reconstruction en attente — `scripts/build.sh`, sudo porteur) ; le
-dialecte Secret Service freedesktop (incrément J4 — aucun client réel dans
-l'image aujourd'hui) ; l'auto-déverrouillage à la connexion (J3) ; la
-résistance offline du coffre au-delà des tests unitaires (attaque par
-force brute sur le fichier — hors périmètre v1).
+**Non couvert par cette campagne** : le dialecte Secret Service
+freedesktop (incrément J4 — aucun client réel dans l'image aujourd'hui) ;
+l'auto-déverrouillage à la connexion (J3) ; la résistance offline du
+coffre au-delà des tests unitaires (attaque par force brute sur le
+fichier — hors périmètre v1).
 
 ## 5. Écarts connus
 
@@ -588,9 +608,9 @@ force brute sur le fichier — hors périmètre v1).
   activation D-Bus, invite GUI yaor-app) ; quatre bugs latents corrigés
   (UB `read_line` release depuis J0, `user@<uid>` cassé par la pile PAM J0,
   `unix_chkpwd` non setuid, section d'activation D-Bus) ; hôte : 22 + 21
-  tests verts en debug **et release** ; QEMU : CLI + battery D-Bus complets
-  par hot-swap (§ 4j) ; E2E 7/7 en attente de la reconstruction de l'ISO
-  finale.
+  tests verts en debug **et release** ; QEMU : CLI + battery D-Bus par
+  hot-swap puis **E2E 7/7 + battery complète sur l'ISO finale**
+  `2c37fd0c…` (commit `96acbfa`, § 4j).
 - J1 (21/12/2026) : agent polkit `yaor-polkit-agent` (objet D-Bus
   `AuthenticationAgent` sur le bus système, enregistrement `unix-session`,
   helper setuid + dialogue yaor-app, délai 180 s, surveillant polkitd,

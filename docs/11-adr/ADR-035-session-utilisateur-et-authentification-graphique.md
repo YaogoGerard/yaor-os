@@ -228,14 +228,17 @@ est l'incrément J4) :
    est silencieusement ignoré — le parseur attend `[D-BUS Service]`
    (« not provided by any .service files »). Correctif + garde-fou.
 
-### Validation J2 (QEMU, hot-swap sur l'ISO desktop)
+### Validation J2 (QEMU)
 
-CLI (`init`/`add`/`list`/`search`/`show`/`check`/`rm` — stdin pipé), D-Bus
-(activation, `Locked`, `Unlock` + invite GUI, `AddItem`, `SearchItems`
-libellé + attributs, `GetSecret` → « secret », `Lock`, garde « trousseau
-verrouillé »), `user@1000` + unités utilisateur, `chpasswd`/`passwd`.
-Hôte : 22 tests `yaor-keyring` + 21 `yaor-auth` verts **en debug comme en
-release**. E2E 7/7 + ISO finale : en attente de reconstruction (rapport § 4j).
+Hot-swap sur l'ISO desktop J1 puis **ISO finale** `2c37fd0c…` (commit
+`96acbfa`) : **E2E 7/7** ; CLI (`init`/`add`/`list`/`search`/`show`/
+`check`/`rm` — stdin pipé) ; D-Bus (activation, `Locked`, `Unlock` +
+invite GUI, `AddItem`, `SearchItems` libellé + attributs — les deux
+entrées CLI et D-Bus dans le même coffre, `GetSecret` → « secret »,
+`Lock`, garde « trousseau verrouillé ») ; `user@1000` + unités utilisateur
+au boot ; `chpasswd`/`passwd` ; sanity J1 (agent polkit). Hôte : 22 tests
+`yaor-keyring` + 21 `yaor-auth` verts **en debug comme en release**
+(rapport § 4j).
 
 ## Conséquences
 
@@ -257,10 +260,10 @@ release**. E2E 7/7 + ISO finale : en attente de reconstruction (rapport § 4j).
   puis **E2E 7/7 + battery complète sur l'ISO finale** `1417b8cf…`
   (commit `32e467c`, rapport § 4i).
 - **Suivi J2 (21/12/2026) :** trousseau `yaor-keyring` **implémenté et
-  validé en QEMU** (hot-swap) — API native `org.yaor.keyring` (option B),
-  quatre bugs latents corrigés (UB release `yaor-auth`, `user@<uid>` J0,
-  `unix_chkpwd` setuid, activation D-Bus) ; E2E 7/7 + ISO finale en
-  attente de reconstruction (rapport § 4j).
+  validé en QEMU** — hot-swap (débogage, quatre correctifs latents : UB
+  release `yaor-auth`, `user@<uid>` J0, `unix_chkpwd` setuid, activation
+  D-Bus) puis **E2E 7/7 + battery complète sur l'ISO finale** `2c37fd0c…`
+  (commit `96acbfa`, rapport § 4j).
   Prochain lot : J4 (`yaor-lock`, `yaor-sessiond` + greeter —
   l'authentification PAM réelle via `yaor-auth` sera validée là, le compte
   `yaor` étant verrouillé par conception en J0/J1).
