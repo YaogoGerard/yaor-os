@@ -4,9 +4,9 @@ use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::time::{Duration, Instant};
 
 use smithay_client_toolkit::{
-    compositor::{CompositorHandler, CompositorState},
+    compositor::{CompositorHandler, CompositorState, Surface as SctkSurface},
     delegate_compositor, delegate_keyboard, delegate_output, delegate_pointer, delegate_registry,
-    delegate_seat, delegate_shm, delegate_xdg_shell, delegate_xdg_window,
+    delegate_seat, delegate_session_lock, delegate_shm, delegate_xdg_shell, delegate_xdg_window,
     output::{OutputHandler, OutputState},
     registry::{ProvidesRegistryState, RegistryState},
     registry_handlers,
@@ -14,6 +14,10 @@ use smithay_client_toolkit::{
         keyboard::{KeyEvent, KeyboardHandler, Keysym, Modifiers},
         pointer::{PointerEvent as SctkPointer, PointerEventKind, PointerHandler},
         Capability, SeatHandler, SeatState,
+    },
+    session_lock::{
+        SessionLock, SessionLockHandler, SessionLockState, SessionLockSurface,
+        SessionLockSurfaceConfigure,
     },
     shell::{
         xdg::{
@@ -108,6 +112,9 @@ pub struct Reply {
     pub want_paste: bool,
     pub quit: bool,
     pub title: Option<String>,
+    /// Demande le déverrouillage de la session (mode `App::session_lock`) —
+    /// le shell appelle `SessionLock::unlock()` (unlock_and_destroy).
+    pub unlock: bool,
 }
 
 impl Reply {
@@ -116,6 +123,11 @@ impl Reply {
     }
     pub fn none() -> Reply {
         Reply::default()
+    }
+    /// Déverrouille la session (mode `App::session_lock`, lot J3) et
+    /// redessine.
+    pub fn unlock() -> Reply {
+        Reply { unlock: true, redraw: true, ..Default::default() }
     }
 }
 
@@ -149,6 +161,21 @@ pub trait App {
     }
     /// Pendant d'un redimensionnement.
     fn resized(&mut self, _w: i32, _h: i32) {}
+    /// Mode verrou de session (lot J3 — `yaor-lock`) : le shell demande un
+    /// verrou (ext-session-lock-v1) et lie la fenêtre comme surface de
+    /// verrou — le compositor la dimensionne plein écran et lui route le
+    /// clavier. Défaut `false` : aucune incidence sur les apps existantes
+    /// (dialogues J1/J2). Sans le global côté compositor, la fenêtre
+    /// normale subsiste (dégradation silencieuse, journalisée par le shell).
+    fn session_lock(&self) -> bool {
+        false
+    }
+    /// Verrou accordé (mode `session_lock`) — la surface de verrou est liée ;
+    /// l'app peut dessiner.
+    fn locked(&mut self) {}
+    /// Verrou terminé sans `Reply::unlock` (déni du compositor, destruction)
+    /// — l'app se retire en général.
+    fn lock_finished(&mut self) {}
 }
 
 // ---------------------------------------------------------------------------
@@ -249,6 +276,21 @@ struct Shell<A: App> {
     clip: Option<(WlDataSource, String)>,
     paste_offer: Option<WlDataOffer>,
     paste_mimes: Vec<String>,
+    // verrou de session (lot J3 — mode App::session_lock)
+    /// Lien du global — jamais lu : le dispatch sctk passe par le shell,
+    /// l'instance sert à tenir vivant le proxy du manager (sa destruction
+    /// détruirait l'objet protocole côté compositor).
+    #[allow(dead_code)]
+    lock_state: Option<SessionLockState>,
+    /// Verrou demandé — DOIT être conservé vivant : son `Drop` envoie
+    /// `destroy` (erreur protocole s'il est verrouillé sans `unlock`).
+    lock: Option<SessionLock>,
+    /// Surface de verrou (liée à la fenêtre) — conservée pour sa durée de
+    /// vie (son `Drop` détruit l'objet protocole).
+    lock_surface: Option<SessionLockSurface>,
+    /// Taille imposée par le compositor à la surface de verrou (plein écran)
+    /// — un configure xdg ultérieur ne doit pas la réduire.
+    lock_size: Option<(i32, i32)>,
 }
 
 impl<A: App + 'static> Shell<A> {
@@ -296,6 +338,13 @@ impl<A: App + 'static> Shell<A> {
                 if r2.redraw {
                     self.draw();
                 }
+            }
+        }
+        if r.unlock {
+            // Déverrouillage de la session (mode session_lock) : taken()
+            // évite un second destroy ; l'évènement finished() suivra.
+            if let Some(lock) = self.lock.take() {
+                lock.unlock();
             }
         }
         if r.quit {
@@ -475,6 +524,12 @@ impl<A: App + 'static> WindowHandler for Shell<A> {
         self.exit = true;
     }
     fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Window, c: WindowConfigure, _: u32) {
+        if self.lock_size.is_some() {
+            // Surface de verrou : la taille est imposée par le compositor
+            // (configure ext-session-lock, plein écran) — un configure xdg
+            // ultérieur ne doit pas la réduire.
+            return;
+        }
         if let Some(w) = c.new_size.0 {
             self.width = (w.get() as i32).max(self.sizes.min.0);
         }
@@ -489,12 +544,58 @@ impl<A: App + 'static> WindowHandler for Shell<A> {
     }
 }
 
+impl<A: App + 'static> SessionLockHandler for Shell<A> {
+    /// Verrou accordé : on lie la fenêtre comme surface de verrou sur la
+    /// première sortie (v1 — les autres sorties restent noires, gérées par
+    /// le compositor ; multi-écran : J4+), puis l'app dessine.
+    fn locked(&mut self, _: &Connection, _: &QueueHandle<Self>, session_lock: SessionLock) {
+        self.lock = Some(session_lock.clone());
+        if let Some(output) = self.output_state.outputs().next() {
+            self.lock_surface = Some(session_lock.create_lock_surface(
+                SctkSurface::from(self.window.wl_surface().clone()),
+                &output,
+                &self.qh,
+            ));
+        }
+        self.app.locked();
+        self.draw();
+    }
+
+    /// Verrou terminé sans `unlock` (déni, destruction) — l'app décide
+    /// (typiquement : se retirer).
+    fn finished(&mut self, _: &Connection, _: &QueueHandle<Self>, _: SessionLock) {
+        self.lock = None;
+        self.app.lock_finished();
+    }
+
+    /// Configure de la surface de verrou : taille imposée par le
+    /// compositor (plein écran) — on redimensionne et on redessine.
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: SessionLockSurface,
+        configure: SessionLockSurfaceConfigure,
+        _: u32,
+    ) {
+        let (w, h) = (configure.new_size.0 as i32, configure.new_size.1 as i32);
+        if w > 0 && h > 0 {
+            self.lock_size = Some((w, h));
+            self.width = w;
+            self.height = h;
+            self.app.resized(w, h);
+            self.draw();
+        }
+    }
+}
+
 delegate_compositor!(@<A: App + 'static> Shell<A>);
 delegate_output!(@<A: App + 'static> Shell<A>);
 delegate_shm!(@<A: App + 'static> Shell<A>);
 delegate_seat!(@<A: App + 'static> Shell<A>);
 delegate_pointer!(@<A: App + 'static> Shell<A>);
 delegate_keyboard!(@<A: App + 'static> Shell<A>);
+delegate_session_lock!(@<A: App + 'static> Shell<A>);
 delegate_xdg_shell!(@<A: App + 'static> Shell<A>);
 delegate_xdg_window!(@<A: App + 'static> Shell<A>);
 delegate_registry!(@<A: App + 'static> Shell<A>);
@@ -589,6 +690,23 @@ pub fn run<A: App + 'static>(app: A) -> std::process::ExitCode {
     window.commit();
 
     let data_manager = globals.bind::<WlDataDeviceManager, Shell<A>, ()>(&qh, 1..=3, ()).ok();
+    // Mode verrou de session (lot J3) : demande immédiate du verrou. Le
+    // SessionLock rendu doit vivre jusqu'au déverrouillage (son Drop envoie
+    // destroy) — il est conservé dans le shell ; l'évènement locked() en
+    // transmettra une copie au handler. Global absent (compositor sans
+    // ext-session-lock) : dégradation en fenêtre normale, journalisée.
+    let (lock_state, lock) = if app.session_lock() {
+        let state = SessionLockState::new(&globals, &qh);
+        match state.lock(&qh) {
+            Ok(l) => (Some(state), Some(l)),
+            Err(e) => {
+                eprintln!("{prog}: verrou de session indisponible : {e}");
+                (Some(state), None)
+            }
+        }
+    } else {
+        (None, None)
+    };
     let (cfg, _) = yaor_config::DesktopConfig::load();
     let mut sh = Shell {
         registry_state: RegistryState::new(&globals),
@@ -615,6 +733,10 @@ pub fn run<A: App + 'static>(app: A) -> std::process::ExitCode {
         clip: None,
         paste_offer: None,
         paste_mimes: Vec::new(),
+        lock_state,
+        lock,
+        lock_surface: None,
+        lock_size: None,
     };
     let _ = (compositor, xdg); // gardés vivants par les proxys Wayland
     // sctk n'appelle pas new_seat pour les sièges déjà annoncés.

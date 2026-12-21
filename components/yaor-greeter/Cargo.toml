@@ -1,0 +1,45 @@
+# yaor-greeter — écran de connexion de la session YAOR (lot J3,
+# ADR-035 décisions D2/D3).
+#
+# Rôle : seul client de la session en mode greeter (`YAOR_GREETER=1`,
+# drapeau `/etc/yaor/greeter` posé par le script `yaor-session`) :
+# liste des utilisateurs de session (uid ≥ 1000, shell réel), champ
+# masqué, vérification PAM (crate [yaor_auth], service `yaor-auth` —
+# identité seule, pas de session : la session logind est déjà ouverte
+# par l'unité `yaor-session`, J4 la corrigera).
+#
+# Succès : fichier done (`$XDG_RUNTIME_DIR/yaor-greeter-done` — le
+# lanceur du compositor en sort), ouverture du trousseau avec le
+# secret (`UnlockWithSecret` via D-Bus — le démon re-vérifie PAM,
+# meilleur-effort : un trousseau absent ne bloque pas la session),
+# réveil du compositor (SIGHUP — `yaor_config::hup`) puis sortie.
+#
+# Décision D3 : une fenêtre yaor-app (centrée), pas un démon greeter
+# dédié — le bureau est un bureau, pas un serveur de connexion.
+
+[package]
+name = "yaor-greeter"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Écran de connexion de la session YAOR (yaor-app + PAM + trousseau — lot J3)"
+
+[dependencies]
+libc = "0.2"
+
+# Bus de session — ouverture du trousseau (UnlockWithSecret).
+[dependencies.zbus]
+version = "5"
+
+# Squelette de fenêtre + rastérisateur (thème du bureau, Caméléon compris).
+[dependencies.yaor-app]
+path = "../yaor-app"
+[dependencies.yaor-ui]
+path = "../yaor-ui"
+# Authentification PAM (service yaor-auth — identité seule).
+[dependencies.yaor-auth]
+path = "../yaor-auth"
+# Réveil du compositor (SIGHUP — fonction partagée avec yaor-ctl).
+[dependencies.yaor-config]
+path = "../yaor-config"

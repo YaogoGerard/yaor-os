@@ -1,0 +1,33 @@
+# yaor-lock — écran de verrouillage de session YAOR (lot J3, ADR-035
+# décision D).
+#
+# Client ext-session-lock-v1 : le démon de session (compositor Yaor, serveur
+# smithay déjà complet) verrouille la session ; cette app lie sa fenêtre
+# comme surface de verrou (plein écran, clavier capté — mode session_lock de
+# yaor-app) et dessine l'écran : horloge, utilisateur, champ masqué.
+# Déverrouillage : mot de passe vérifié PAM (crate yaor-auth, service
+# yaor-lock — même politique que yaor-auth : identité seule, pas de
+# session), puis `Reply::unlock()` (unlock_and_destroy).
+#
+# Le secret ne transite jamais par argv, l'environnement ni les journaux
+# (décision C ADR-035) : saisie GUI → pipe interne → PAM.
+
+[package]
+name = "yaor-lock"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Écran de verrouillage de session YAOR (ext-session-lock-v1 + PAM)"
+
+[dependencies]
+libc = "0.2"
+
+# Squelette de fenêtre + mode verrou de session (lot J2/J3).
+[dependencies.yaor-app]
+path = "../yaor-app"
+[dependencies.yaor-ui]
+path = "../yaor-ui"
+# Authentification PAM (service yaor-lock).
+[dependencies.yaor-auth]
+path = "../yaor-auth"

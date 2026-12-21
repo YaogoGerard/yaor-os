@@ -131,6 +131,15 @@ impl SessionLockHandler for Yaor {
     fn unlock(&mut self) {
         self.locked = false;
         self.lock_surfaces.clear();
+        // Le focus clavier reste sur la surface de verrou (en train de
+        // mourir avec le client) : il est libéré — le prochain clic ou
+        // raccourci refocusera (même garde que le déverrouillage
+        // d'urgence, crate::lock).
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        self.seat
+            .get_keyboard()
+            .unwrap()
+            .set_focus(self, None::<crate::focus::FocusTarget>, serial);
         self.redraw_all();
     }
 

@@ -2502,10 +2502,10 @@ phase_yaor_components() {
     # dossier (cargo vendor depuis components/Cargo.lock, ADR-018).
     [[ -d "$WORK/smithay-0.7.0/vendor/hayro-0.10.0" && -d "$WORK/smithay-0.7.0/vendor/hayro-syntax-0.10.0" ]] \
         || die "hayro absent de $WORK/smithay-0.7.0/vendor — dépendance yaor-view (relancer 01_download.sh pour vendre components/Cargo.lock)"
-    log "compilation des composants internes YAOR (yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-desktop, yaor-explorer, yaor-spotlight, yaor-palette, yaor-terminal, yaor-ctl, yaor-config, yaor-settings, yaor-notifyd, yaor-center, yaor-switcher, yaor-calc, yaor-edit, yaor-monitor, yaor-view, yaor-auth, yaor-polkit-agent, yaor-keyring) version $prodver"
+    log "compilation des composants internes YAOR (yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-desktop, yaor-explorer, yaor-spotlight, yaor-palette, yaor-terminal, yaor-ctl, yaor-config, yaor-settings, yaor-notifyd, yaor-center, yaor-switcher, yaor-calc, yaor-edit, yaor-monitor, yaor-view, yaor-auth, yaor-polkit-agent, yaor-keyring, yaor-lock, yaor-greeter) version $prodver"
     run chroot_rust "cd /build/components && CARGO_TARGET_DIR=/build/work/yaor-target cargo build --release --locked"
-    log "installation de yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-desktop, yaor-explorer, yaor-spotlight, yaor-palette, yaor-terminal, yaor-ctl, yaor-settings, yaor-notifyd, yaor-notify, yaor-center, yaor-switcher, yaor-calc, yaor-edit, yaor-monitor, yaor-view, yaor-auth, yaor-polkit-agent, yaor-keyring dans /usr/bin"
-    run chroot_run "install -m 0755 /build/work/yaor-target/release/yaor-install /build/work/yaor-target/release/yaor-slot /build/work/yaor-target/release/yaor-compositor /build/work/yaor-target/release/yaor-panel /build/work/yaor-target/release/yaor-dock /build/work/yaor-target/release/yaor-widget /build/work/yaor-target/release/yaor-desktop /build/work/yaor-target/release/yaor-explorer /build/work/yaor-target/release/yaor-spotlight /build/work/yaor-target/release/yaor-palette /build/work/yaor-target/release/yaor-terminal /build/work/yaor-target/release/yaor-ctl /build/work/yaor-target/release/yaor-settings /build/work/yaor-target/release/yaor-notifyd /build/work/yaor-target/release/yaor-notify /build/work/yaor-target/release/yaor-center /build/work/yaor-target/release/yaor-switcher /build/work/yaor-target/release/yaor-calc /build/work/yaor-target/release/yaor-edit /build/work/yaor-target/release/yaor-monitor /build/work/yaor-target/release/yaor-view /build/work/yaor-target/release/yaor-auth /build/work/yaor-target/release/yaor-polkit-agent /build/work/yaor-target/release/yaor-keyring /usr/bin/"
+    log "installation de yaor-install, yaor-slot, yaor-compositor, yaor-panel, yaor-dock, yaor-widget, yaor-desktop, yaor-explorer, yaor-spotlight, yaor-palette, yaor-terminal, yaor-ctl, yaor-settings, yaor-notifyd, yaor-notify, yaor-center, yaor-switcher, yaor-calc, yaor-edit, yaor-monitor, yaor-view, yaor-auth, yaor-polkit-agent, yaor-keyring, yaor-lock, yaor-greeter dans /usr/bin"
+    run chroot_run "install -m 0755 /build/work/yaor-target/release/yaor-install /build/work/yaor-target/release/yaor-slot /build/work/yaor-target/release/yaor-compositor /build/work/yaor-target/release/yaor-panel /build/work/yaor-target/release/yaor-dock /build/work/yaor-target/release/yaor-widget /build/work/yaor-target/release/yaor-desktop /build/work/yaor-target/release/yaor-explorer /build/work/yaor-target/release/yaor-spotlight /build/work/yaor-target/release/yaor-palette /build/work/yaor-target/release/yaor-terminal /build/work/yaor-target/release/yaor-ctl /build/work/yaor-target/release/yaor-settings /build/work/yaor-target/release/yaor-notifyd /build/work/yaor-target/release/yaor-notify /build/work/yaor-target/release/yaor-center /build/work/yaor-target/release/yaor-switcher /build/work/yaor-target/release/yaor-calc /build/work/yaor-target/release/yaor-edit /build/work/yaor-target/release/yaor-monitor /build/work/yaor-target/release/yaor-view /build/work/yaor-target/release/yaor-auth /build/work/yaor-target/release/yaor-polkit-agent /build/work/yaor-target/release/yaor-keyring /build/work/yaor-target/release/yaor-lock /build/work/yaor-target/release/yaor-greeter /usr/bin/"
     # Entrées .desktop des applications natives (calculatrice, éditeur,
     # moniteur, visionneuse) — visibles dans le menu Démarrer et le launcher.
     log "pose des entrées .desktop des applications natives"
@@ -2519,7 +2519,7 @@ phase_yaor_components() {
     # yaor-explorer — ADR-034) ; les clients tiers restants (fuzzel)
     # restent en surcharge : on vérifie les uns et les autres, sinon le
     # bureau aurait des raccourcis/tuiles inertes ou des surcharges cassées.
-    run chroot_run "test -x /usr/bin/yaor-slot && test -x /usr/bin/yaor-install && test -x /usr/bin/yaor-compositor && test -x /usr/bin/yaor-panel && test -x /usr/bin/yaor-dock && test -x /usr/bin/yaor-widget && test -x /usr/bin/yaor-desktop && test -x /usr/bin/yaor-explorer && test -x /usr/bin/yaor-spotlight && test -x /usr/bin/yaor-palette && test -x /usr/bin/yaor-terminal && test -x /usr/bin/yaor-settings && test -x /usr/bin/yaor-ctl && test -x /usr/bin/yaor-calc && test -x /usr/bin/yaor-edit && test -x /usr/bin/yaor-monitor && test -x /usr/bin/yaor-view && test -x /usr/bin/yaor-auth && test -x /usr/bin/yaor-polkit-agent && test -x /usr/bin/yaor-keyring && test -f /usr/share/dbus-1/services/org.yaor.keyring.service && test -f /usr/share/terminfo/x/xterm-256color && test -f /usr/share/applications/yaor-files.desktop && test -f /usr/share/applications/yaor-terminal.desktop && test -f /usr/share/applications/yaor-settings.desktop && test -f /usr/share/applications/yaor-calc.desktop && test -f /usr/share/applications/yaor-edit.desktop && test -f /usr/share/applications/yaor-monitor.desktop && test -f /usr/share/applications/yaor-view.desktop && test -f /usr/share/xdg-desktop-portal/portals/yaor.portal && test -f /usr/share/xdg-desktop-portal/yaor-portals.conf && test -x /usr/bin/fuzzel && echo 'composants YAOR installés'"
+    run chroot_run "test -x /usr/bin/yaor-slot && test -x /usr/bin/yaor-install && test -x /usr/bin/yaor-compositor && test -x /usr/bin/yaor-panel && test -x /usr/bin/yaor-dock && test -x /usr/bin/yaor-widget && test -x /usr/bin/yaor-desktop && test -x /usr/bin/yaor-explorer && test -x /usr/bin/yaor-spotlight && test -x /usr/bin/yaor-palette && test -x /usr/bin/yaor-terminal && test -x /usr/bin/yaor-settings && test -x /usr/bin/yaor-ctl && test -x /usr/bin/yaor-calc && test -x /usr/bin/yaor-edit && test -x /usr/bin/yaor-monitor && test -x /usr/bin/yaor-view && test -x /usr/bin/yaor-auth && test -x /usr/bin/yaor-polkit-agent && test -x /usr/bin/yaor-keyring && test -x /usr/bin/yaor-lock && test -x /usr/bin/yaor-greeter && test -f /usr/share/dbus-1/services/org.yaor.keyring.service && test -f /usr/share/terminfo/x/xterm-256color && test -f /usr/share/applications/yaor-files.desktop && test -f /usr/share/applications/yaor-terminal.desktop && test -f /usr/share/applications/yaor-settings.desktop && test -f /usr/share/applications/yaor-calc.desktop && test -f /usr/share/applications/yaor-edit.desktop && test -f /usr/share/applications/yaor-monitor.desktop && test -f /usr/share/applications/yaor-view.desktop && test -f /usr/share/xdg-desktop-portal/portals/yaor.portal && test -f /usr/share/xdg-desktop-portal/yaor-portals.conf && test -x /usr/bin/fuzzel && echo 'composants YAOR installés'"
     # Garde-fou J2 : la section du fichier d'activation D-Bus est sensible
     # à la casse — le parseur (desktop-file partagé avec GLib) attend
     # « [D-BUS Service] » ; « [D-Bus Service] » est silencieusement ignoré
@@ -2590,6 +2590,20 @@ export DBUS_SESSION_BUS_ADDRESS="unix:path=\$runtime_dir/bus"
 if [ ! -S "\$runtime_dir/bus" ]; then
     dbus-daemon --session --fork --address="\$DBUS_SESSION_BUS_ADDRESS" >/dev/null 2>&1 || true
 fi
+# Lot J3 (ADR-035 décision D2) : écran de connexion — le drapeau
+# /etc/yaor/greeter pose le mode greeter (YAOR_GREETER=1) : le
+# compositor ne lance alors que yaor-greeter (la porte d'entrée de la
+# session) au lieu des surfaces du profil. Autologin reste le défaut
+# jusqu'à J4 : pas de drapeau = session directe (comportement
+# historique). Le succès du greeter pose yaor-greeter-done et réveille
+# le compositor (SIGHUP), qui sort du mode et lance le bureau.
+if [ -f /etc/yaor/greeter ]; then
+    export YAOR_GREETER=1
+fi
+# Lot J3 : fichiers de session périmés — le done du greeter et le
+# trigger de verrouillage d'une session précédente ne doivent pas
+# fuiter dans la session naissante.
+rm -f "\$runtime_dir/yaor-greeter-done" "\$runtime_dir/yaor-lock-trigger"
 exec /usr/bin/yaor-compositor --tty-udev
 EOS
 chmod 0755 /usr/bin/yaor-session"
@@ -2749,6 +2763,30 @@ if [[ -f "$ROOT/patches/smithay-0.7.0-damage-complete-scanout.patch" && -f "$sm_
     cp "$sm_tmp/smithay-0.7.0/src/backend/drm/compositor/mod.rs" "$sm_mod"
     rm -rf "$sm_tmp"
     patch -p1 -d "$sm_d" -i "$ROOT/patches/smithay-0.7.0-damage-complete-scanout.patch"
+    rm -f "$STAMP_DIR/ch7.yaor-components" \
+          "$STAMP_DIR/ch8.initramfs" "$STAMP_DIR/ch9.iso"
+    log "marqueurs invalidés : ch7.yaor-components, ch8.initramfs, ch9.iso (cascade)"
+fi
+
+# Déverrouillage forcé du verrou de session (lot J3) : le protocole
+# ext-session-lock n'a pas de déverrouillage côté serveur — seule la
+# requête `unlock_and_destroy` du client nettoie `locked_outputs`. Le
+# compositor déverrouille de force (raccourci d'urgence, client de
+# verrou mort) : sans l'oubli smithay, le verrou suivant échouerait sur
+# « Output is already locked » pour chaque sortie. Patch idempotent
+# dans le même moule (restauration du fichier amont du tarball, puis
+# application) ; marqueurs aval levés pour que la reconstruction
+# compile le patch.
+sm_sl_mod="$sm_d/src/wayland/session_lock/mod.rs"
+if [[ -f "$ROOT/patches/smithay-0.7.0-session-lock-force-unlock.patch" && -f "$sm_sl_mod" ]] \
+    && ! grep -q "forget_locked_outputs" "$sm_sl_mod"; then
+    log "patch smithay : déverrouillage forcé du verrou de session (lot J3)"
+    sm_tmp="$(mktemp -d)"
+    tar -xzf "$(source_archive smithay)" -C "$sm_tmp" \
+        smithay-0.7.0/src/wayland/session_lock/mod.rs
+    cp "$sm_tmp/smithay-0.7.0/src/wayland/session_lock/mod.rs" "$sm_sl_mod"
+    rm -rf "$sm_tmp"
+    patch -p1 -d "$sm_d" -i "$ROOT/patches/smithay-0.7.0-session-lock-force-unlock.patch"
     rm -f "$STAMP_DIR/ch7.yaor-components" \
           "$STAMP_DIR/ch8.initramfs" "$STAMP_DIR/ch9.iso"
     log "marqueurs invalidés : ch7.yaor-components, ch8.initramfs, ch9.iso (cascade)"

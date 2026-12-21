@@ -41,9 +41,35 @@ pub struct Launcher {
     /// `[clients]` surchargeable : rien à substituer, l'agent est le
     /// seul contrat d'authentification graphique du bureau).
     agent: Option<(String, Child)>,
+    /// Client de verrouillage (lot J3) : `yaor-lock` (ext-session-lock-
+    /// v1), lancé par les déclencheurs (raccourci, `yaor-ctl lock`,
+    /// inactivité). Slot dédié — les déclencheurs peuvent se succéder
+    /// sans doublonner le client (le vivant n'est pas relancé).
+    lock: Option<(String, Child)>,
+    /// Écran de connexion (lot J3) : `yaor-greeter`, seul client du
+    /// mode greeter (`YAOR_GREETER=1` — drapeau `/etc/yaor/greeter`
+    /// posé par le script `yaor-session`). Tant que le fichier done
+    /// (`$XDG_RUNTIME_DIR/yaor-greeter-done`) n'existe pas, c'est lui
+    /// la porte d'entrée de la session ; il est relancé s'il meurt sans
+    /// l'avoir posé.
+    greeter: Option<(String, Child)>,
     /// Outils lancés par raccourci (lanceur, centre, sélecteur) : suivis
     /// seulement pour être récoltés (pas de zombies).
     tools: Vec<Child>,
+}
+
+/// Mode greeter en attente (lot J3) ? `YAOR_GREETER=1` (exporté par le
+/// script `yaor-session` quand `/etc/yaor/greeter` existe) ET le
+/// fichier done du greeter absent : `yaor-greeter` est le seul client
+/// à lancer. Le succès du greeter pose le fichier done puis réveille le
+/// compositor (SIGHUP) — la réconciliation suivante sort du mode et
+/// lance les slots normaux.
+fn greeter_pending() -> bool {
+    if !std::env::var("YAOR_GREETER").map(|v| v == "1").unwrap_or(false) {
+        return false;
+    }
+    let dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".to_string());
+    !std::path::Path::new(&dir).join("yaor-greeter-done").exists()
 }
 
 /// Autostart actif ? Défaut ON (l'image réelle lance le shell du
@@ -105,6 +131,28 @@ impl Launcher {
         }
     }
 
+    /// Lance le client de verrouillage (lot J3) : slot dédié `yaor-lock`
+    /// — un verrou déjà en cours (processus vivant) n'est pas doublonné,
+    /// quels que soient le déclencheur (raccourci, `yaor-ctl lock`,
+    /// inactivité). Indépendant de `enabled()` : verrouiller est une
+    /// demande de l'utilisateur, pas de l'autostart.
+    pub fn spawn_lock(&mut self, socket_name: &Option<OsString>) {
+        let config = crate::config::get();
+        let label = config.profile.name.map_or("aucun", Profile::as_str);
+        reconcile_slot(&mut self.lock, "yaor-lock", socket_name, "verrou", label);
+    }
+
+    /// Arrête le client de verrouillage (lot J3 — déverrouillage
+    /// d'urgence) : ses surfaces de verrou mourront avec lui. Le slot
+    /// est libéré (le prochain verrou lancera un client neuf).
+    pub fn kill_lock(&mut self) {
+        if let Some((program, child)) = self.lock.as_mut() {
+            terminate_child(child);
+            tracing::info!("launcher : verrou ({program}) arrêté (déverrouillage d'urgence)");
+        }
+        self.lock = None;
+    }
+
     fn spawn_step(&mut self, socket_name: &Option<OsString>, _avant: Option<Profile>) {
         // Le profil reste l'autorité (quels rôles existent) ; la section
         // [clients] choisit le programme qui tient chaque rôle et peut le
@@ -113,6 +161,25 @@ impl Launcher {
         let profile = config.profile.name;
         let label = profile.map_or("aucun", Profile::as_str);
         let clients = config.clients.for_profile(profile);
+
+        // Mode greeter (lot J3) : `yaor-greeter` est le SEUL client tant
+        // que l'authentification n'a pas réussi (fichier done absent).
+        // Les slots du bureau ne sont pas lancés — l'écran de connexion
+        // porte la session entière.
+        if greeter_pending() {
+            reconcile_slot(&mut self.greeter, "yaor-greeter", socket_name, "greeter", label);
+            return;
+        }
+        // Sortie du mode greeter (fichier done posé par le succès) : le
+        // greeter est normalement déjà mort — garde : s'il vit encore
+        // (délai entre le fichier done et sa sortie), il est arrêté.
+        if let Some((program, child)) = self.greeter.as_mut() {
+            if matches!(child.try_wait(), Ok(None)) {
+                terminate_child(child);
+                tracing::info!("launcher : greeter ({program}) arrêté (session ouverte)");
+            }
+            self.greeter = None;
+        }
 
         // Barre supérieure : voulue des trois profils.
         reconcile_slot(&mut self.bar, &clients.bar, socket_name, "bar", label);
@@ -169,7 +236,7 @@ impl Launcher {
     /// du slot (le prochain SIGHUP/reconcile relancera le rôle proprement).
     /// Pas de relance automatique : une barre qui crasherait en boucle
     /// resterait maîtresse de son rythme, pas un respawn silencieux.
-    pub fn reap(&mut self) {
+    pub fn reap(&mut self, socket_name: &Option<OsString>) {
         for (role, slot) in [
             ("bar", &mut self.bar),
             ("notifications", &mut self.notifications),
@@ -192,6 +259,40 @@ impl Launcher {
                 Err(err) => tracing::warn!("launcher : try_wait {role} : {err}"),
             }
         }
+        // Verrou (lot J3) : mort normal (déverrouillage réussi — sortie
+        // propre) comme anormal, le slot est libéré ; le prochain
+        // déclencheur lancera un client neuf. Journalisé en info : la
+        // fin d'un verrou est un succès, pas une anomalie.
+        if let Some((program, child)) = self.lock.as_mut() {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    tracing::info!("launcher : verrou ({program}) terminé ({status}) — slot libéré");
+                    self.lock = None;
+                }
+                Ok(None) => {}
+                Err(err) => tracing::warn!("launcher : try_wait verrou : {err}"),
+            }
+        }
+        // Greeter (lot J3) : mort sans fichier done (échec, annulation,
+        // crash) → relancé tant que le mode greeter est en attente —
+        // l'authentification reste la porte d'entrée de la session.
+        // Mort APRÈS le succès → slot libéré, la réconciliation du
+        // SIGHUP du greeter lance le bureau normal.
+        if let Some((program, child)) = self.greeter.as_mut() {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    tracing::info!("launcher : greeter ({program}) terminé ({status})");
+                    self.greeter = None;
+                }
+                Ok(None) => {}
+                Err(err) => tracing::warn!("launcher : try_wait greeter : {err}"),
+            }
+        }
+        if greeter_pending() {
+            let config = crate::config::get();
+            let label = config.profile.name.map_or("aucun", Profile::as_str);
+            reconcile_slot(&mut self.greeter, "yaor-greeter", socket_name, "greeter", label);
+        }
     }
 
     /// Terminaison des enfants (démontage — avant le retrait de la
@@ -205,6 +306,8 @@ impl Launcher {
             ("widget", &mut self.widget),
             ("desktop", &mut self.desktop),
             ("agent", &mut self.agent),
+            ("verrou", &mut self.lock),
+            ("greeter", &mut self.greeter),
         ] {
             if let Some((_, child)) = slot.as_mut() {
                 terminate_child(child);

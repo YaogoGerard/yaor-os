@@ -1,0 +1,20 @@
+--- a/src/wayland/session_lock/mod.rs
++++ b/src/wayland/session_lock/mod.rs
+@@ -75,6 +75,17 @@
+ }
+ 
+ impl SessionLockManagerState {
++    /// YAOR (lot J3, 21/12/2026) : oubli des sorties verrouillées après un
++    /// déverrouillage forcé côté compositor (client de verrou mort ou
++    /// déverrouillage d'urgence au raccourci). Le protocole
++    /// ext-session-lock n'a pas de déverrouillage côté serveur : seule la
++    /// requête `unlock_and_destroy` du client nettoie `locked_outputs`.
++    /// Sans cet oubli, le verrou suivant échouerait sur « Output is
++    /// already locked » pour chaque sortie déjà verrouillée.
++    pub fn forget_locked_outputs(&mut self) {
++        self.locked_outputs.clear();
++    }
++
+     /// Create new [`ExtSessionLockManagerV1`] global.
+     pub fn new<D, F>(display: &DisplayHandle, filter: F) -> Self
+     where

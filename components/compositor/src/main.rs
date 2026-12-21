@@ -14,6 +14,7 @@ mod focus;
 mod grabs;
 mod input;
 mod launcher;
+mod lock;
 mod x11;
 mod outputs;
 mod pacing;

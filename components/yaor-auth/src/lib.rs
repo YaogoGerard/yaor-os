@@ -56,6 +56,30 @@ pub mod pam;
 pub mod policy;
 pub mod tty;
 
+/// Utilisateur courant : `getpwuid(getuid())` — l'environnement n'est pas
+/// fiable (et le secret/utilisateur ne vit pas dans les variables). Utilisé
+/// par `yaor-lock` et `yaor-greeter` (J3) pour l'authentification PAM ;
+/// `yaor-keyring` (J2) porte sa copie équivalente.
+pub fn current_username() -> Option<String> {
+    let uid = unsafe { libc::getuid() };
+    // SAFETY : getpwuid renvoie un pointeur valide ou NULL ; la structure
+    // pointée est un stockage statique qu'il ne faut pas libérer —
+    // pw_name est une chaîne C valide tant que la structure l'est.
+    let pwd = unsafe { libc::getpwuid(uid) };
+    if pwd.is_null() {
+        return None;
+    }
+    // SAFETY : voir ci-dessus — pw_name valide.
+    let name = unsafe { std::ffi::CStr::from_ptr((*pwd).pw_name) }
+        .to_string_lossy()
+        .into_owned();
+    if name.is_empty() {
+        None
+    } else {
+        Some(name)
+    }
+}
+
 pub use conversation::{Message, MessageKind, Prompt};
 pub use policy::{Outcome, SERVICE_AUTH, SERVICE_LOCK, SERVICE_LOGIN};
 

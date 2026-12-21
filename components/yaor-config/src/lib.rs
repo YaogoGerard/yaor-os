@@ -115,6 +115,16 @@ pub struct KeysConfig {
     pub overview: String,
     pub alt_tab: String,
     pub alt_tab_prev: String,
+    /// Verrouillage de session (lot J3) : pose l'écran de verrou
+    /// (`yaor-lock`, ext-session-lock-v1).
+    pub lock: String,
+    /// Déverrouillage D'URGENCE (lot J3) : intercepté par le compositor
+    /// MÊME quand la session est verrouillée (le client de verrou ne le
+    /// reçoit jamais) — porte de sortie quand le client de verrou est
+    /// mort ou que le mot de passe est oublié. Sans authentification :
+    /// décision documentée ADR-035 (J3), révisable (J4 : clé de
+    /// récupération).
+    pub unlock: String,
     /// Palette de commandes (maquette `tiling/03` : « ⌘K », ici Mod+K) —
     /// ribbon flottant de 560 au sommet, ouvert depuis n'importe où.
     pub palette: String,
@@ -147,6 +157,8 @@ impl Default for KeysConfig {
             alt_tab: "Alt+Tab".to_string(),
             alt_tab_prev: "Alt+Shift+Tab".to_string(),
             palette: "Mod+k".to_string(),
+            lock: "Mod+l".to_string(),
+            unlock: "Mod+Shift+l".to_string(),
         }
     }
 }
@@ -347,6 +359,32 @@ impl ClientsConfig {
     }
 }
 
+/// Session : verrouillage automatique (lot J3, ADR-035 décision D2).
+///
+/// Désactivé par défaut — un verrou survenu sans demande de
+/// l'utilisateur est une surprise ; l'activation est explicite
+/// (`[session] idle-lock = true` dans desktop.toml). Le décompte
+/// d'inactivité est armé par toute entrée clavier/pointeur et suspendu
+/// par les inhibiteurs `idle-inhibit-v1` (vidéo, présentation).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct SessionConfig {
+    /// Verrouillage automatique après inactivité.
+    pub idle_lock: bool,
+    /// Inactivité (secondes) au-delà de laquelle le verrou se pose —
+    /// défaut 600 (10 min).
+    pub idle_lock_after: u64,
+}
+
+impl Default for SessionConfig {
+    fn default() -> Self {
+        Self {
+            idle_lock: false,
+            idle_lock_after: 600,
+        }
+    }
+}
+
 /// Configuration complète du bureau.
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(default)]
@@ -363,6 +401,8 @@ pub struct DesktopConfig {
     pub dock: DockConfig,
     pub widget: WidgetConfig,
     pub clients: ClientsConfig,
+    /// Session : verrouillage automatique (lot J3).
+    pub session: SessionConfig,
 }
 
 /// Mise à l'échelle d'une image à l'écran (1e.fond).

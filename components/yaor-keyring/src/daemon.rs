@@ -107,6 +107,51 @@ impl KeyringDaemon {
         Ok(())
     }
 
+    /// Déverrouille le coffre avec un secret fourni par l'appelant
+    /// (écran de connexion YAOR — lot J3) : **re-vérification PAM
+    /// obligatoire**. Le greeter a déjà vérifié l'identité de
+    /// l'utilisateur, mais le démon ne lui fait jamais confiance : le
+    /// secret est re-présenté à la pile yaor-auth (identité seule, pas
+    /// de session) AVANT toute ouverture — un mot de passe faux laisse
+    /// le coffre verrouillé. Aucune porte de contournement de
+    /// l'authentification (ADR-035 décision C). Déjà ouvert : succès
+    /// immédiat (idempotent, comme `Unlock`).
+    ///
+    /// Meilleur-effort côté greeter : un coffre absent (première
+    /// connexion) ou le démon injoignable ne bloquent pas l'ouverture
+    /// de session — le trousseau s'ouvrira plus tard, à la demande.
+    fn unlock_with_secret(&mut self, secret: String) -> zbus::fdo::Result<()> {
+        if self.keyring.is_some() {
+            return Ok(());
+        }
+        // 1. Re-vérification PAM : le secret est rendu tel quel à la
+        //    conversation (pas de tty côté démon). La copie du fil est
+        //    effacée après l'appel ; les copies libpam le sont par
+        //    `yaor_auth::conversation`.
+        {
+            let mut probe = secret.clone();
+            let feed = probe.clone();
+            let result = authenticate(SERVICE_AUTH, &self.user, move |message: Message| {
+                match message.kind {
+                    MessageKind::PromptHidden => Some(feed.clone()),
+                    // Le trousseau ne demande jamais de secret visible ;
+                    // les messages informatifs ne sont pas journalisés
+                    // ici (le démon tourne hors journal d'invite).
+                    MessageKind::PromptVisible | MessageKind::Info | MessageKind::Error => None,
+                }
+            });
+            yaor_auth::conversation::scrub(&mut probe);
+            result
+                .map_err(|failure| zbus::fdo::Error::Failed(pam_message_fr(&failure)))?;
+        }
+        // 2. Ouverture du coffre : le secret fourni est le mot de passe
+        //    de la clé maîtresse (argon2id + ChaCha20-Poly1305).
+        let keyring = Keyring::unlock(&self.path, secret.as_bytes())
+            .map_err(|err| zbus::fdo::Error::Failed(format!("{err}")))?;
+        self.keyring = Some(keyring);
+        Ok(())
+    }
+
     /// Verrouille le coffre (secrets effacés de la mémoire).
     fn lock(&mut self) -> zbus::fdo::Result<()> {
         if let Some(mut keyring) = self.keyring.take() {

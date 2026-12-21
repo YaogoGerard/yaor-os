@@ -30,9 +30,13 @@ pub fn process_input_event<I: InputBackend>(
 ) {
     // Toute entrée réarme le décompte d'inactivité (ext-idle-notify-v1) :
     // un client d'écran de veille ou de verrouillage automatique reçoit
-    // « actif » puis « inactif » au bout de son propre délai.
+    // « actif » puis « inactif » au bout de son propre délai. Le
+    // décompte du verrouillage automatique (lot J3, `[session]
+    // idle-lock`) est armé au même endroit.
     let seat = data.seat.clone();
     data.idle_notifier.notify_activity(&seat);
+    data.last_activity
+        .store(crate::lock::epoch_ms(), std::sync::atomic::Ordering::Relaxed);
 
     // Session verrouillée : seul le client de verrou reçoit les entrées.
     // Le pointeur est gelé — aucune fenêtre cachée derrière le verrou ne
@@ -55,7 +59,20 @@ pub fn process_input_event<I: InputBackend>(
                     key_state,
                     serial,
                     time,
-                    |_, _, _| FilterResult::Forward,
+                    // Le raccourci de déverrouillage D'URGENCE (lot J3,
+                    // `keys.unlock`) est intercepté ICI : le client de
+                    // verrou ne le voit jamais — c'est la porte de sortie
+                    // du client mort verrouillé (smithay ne déverrouille
+                    // pas) et du mot de passe oublié.
+                    |data, mods, handle| {
+                        if key_state == KeyState::Pressed
+                            && crate::lock::emergency_unlock_match(mods, &handle)
+                        {
+                            crate::lock::force_unlock(data);
+                            return FilterResult::Intercept(());
+                        }
+                        FilterResult::Forward
+                    },
                 );
             }
         }

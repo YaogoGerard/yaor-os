@@ -66,6 +66,7 @@ impl Dispatch<YaorWorkspaceV1, ()> for Ctl {
 fn usage() -> ! {
     eprintln!(
         "{PROG}: usage — yaor-ctl workspace | yaor-ctl workspace N | yaor-ctl send N | \
+         yaor-ctl lock | \
          yaor-ctl profile set classic|macos|tiling | \
          yaor-ctl theme list | get [clé] | set <préset> | tune clé=valeur... | \
          yaor-ctl chameleon status | on | off | mode auto|dark|light | accent #RRGGBB|auto | \
@@ -480,6 +481,27 @@ fn main() -> std::process::ExitCode {
     }
     if args[0] == "wallpaper" {
         wallpaper_cmd(&args[1..]);
+    }
+    // Verrouillage de session (lot J3) : fichier trigger
+    // ($XDG_RUNTIME_DIR/yaor-lock-trigger) + SIGHUP au compositor. Le
+    // fichier EST le canal — le compositor le consomme à son réveil
+    // (pas besoin de connaître la socket de session ni le bus D-Bus).
+    if args[0] == "lock" {
+        if args.len() != 1 {
+            usage();
+        }
+        let dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".to_string());
+        let trigger = std::path::Path::new(&dir).join("yaor-lock-trigger");
+        if let Err(e) = std::fs::write(&trigger, b"lock\n") {
+            eprintln!("{PROG}: demande de verrouillage impossible ({}): {e}", trigger.display());
+            return std::process::ExitCode::FAILURE;
+        }
+        let hups = hup_compositor();
+        if hups == 0 {
+            eprintln!("{PROG}: aucun compositor réveillé — demande laissée en attente");
+        }
+        eprintln!("{PROG}: verrouillage demandé (hup {hups})");
+        return std::process::ExitCode::SUCCESS;
     }
     // Index d'espace demandé (base 0) : None = simple consultation.
     let (request, index): (Option<&str>, Option<u32>) = match args[0].as_str() {

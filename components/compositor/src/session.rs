@@ -636,12 +636,33 @@ pub fn run_udev() {
     // (modèle anvil udev.rs : après les sortie « up »).
     state.start_xwayland();
 
+    // Verrouillage (lot J3) : un trigger oublié par une session
+    // précédente ne verrouille pas la session naissante.
+    crate::lock::clear_stale_trigger();
+
     // Surfaces du shell par le profil (jalon v0.6) : panel (les trois
     // profils) et dock (macOS-like), enfants du compositor — sortie
     // primaire déjà configurée, les surfaces layer-shell trouvent une
     // cible. Porte QA : YAOR_SHELL_AUTOSTART=0 (harnais = instances
     // manuelles).
     state.launcher.start(&state.socket_name);
+
+    // Verrouillage automatique par inactivité (lot J3, `[session]
+    // idle-lock` — désactivé par défaut) : vérification toutes les 10 s.
+    // Le décompte vit dans `last_activity` (réarmé par toute entrée),
+    // les inhibiteurs idle-inhibit-v1 (vidéo, présentation) suspendent
+    // le verrouillage.
+    event_loop
+        .handle()
+        .insert_source(
+            Timer::from_duration(Duration::from_secs(10)),
+            move |_, _, data| {
+                crate::lock::idle_check(data);
+                // Périodique : le même délai est reprogrammé à chaque tir.
+                TimeoutAction::ToDuration(Duration::from_secs(10))
+            },
+        )
+        .expect("minuteur de verrouillage automatique");
 
     // Boucle principale (anvil : dispatch 16 ms puis refresh + flush).
     // `STOP_REQUESTED` permet un arrêt propre sur SIGTERM/SIGINT.
@@ -674,6 +695,11 @@ pub fn run_udev() {
                 // Surfaces du shell (jalon v0.6) : réconciliées avec le
                 // nouveau profil — dock lancé/terminé au passage.
                 state.launcher.reconcile(&state.socket_name, avant);
+                // Demande de verrouillage (lot J3) : `yaor-ctl lock`
+                // pose un fichier trigger puis réveille le compositor
+                // par SIGHUP — le fichier est le canal (le SIGHUP seul
+                // ne dit pas pourquoi il est arrivé).
+                crate::lock::check_lock_trigger(&mut state);
             }
             // Captures d'écran demandées (wlr-screencopy).
             process_screencopy(&mut state);
@@ -684,7 +710,7 @@ pub fn run_udev() {
             // toutes les 5 s, pas à chaque itération (try_wait = 3 syscalls).
             if last_reap.elapsed() >= Duration::from_secs(5) {
                 last_reap = std::time::Instant::now();
-                state.launcher.reap();
+                state.launcher.reap(&state.socket_name);
             }
             display_handle.flush_clients().unwrap();
         }

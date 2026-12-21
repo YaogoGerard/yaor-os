@@ -162,6 +162,11 @@ pub struct Yaor {
     pub locked: bool,
     /// Surfaces de verrouillage par sortie, dans l'ordre d'arrivée.
     pub lock_surfaces: Vec<(Output, LockSurface)>,
+    /// Dernière activité (epoch ms) — décompte du verrouillage
+    /// automatique par inactivité (lot J3, `[session] idle-lock`) :
+    /// réarmée par toute entrée (`process_input_event`), comparée par
+    /// la minuterie d'inactivité.
+    pub last_activity: std::sync::atomic::AtomicU64,
 
     pub seat: Seat<Self>,
 
@@ -305,6 +310,9 @@ impl Yaor {
             session_lock_state,
             locked: false,
             lock_surfaces: Vec::new(),
+            // Décompte d'inactivité armé à l'ouverture de session (lot
+            // J3) : pas de verrouillage automatique immédiat.
+            last_activity: std::sync::atomic::AtomicU64::new(crate::lock::epoch_ms()),
             seat,
             backend_data: Some(backend_data),
             xwm: None,

@@ -2921,6 +2921,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "yaor-greeter"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "yaor-app",
+ "yaor-auth",
+ "yaor-config",
+ "yaor-ui",
+ "zbus",
+]
+
+[[package]]
 name = "yaor-install"
 version = "0.2.0"
 dependencies = [
@@ -2939,6 +2951,16 @@ dependencies = [
  "yaor-auth",
  "yaor-ui",
  "zbus",
+]
+
+[[package]]
+name = "yaor-lock"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "yaor-app",
+ "yaor-auth",
+ "yaor-ui",
 ]
 
 [[package]]

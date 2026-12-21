@@ -12,6 +12,10 @@ couleurs). Vérifie que les WORKFLOWS utilisateur fonctionnent :
   T4 notification           (yaor-notify → jeton dans l'historique)
   T5 rendu bureau           (screendump : fond non vierge, accent présent, captures pour revue)
   T6 lancement d'apps       (yaor-settings/yaor-explorer via la série : vivant + « configuré »)
+  T7 verrouillage (J3)      (yaor-ctl lock → écran de verrou → PAM → bureau ;
+                             déverrouillage d'urgence Mod+Shift+L du compositor)
+  T8 mode greeter (J3)      (drapeau /etc/yaor/greeter → yaor-greeter seul client ;
+                             sans drapeau → session directe — autologin défaut)
 
 Sortie : une ligne PASS/FAIL par test + récap ; code 0 si tout passe.
 Usage : e2e-suite.py <ser-socket> <mon-socket> <outdir>
@@ -424,6 +428,154 @@ def t6_apps():
     record("T6 lancement apps", ok, "; ".join(details) or "settings + explorer lancés et vivants")
 
 
+# Lot J3 — verrouillage et greeter.
+PASS = "20262026"  # mot de passe de test : chiffres seuls — positions
+# stables sur tous les agencements clavier (qwerty/azerty/de), la saisie
+# sendkey est donc indépendante de l'agencement xkb de l'invité.
+
+
+def _wait_running(name, timeout=15):
+    end = time.time() + timeout
+    while time.time() < end:
+        if running(name):
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def _wait_gone(name, timeout=15):
+    end = time.time() + timeout
+    while time.time() < end:
+        if not running(name):
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def _send_keys(keys, wait=0.3):
+    """Envoie des touches à l'invité (moniteur QEMU), les unes après les
+    autres. Chaque élément est une touche ; dans un même élément, les
+    noms séparés par « - » sont pressés SIMULTANÉMENT (syntaxe QEMU —
+    « meta_l-shift-l » = Super+Shift+L ; « meta_l » est le Super de
+    QEMU 11, « leftmeta » étant refusé)."""
+    for combo in keys:
+        mon(f"sendkey {combo}", wait)
+
+
+def t7_verrouillage():
+    """T7 — verrouillage de session (lot J3).
+
+    `yaor-ctl lock` (fichier trigger + SIGHUP) → le compositor lance
+    yaor-lock (ext-session-lock-v1) : l'écran de verrou couvre la
+    session. Mot de passe FAUX : refus (le dialogue tient). Mot de
+    passe juste : PAM (unix_chkpwd) → déverrouillage → bureau. Puis le
+    déverrouillage D'URGENCE du compositor (Mod+Shift+L — sans PAM) :
+    re-verrou, combinaison clavier, bureau revient sans authentification.
+    """
+    details = []
+    ok = True
+    # Mot de passe de test (overlay éphémère) — chiffres seuls.
+    ser_cmd(f"echo 'yaor:{PASS}' | chpasswd", 2)
+    # 1) Verrouillage via yaor-ctl (runtime dir de la session graphique ;
+    #    le shell série est root).
+    ser_cmd(f"XDG_RUNTIME_DIR={RT} yaor-ctl lock", 2)
+    if not _wait_running("yaor-lock"):
+        record("T7 verrouillage", False, "yaor-lock non lancé après yaor-ctl lock")
+        return
+    time.sleep(2.5)  # confirmation du verrou + rendu plein écran
+    # 2) Écran de verrou : le fond de panneau couvre l'écran (contenu de
+    #    session invisible — thème glass-braise, Caméléon coupé par T3).
+    snap = screendump("e2e-verrou", wait=1.5)
+    if not snap:
+        ok = False
+        details.append("screendump du verrou échoué")
+    else:
+        w, h, px = read_ppm(snap)
+        n = color_count(px, w, h, PANEL)
+        if n < w * h // 2:
+            ok = False
+            details.append(f"écran de verrou non affiché ({n}/{w * h} px fond de panneau)")
+    # 3) Mot de passe FAUX : refus — le dialogue de verrou tient.
+    _send_keys(["0", "0", "0", "0", "ret"], 0.3)
+    time.sleep(3)
+    if not running("yaor-lock"):
+        ok = False
+        details.append("verrou levé sur un mot de passe FAUX (PAM ne vérifie pas ?)")
+    # 4) Mot de passe juste : PAM → déverrouillage → bureau.
+    _send_keys(list(PASS) + ["ret"], 0.3)
+    if not _wait_gone("yaor-lock", 20):
+        ok = False
+        details.append("yaor-lock vivant après le mot de passe juste")
+    time.sleep(2)
+    snap = screendump("e2e-deverrou", wait=1.5)
+    if not snap:
+        ok = False
+        details.append("screendump post-déverrouillage échoué")
+    else:
+        w, h, px = read_ppm(snap)
+        if distinct_colors(px, w, h) <= 40:
+            ok = False
+            details.append("bureau non restauré après déverrouillage (écran vierge)")
+    # 5) Déverrouillage D'URGENCE : re-verrou, puis Mod+Shift+L (le
+    #    compositor intercepte la touche AVANT le client de verrou).
+    ser_cmd(f"XDG_RUNTIME_DIR={RT} yaor-ctl lock", 2)
+    if not _wait_running("yaor-lock"):
+        ok = False
+        details.append("yaor-lock non relancé pour l'essai d'urgence")
+    else:
+        time.sleep(2)
+        _send_keys(["meta_l-shift-l"], 1.5)
+        if not _wait_gone("yaor-lock", 10):
+            ok = False
+            details.append("Mod+Shift+L n'a pas déverrouillé (raccourci d'urgence)")
+        time.sleep(1.5)
+        snap = screendump("e2e-urgence", wait=1.5)
+        if snap:
+            w, h, px = read_ppm(snap)
+            if distinct_colors(px, w, h) <= 40:
+                ok = False
+                details.append("bureau non restauré après déverrouillage d'urgence")
+    record("T7 verrouillage + déverrouillage", ok,
+           "; ".join(details) or "yaor-ctl lock → refus faux → PAM juste → bureau ; Mod+Shift+L urgence")
+
+
+def t8_greeter():
+    """T8 — mode greeter (lot J3) : drapeau /etc/yaor/greeter.
+
+    Restart de session avec le drapeau : YAOR_GREETER=1 (script
+    yaor-session) → le compositor ne lance QUE yaor-greeter (porte
+    d'entrée de la session), pas les surfaces du profil. Sans drapeau :
+    session directe (autologin — défaut jusqu'à J4).
+    """
+    details = []
+    ok = True
+    # Avec drapeau : mode greeter.
+    ser_cmd("touch /etc/yaor/greeter && systemctl stop yaor-session", 3)
+    time.sleep(3)
+    ser_cmd("systemctl start yaor-session", 2)
+    if not _wait_running("yaor-greeter", 45):
+        ok = False
+        details.append("yaor-greeter non lancé avec le drapeau /etc/yaor/greeter")
+    else:
+        time.sleep(2)
+        # Le greeter est le SEUL client : surfaces du profil absentes.
+        for p in ["yaor-panel", "yaor-desktop", "yaor-notifyd"]:
+            if running(p):
+                ok = False
+                details.append(f"{p} devrait être absent en mode greeter")
+        # Capture de revue pour le porteur (fenêtre centrée sur le fond).
+        screendump("e2e-greeter", wait=1.5)
+    # Sans drapeau : session directe restaurée (défaut autologin).
+    ser_cmd("rm -f /etc/yaor/greeter && systemctl stop yaor-session", 3)
+    time.sleep(3)
+    ser_cmd("systemctl start yaor-session", 2)
+    if not wait_session(timeout=60):
+        ok = False
+        details.append("session directe non restaurée après retrait du drapeau")
+    record("T8 mode greeter", ok,
+           "; ".join(details) or "drapeau → yaor-greeter seul client ; sans drapeau → session directe")
+
+
 # ---------------------------------------------------------------------------
 # Principal
 # ---------------------------------------------------------------------------
@@ -448,6 +600,9 @@ def main():
     t3_themes()
     t4_notification()
     t6_apps()
+    # Lot J3 : verrouillage — thème glass-braise + Caméléon coupé par T3
+    # (fond de panneau #0B0B0F, contrôle pixel de l'écran de verrou).
+    t7_verrouillage()
     # captures de revue pour le porteur (thème Papier + profils) ; Caméléon
     # reste coupé jusqu'ici par T3, ce qui rend le préset Papier visible.
     ser_cmd(f"{YAOR_HOME} yaor-ctl theme set papier", 2)
@@ -457,6 +612,8 @@ def main():
     time.sleep(1.5)
     ser_cmd(f"{YAOR_HOME} yaor-ctl chameleon on", 2)
     time.sleep(1.5)
+    # Lot J3 : mode greeter — en dernier (deux restarts de session).
+    t8_greeter()
 
     passed = sum(1 for _, ok, _ in _results if ok)
     total = len(_results)

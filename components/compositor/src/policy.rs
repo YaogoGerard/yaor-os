@@ -858,6 +858,9 @@ pub enum Action {
     WorkspaceSend(usize),
     /// Lance un outil de bureau v0.7 (client layer-shell).
     Tool(Tool),
+    /// Verrouille la session (lot J3) : client `yaor-lock`
+    /// (ext-session-lock-v1) via le slot dédié du lanceur.
+    Lock,
 }
 
 /// Outils de bureau lancés par raccourci (v0.7).
@@ -912,6 +915,7 @@ pub fn find_action(mods: &ModifiersState, raw: Keysym, modified: Keysym) -> Opti
         (&cfg.keys.alt_tab, Action::Tool(Tool::AltTab)),
         (&cfg.keys.alt_tab_prev, Action::Tool(Tool::AltTabPrev)),
         (&cfg.keys.palette, Action::Tool(Tool::Palette)),
+        (&cfg.keys.lock, Action::Lock),
     ];
     // Espaces de travail (étape 3) : bascule Mod+N, envoi Mod+Shift+N.
     // Indice hors bornes (config plus longue que WORKSPACE_COUNT) :
@@ -976,8 +980,10 @@ pub fn parse_shortcut(spec: &str) -> Option<(ModifiersState, Keysym)> {
 }
 
 /// Modificateurs attendus == pressés (les verrous num/CapsLk ignorés :
-/// l'état pertinent est ctrl/alt/shift/logo).
-fn mods_match(expected: ModifiersState, actual: &ModifiersState) -> bool {
+/// l'état pertinent est ctrl/alt/shift/logo). Publique au crate : le
+/// raccourci de déverrouillage d'urgence (lot J3, `crate::lock`)
+/// l'applique de la même façon.
+pub(crate) fn mods_match(expected: ModifiersState, actual: &ModifiersState) -> bool {
     expected.ctrl == actual.ctrl
         && expected.alt == actual.alt
         && expected.shift == actual.shift
@@ -1046,6 +1052,12 @@ pub fn run_action(state: &mut Yaor, action: Action) {
                     let _ = x11.close();
                 }
             }
+        }
+        Action::Lock => {
+            // Lot J3 : le client de verrou est lancé par le slot dédié
+            // du lanceur (pas de doublon si un verrou est déjà en cours
+            // — les déclencheurs peuvent se succéder).
+            crate::lock::request_lock(state);
         }
         Action::Minimize => minimize_toggle(state),
         Action::Workspace(idx) => switch_workspace(state, idx),
