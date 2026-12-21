@@ -162,8 +162,8 @@ les trois profils) :
   annulation (~4 s, plus d'orphelins), délai 180 s (nettoyage complet,
   agent vivant), ré-authentification après délai, ré-enregistrements
   polkitd ×4, `chpasswd`/`passwd` yescrypt. Hôte : 25 tests
-  `yaor-polkit-agent` + 21 `yaor-auth` verts. E2E 7/7 : en attente de la
-  reconstruction de l'ISO finale (rapport § 4i).
+  `yaor-polkit-agent` + 21 `yaor-auth` verts. Puis **E2E 7/7 + battery
+  complète sur l'ISO finale** `1417b8cf…` (rapport § 4i).
 
 ## Conséquences
 
@@ -181,8 +181,9 @@ les trois profils) :
   session `yaor` (rapport § 4h de `docs/06-testing/03-test-report.md`, ISO
   desktop `fb0d3a44…`) ; ADR-014 complété (note).
 - **Suivi J1 (21/12/2026) :** agent polkit `yaor-polkit-agent`
-  **implémenté et validé en QEMU** (hot-swap binaire + PAM sur l'ISO J1 —
-  rapport § 4i) ; E2E 7/7 en attente de la reconstruction de l'ISO finale.
+  **implémenté et validé en QEMU** — hot-swap (débogage, deux correctifs)
+  puis **E2E 7/7 + battery complète sur l'ISO finale** `1417b8cf…`
+  (commit `32e467c`, rapport § 4i).
   Prochain lot : J4 (`yaor-lock`, `yaor-sessiond` + greeter —
   l'authentification PAM réelle via `yaor-auth` sera validée là, le compte
   `yaor` étant verrouillé par conception en J0/J1).

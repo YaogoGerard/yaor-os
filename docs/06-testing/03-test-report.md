@@ -391,10 +391,18 @@ dialogue yaor-app (self-spawn `--prompt`), relais à canal fusionné, délai
 | `cargo test -p yaor-auth --offline` | **PASS** — 21 tests lib (refactor `tty`), FDI ignoré par défaut |
 | Build release hors-ligne (rootfs de référence) | **PASS** — zéro warning |
 
-**Validation QEMU** (ISO desktop J1 du 21/12/2026 ; binaire agent + fichiers
-PAM posés par hot-swap `sr1` — l'overlay de test étant éphémère, le compte
-`yaor` re-verrouillé à chaque relance, mot de passe `yaor2026` reposé par
-`chpasswd` corrigé) :
+**Validation QEMU** — deux étapes, dans l'ordre chronologique. (a)
+**Développement** par hot-swap : binaire agent + fichiers PAM posés sur
+`sr1` de l'ISO J1 — l'overlay de test étant éphémère, le compte `yaor`
+re-verrouillé à chaque relance, mot de passe `yaor2026` reposé par le
+`chpasswd` corrigé. (b) **ISO finale** reconstruite le 21/12/2026 à partir
+du commit `32e467c` (SHA-256
+`1417b8cf5c38bd2057116fbb8742268694420ff2f592dbc72078b5a142074fc0`) —
+E2E et battery rejoués dessus, sans hot-swap. Le binaire livré (compilé
+en chroot) diffère octet à octet du build hôte (toolchain) : la battery
+(b) porte sur le binaire **de l'image**.
+
+Étape (a) — hot-swap (ISO J1, débogage et correctifs) :
 
 | Test | Résultat |
 |---|---|
@@ -405,6 +413,19 @@ PAM posés par hot-swap `sr1` — l'overlay de test étant éphémère, le compt
 | T5 ré-authentification après délai | **PASS** — `tmpauthz0` (« successfully authenticated ») |
 | T6 surveillant polkitd | **PASS** — restart ×4 : « polkitd a quitté le bus » → « réapparu — agent ré-enregistré », auth immédiate après chaque restart |
 | T7 `chpasswd` / `passwd` (pile PAM corrigée) | **PASS** — rc=0, hash yescrypt `$y$j9T$…`, compte déverrouillé |
+
+Étape (b) — ISO finale `1417b8cf…` (21/12/2026, 05:24) :
+
+| Test | Résultat |
+|---|---|
+| E2E (`qa/e2e-suite.py`) | **PASS — 7/7** : processus session, profils classic↔macos↔tiling, thèmes Papier↔Braise, notification → historique, rendus classic/papier, lancement apps |
+| B1 `chpasswd` (compte verrouillé par design) | **PASS** — rc=0, hash yescrypt `$y$j9T$…` |
+| B2 authentification bout en bout | **PASS** — `tmpauthz0`, « successfully authenticated as unix-user:yaor » |
+| B3 annulation (Échap) | **PASS** — réponse en ~4 s, helper + invite tués (aucun orphelin) |
+| B4 délai 180 s | **PASS** — `false/false` rendu à 182 s, nettoyage complet, agent vivant |
+| B5 ré-authentification après délai | **PASS** — `tmpauthz0` |
+| Surveillant polkitd | **PASS** — restarts : « réapparu — agent ré-enregistré » |
+| polkitd activé par l'agent | **PASS** — dbus : « Activating via systemd: … requested by … yaor-polkit-agent » (l'enregistrement démarre polkitd à la demande) |
 
 **Débogage consigné** : les « authentication failure » de la séance
 précédente venaient du compte **verrouillé** (`!`) — l'overlay de test étant
@@ -427,16 +448,18 @@ Deux vrais bugs corrigés dans la foulée :
    nettoyage ferme stdin (`drop`), l'invite reçoit Eof et se ferme.
 
 **Captures** : `build/e2e/j1-dialogue.ppm` (dialogue d'authentification,
-T2) — revue visuelle du porteur en attente.
+étape a/T2) ; `build/e2e/e2e-classic.ppm` + `build/e2e/e2e-papier.ppm`
+(E2E, ISO finale) — revue visuelle du porteur en attente.
 
-**Non couvert par cette campagne** : E2E 7/7 sur l'ISO J1 **finale**
-(reconstruction en attente — `scripts/build.sh` requiere le sudo du
-porteur) ; le flux udisks réel (client de montage) — l'action
-`org.freedesktop.udisks2.filesystem-mount` est déclenchée par `gdbus` ;
-le retry sur mot de passe faux (limite v1 documentée : le dialogue se
-ferme) ; le hazard amont `push_subject` de polkit 124 (abort sur sujet
-`unix-session` + action enregistrée — sans effet sur le flux udisks réel,
-sujet `system-bus-name` ; décision patch reportée au porteur).
+**Non couvert par cette campagne** : le flux udisks réel (client de
+montage) — l'action `org.freedesktop.udisks2.filesystem-mount` est
+déclenchée par `gdbus` ; le retry sur mot de passe faux (limite v1
+documentée : le dialogue se ferme) ; le hazard amont `push_subject` de
+polkit 124 (abort sur sujet `unix-session` + action enregistrée — sans
+effet sur le flux udisks réel, sujet `system-bus-name` ; décision patch
+reportée au porteur) ; l'authentification via `yaor-auth` elle-même
+(J4 — `yaor-lock`, greeter ; le compte `yaor` reste verrouillé par
+design dans l'image).
 
 ## 5. Écarts connus
 
@@ -500,8 +523,8 @@ sujet `system-bus-name` ; décision patch reportée au porteur).
   slot `agent` du lanceur) ; correctifs PAM (`system-password` épurée,
   `/etc/pam.d/*` shadow réécrits) et du deadlock annulation/délai ; hôte :
   25 tests `yaor-polkit-agent` + 21 `yaor-auth` verts ; QEMU : 7 flux
-  validés par hot-swap binaire (§ 4i) ; E2E 7/7 en attente de la
-  reconstruction de l'ISO finale.
+  validés par hot-swap puis **E2E 7/7 + battery complète sur l'ISO
+  finale** `1417b8cf…` (commit `32e467c`, § 4i).
 - J0 (20/12/2026) : session utilisateur (compte `yaor` UID 1000, PAM
   dédiée, seatd, linger) + crate `yaor-auth` + retrait de Rio/Luciole
   (build, manifeste, rootfs purgé, garde-fous) ; hôte : 53 suites vertes
