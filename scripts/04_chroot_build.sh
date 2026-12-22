@@ -1160,10 +1160,18 @@ phase_NetworkManager() {
     #     (nmtui exigerait libnewt, absent) ;
     #   -Dclat=false : CLAT (transition IPv6) exige libbpf >= 1.3 (absent) ;
     #   -Dlibaudit=no : le support audit (combo, défaut « yes ») exige libaudit
-    #     (absent).
-    # Les asserts restants de meson.build sont satisfaits (systemd/libsystemd/
-    # dbus/libndp/glib/polkit trouvés) ou désactivés par les options ci-dessus.
-    run chroot_run "rm -rf '$d/build' && cd '$d' && meson setup build --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dtests=no -Ddocs=false -Dintrospection=false -Dvapi=false -Dcrypto=null -Dlibpsl=false -Dteamdctl=false -Dselinux=false -Dovs=false -Dnmtui=false -Dclat=false -Dlibaudit=no"
+    #     (absent) ;
+    #   -Dppp=false : le support PPP/PPPoE (défaut true) exige pppd.h (absent) ;
+    #   -Dmodem_manager=false : l'interface ModemManager1 (défaut true) exige
+    #     mm-glib (dépendance DURE, absent — le WWAN cellulaire est hors J4) ;
+    #   -Dnm_cloud_setup=false : nm-cloud-setup (défaut true) exige jansson
+    #     (absent — la config cloud automatique est hors J4).
+    # Le reste est satisfait ou désactivé : ovs=false (jansson), nmtui=false
+    # (libnewt/slang), introspection/vapi=false, crypto=null (nss/gnutls),
+    # selinux=false ; concheck (libcurl présent), nbft (libnvme présent), nmcli
+    # (readline présent), rc-manager=défaut « auto », dhcp=défaut « internal »
+    # (client intégré), bluez5_dun=false, wifi backend=wpa_supplicant.
+    run chroot_run "rm -rf '$d/build' && cd '$d' && meson setup build --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dtests=no -Ddocs=false -Dintrospection=false -Dvapi=false -Dcrypto=null -Dlibpsl=false -Dteamdctl=false -Dselinux=false -Dovs=false -Dnmtui=false -Dclat=false -Dlibaudit=no -Dppp=false -Dmodem_manager=false -Dnm_cloud_setup=false"
     log "compilation NetworkManager"
     run chroot_run "cd '$d' && ninja -C build"
     log "installation NetworkManager"
