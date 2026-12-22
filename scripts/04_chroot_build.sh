@@ -1137,7 +1137,11 @@ phase_wireguard_tools() {
 # NetworkManager : gestionnaire réseau unique (ADR-036 D1). Backend Wi-Fi
 # wpa_supplicant (D2) ; DNS via systemd-resolved (conservé) ; secrets Wi-Fi en
 # system-connections (D3) ; plugin VPN WireGuard (D5, via wg + module noyau).
-phase_networkmanager() {
+# Nom de fonction en cas exacte : run_phase dérive `phase_<entrée>` en
+# remplaçant seulement les tirets (pas la casse) — l'entrée d'ALL_PHASES est
+# « NetworkManager » (nom canonique du paquet, majuscules), d'où
+# `phase_NetworkManager` (et non `phase_networkmanager`).
+phase_NetworkManager() {
     require_archive NetworkManager
     local d; d="$(ci_work NetworkManager)"
     log "configure NetworkManager (meson)"
