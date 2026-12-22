@@ -1,0 +1,18 @@
+# yaor-sessiond — cycle de vie du trousseau de la session (J4, ADR-036 D4).
+#
+# Démon utilisateur minimal : le greeter ouvre le trousseau à la connexion
+# (J3), ce démon le verrouille à la suspension et à la fin de session.
+# Dépendance unique : le bus D-Bus de session (zbus, déjà vendue) plus
+# libc pour les signaux de fin de session.
+[package]
+name = "yaor-sessiond"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies.zbus]
+version = "5"
+
+[dependencies.libc]
+version = "0.2"

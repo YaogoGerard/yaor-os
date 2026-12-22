@@ -3042,6 +3042,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "yaor-sessiond"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "zbus",
+]
+
+[[package]]
 name = "yaor-settings"
 version = "0.2.0"
 dependencies = [
