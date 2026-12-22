@@ -1153,8 +1153,12 @@ phase_NetworkManager() {
     #     OpenSSL, Ethernet et WireGuard n'exigent pas de crypto NM) ;
     #   -Dlibpsl=false, -Dteamdctl=false : dépendances hors image, fonctions
     #     non utilisées (teamdctl exigerait jansson + libteamdctl) ;
-    #   -Dtests/-Ddocs/-Dintrospection/-Dvapi : hors image.
-    run chroot_run "rm -rf '$d/build' && cd '$d' && meson setup build --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dtests=false -Ddocs=false -Dintrospection=disabled -Dvapi=disabled -Dcrypto=null -Dlibpsl=false -Dteamdctl=false"
+    #   -Dtests=no (COMBO yes/no/root — pas « false »), -Dintrospection=false
+    #     (BOOLEAN — pas « disabled »), -Dvapi=false (COMBO auto/true/false),
+    #     -Ddocs=false (BOOLEAN) : outils de build/tests/docs hors image ;
+    #   -Dselinux=false, -Dovs=false, -Dnmtui=false : fonctions hors image
+    #     (nmtui exigerait libnewt, absent).
+    run chroot_run "rm -rf '$d/build' && cd '$d' && meson setup build --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dtests=no -Ddocs=false -Dintrospection=false -Dvapi=false -Dcrypto=null -Dlibpsl=false -Dteamdctl=false -Dselinux=false -Dovs=false -Dnmtui=false"
     log "compilation NetworkManager"
     run chroot_run "cd '$d' && ninja -C build"
     log "installation NetworkManager"
