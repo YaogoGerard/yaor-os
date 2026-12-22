@@ -265,6 +265,12 @@ struct Shell<A: App> {
     sizes: Sizes,
     first_configure: bool,
     exit: bool,
+    /// Un déverrouillage de session a été demandé (mode session_lock) —
+    /// la sortie fera un aller-retour `roundtrip()` pour que le
+    /// compositor traite `unlock_and_destroy` AVANT la fermeture de la
+    /// connexion (motif de l'exemple sctk `session_lock` : sans cela la
+    /// déconnexion peut jeter la requête en vol — lot J3).
+    unlocked: bool,
     mods: Modifiers,
     ptr: (i32, i32),
     repeat: Option<(Keysym, KeyInput, Instant)>,
@@ -368,6 +374,10 @@ impl<A: App + 'static> Shell<A> {
         if r.unlock {
             // Déverrouillage de la session (mode session_lock) : taken()
             // évite un second destroy ; l'évènement finished() suivra.
+            // `unlocked` déclenchera le roundtrip de synchronisation à la
+            // sortie (voir plus bas) — le compositor doit traiter
+            // `unlock_and_destroy` avant la fermeture de la connexion.
+            self.unlocked = true;
             if let Some(lock) = self.lock.take() {
                 lock.unlock();
             }
@@ -375,7 +385,10 @@ impl<A: App + 'static> Shell<A> {
         if r.quit {
             self.exit = true;
         }
-        if r.redraw {
+        // Pas de redessin quand on déverrouille : la surface de verrou
+        // est en train de mourir (unlock_and_destroy) — un commit dessus
+        // viserait un objet détruit côté serveur (erreur protocole).
+        if r.redraw && !r.unlock {
             self.draw();
         }
     }
@@ -774,6 +787,7 @@ pub fn run<A: App + 'static>(app: A) -> std::process::ExitCode {
         sizes,
         first_configure: true,
         exit: false,
+        unlocked: false,
         mods: Modifiers::default(),
         ptr: (0, 0),
         repeat: None,
@@ -858,13 +872,30 @@ pub fn run<A: App + 'static>(app: A) -> std::process::ExitCode {
             }
         }
     }
-    // Flush final : les requêtes en attente doivent atteindre le
-    // compositor avant la sortie — c'est le cas du déverrouillage de
-    // session (`unlock_and_destroy` mis en file par `apply()` sur le
-    // chemin du tick, résultat PAM) : sans lui, la session resterait
-    // verrouillée et la mort du client ne serait rattrapée que par la
-    // garde anti-session figée du compositor (lot J3).
-    let _ = conn.flush();
+    // Sortie : les requêtes en attente doivent être TRAITÉES par le
+    // compositor avant la fermeture de la connexion.
+    //
+    // Déverrouillage de session (mode session_lock, lot J3) :
+    // `unlock_and_destroy` est mis en file par `apply()` (résultat PAM,
+    // chemin du tick). Un simple `flush()` le transmet mais ne garantit
+    // pas son traitement : le client peut fermer la connexion avant que
+    // le compositor ne l'ait lue — la déconnexion jette alors la requête
+    // en vol et la session resterait verrouillée (rattrapée seulement
+    // par la garde anti-session figée). Le motif de l'exemple sctk
+    // `session_lock` est explicite : `roundtrip()` — un `wl_display.sync`
+    // dont le callback du serveur n'arrive qu'APRÈS le traitement, par
+    // ordre, de tout ce qui précède. On synchronise donc la connexion
+    // (aller-retour bloquant, quelques millisecondes) avant d'éteindre.
+    // Les autres apps : simple flush (aucune requête critique à
+    // synchroniser — pas de changement de comportement).
+    if sh.unlocked {
+        // Résultat ignoré sciemment : une connexion déjà rompue rend
+        // roundtrip() en erreur, sans que la sortie doive pour autant
+        // échouer (la garde anti-session du compositor prend le relais).
+        let _ = conn.roundtrip();
+    } else {
+        let _ = conn.flush();
+    }
     std::process::ExitCode::SUCCESS
 }
 

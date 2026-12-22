@@ -137,7 +137,9 @@ impl App for LockDialog {
                         self.checking = false;
                         // Déverrouille + sort ; l'évènement finished
                         // suivra (ou le processus sera déjà quitte — les
-                        // deux sont sains).
+                        // deux sont sains). Le roundtrip de synchronisation
+                        // (yaor-app) garantit que le compositor traite
+                        // `unlock_and_destroy` avant la fermeture.
                         return Reply { unlock: true, quit: true, redraw: true, ..Default::default() };
                     }
                     Ok(Err(failure)) => {

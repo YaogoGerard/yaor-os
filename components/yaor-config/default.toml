@@ -64,6 +64,24 @@ alt_tab = "Alt+Tab"         # sélecteur ; la sélection est validée au relâch
 alt_tab_prev = "Alt+Shift+Tab"
 palette = "Mod+k"           # palette de commandes : ruban 560 en haut (tiling/03)
 
+# Verrouillage de session (lot J3) : pose l'écran de verrou
+# (yaor-lock, ext-session-lock-v1). Le déverrouillage D'URGENCE est
+# intercepté par le compositor MÊME quand la session est verrouillée
+# (le client de verrou ne le reçoit jamais) — porte de sortie du client
+# mort verrouillé et du mot de passe oublié, SANS authentification
+# (ADR-035, J3 ; révisable J4). `yaor-ctl lock` verrouille aussi
+# (fichier trigger + SIGHUP).
+lock = "Mod+l"
+unlock = "Mod+Shift+l"
+
+# Session (lot J3) : verrouillage automatique par inactivité —
+# désactivé par défaut (un verrou survenu sans demande est une
+# surprise). Les inhibiteurs idle-inhibit-v1 (vidéo, présentation)
+# suspendent le décompte ; toute entrée le réarme.
+[session]
+idle_lock = false           # true : verrouillage automatique
+idle_lock_after = 600       # inactivité (secondes) avant verrouillage
+
 # Fond d'écran réel (1e.fond) : image fournie, couvre tout l'écran.
 # Chemin vide = dégradé procédural aux couleurs de l'accent.
 [wallpaper]

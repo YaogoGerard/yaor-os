@@ -129,6 +129,7 @@ impl SessionLockHandler for Yaor {
     }
 
     fn unlock(&mut self) {
+        tracing::info!("verrou : déverrouillage propre reçu (unlock_and_destroy du client)");
         self.locked = false;
         self.lock_surfaces.clear();
         // Le focus clavier reste sur la surface de verrou (en train de

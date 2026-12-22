@@ -667,6 +667,10 @@ pub fn run_udev() {
     // Boucle principale (anvil : dispatch 16 ms puis refresh + flush).
     // `STOP_REQUESTED` permet un arrêt propre sur SIGTERM/SIGINT.
     let mut last_reap = std::time::Instant::now();
+    // Délai de grâce de la garde anti-session figée (lot J3) : voir plus
+    // bas — laisse au dispatch le loisir de traiter un `unlock_and_destroy`
+    // en vol quand le client de verrou meurt juste après l'avoir émis.
+    let mut lock_grace_until: Option<std::time::Instant> = None;
     while state.running.load(Ordering::SeqCst) && !STOP_REQUESTED.load(Ordering::SeqCst) {
         let result = event_loop.dispatch(Some(Duration::from_millis(16)), &mut state);
         if result.is_err() {
@@ -716,11 +720,38 @@ pub fn run_udev() {
             // mort verrouillé laisserait la session sans issue (smithay
             // ne déverrouille pas un client mort ; le raccourci
             // d'urgence Mod+Shift+L en est la porte manuelle). Le slot
-            // du lanceur dit si le client vit : mort → déverrouillage
-            // forcé (mêmes étapes que l'urgence).
+            // du lanceur dit si le client vit.
+            //
+            // **Délai de grâce** : la garde sonde le *processus*, pas la
+            // connexion Wayland. Un client qui déverrouille proprement
+            // émet `unlock_and_destroy` (flush) puis meurt — la requête
+            // peut être en vol (buffer noyau, pas encore lue par le
+            // dispatch) au moment où la garde voit le processus mort.
+            // Forcer immédiatement volerait le déverrouillage propre
+            // (course entre process-mort et traitement-requête). On
+            // attend donc un bref délai : si le dispatch traite la requête
+            // (locked=false), la garde se réarme d'elle-même ; sinon
+            // (vrai crash, aucune requête) le déverrouillage forcé
+            // rattrape dans la foulée.
             if state.locked && state.launcher.lock_child_gone() {
-                tracing::warn!("verrou : client de verrou mort — déverrouillage forcé");
-                crate::lock::force_unlock(&mut state);
+                let now = std::time::Instant::now();
+                match lock_grace_until {
+                    None => {
+                        lock_grace_until = Some(now + Duration::from_millis(150));
+                    }
+                    Some(until) if now >= until => {
+                        tracing::warn!(
+                            "verrou : client de verrou mort (sans déverrouillage en vol) — déverrouillage forcé"
+                        );
+                        lock_grace_until = None;
+                        crate::lock::force_unlock(&mut state);
+                    }
+                    _ => {}
+                }
+            } else {
+                // Client vivant, ou déverrouillage propre traité : on
+                // efface la grâce (le prochain mort repartira proprement).
+                lock_grace_until = None;
             }
             display_handle.flush_clients().unwrap();
         }
