@@ -162,3 +162,34 @@ CONFIG_RTL8XXXU=m
 # générique : sans lui, la carte HDA n'est pas attachée et PipeWire ne
 # livre qu'un sink null (aucun son réellement rendu).
 CONFIG_SND_HDA_GENERIC=y
+
+# --- WireGuard (lot J4, ADR-036 — VPN, décision D5) --------------------------
+# Module WireGuard intégré au noyau (wg-quick(8) s'en sert ; pas de module à
+# charger au démarrage). OpenVPN/strongSwan sont au backlog (ADR-036).
+CONFIG_WIREGUARD=y
+
+# --- Bluetooth (lot J4, ADR-036 — décision D6) -------------------------------
+# Pile Bluetooth (bluetoothd, API D-Bus org.bluez). Les profils audio
+# (A2DP/HSP/HFP) relèvent du contrôle par flux/périphérique → lot J5.
+# CONFIG_BT_HCIVHCI=y : adaptateur HCI *virtuel* intégré — permet de valider
+# bluetoothd et l'appairement sous QEMU sans matériel Bluetooth.
+# Transports et pilotes constructeurs en MODULES (udev les charge selon le
+# matériel présent, comme le Wi-Fi — ADR-013/020) ; olddefconfig résout le
+# reste (symboles inconnus écartés).
+CONFIG_BT=y
+CONFIG_BT_BREDR=y
+CONFIG_BT_LE=y
+CONFIG_BT_RFCOMM=y
+CONFIG_BT_BNEP=y
+CONFIG_BT_HIDP=y
+CONFIG_BT_HCIVHCI=y
+CONFIG_BT_HCIBTUSB=m
+CONFIG_BT_HCIBTUSB_BCM=m
+CONFIG_BT_HCIBTUSB_RTL=m
+CONFIG_BT_HCIBTUSB_MTK=m
+CONFIG_BT_HCIUART=m
+CONFIG_BT_HCIUART_QCA=m
+CONFIG_BT_INTEL=m
+CONFIG_BT_BCM=m
+CONFIG_BT_MTK=m
+CONFIG_BT_QCA=m

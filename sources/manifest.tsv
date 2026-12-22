@@ -162,3 +162,8 @@ base	libcroco	0.6.13	https://download.gnome.org/sources/libcroco/0.6/libcroco-0.
 base	librsvg	2.40.23	https://gitlab.gnome.org/GNOME/librsvg/-/archive/librsvg-gtk-2.40.23/librsvg-librsvg-gtk-2.40.23.tar.gz	103e407bf99bceac90f39a04aa7b1599bdb98d220cc2aff75454d74230fe2905	librsvg-gtk-2.40.23.tar.gz
 base	scdoc	1.11.2	https://git.sr.ht/~sircmpwn/scdoc/archive/1.11.2.tar.gz	e9ff9981b5854301789a6778ee64ef1f6d1e5f4829a9dd3e58a9a63eacc2e6f0	scdoc-1.11.2.tar.gz
 base	pulseaudio	17.0	https://freedesktop.org/software/pulseaudio/releases/pulseaudio-17.0.tar.xz	053794d6671a3e397d849e478a80b82a63cb9d8ca296bd35b73317bb5ceb87b5	pulseaudio-17.0.tar.xz
+base	libnl	3.12.0	https://github.com/thom311/libnl/releases/download/libnl3_12_0/libnl-3.12.0.tar.gz	fc51ca7196f1a3f5fdf6ffd3864b50f4f9c02333be28be4eeca057e103c0dd18	
+base	wpa_supplicant	2.12.2	https://w1.fi/releases/wpa_supplicant-2.12.2.tar.gz	69355cba5418b1beefbb0ab1dee8516ad863b19abab942b22535b6cd113012c5	
+base	NetworkManager	1.58.1	https://gitlab.freedesktop.org/NetworkManager/NetworkManager/-/releases/1.58.1/downloads/NetworkManager-1.58.1.tar.xz	262864cfd198123d3e5dbe91937441b97ee9059d6d712e1a5bfbb1c54668d14d	
+base	bluez	5.88	https://www.kernel.org/pub/linux/bluetooth/bluez-5.88.tar.xz	6952c39eb5f8b0ee712cc50ab3bcff03be17c410dd97ca640f4849d9a1653ba3	
+base	wireguard-tools	1.0.20260223	https://git.zx2c4.com/wireguard-tools/snapshot/wireguard-tools-1.0.20260223.tar.xz	af459827b80bfd31b83b08077f4b5843acb7d18ad9a33a2ef532d3090f291fbf	
