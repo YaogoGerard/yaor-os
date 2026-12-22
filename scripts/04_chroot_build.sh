@@ -1192,10 +1192,13 @@ phase_bluez() {
     # AUTOTOOLS (configure.ac), pas meson. ell est EMBARQUE dans le tarball
     # (ell/) — --enable-external-ell reste off ; il n'est même pas exigé tant
     # que btpclient/mesh sont désactivés (défaut). readline (client
-    # bluetoothctl/hciconfig) est en place. ALSA/phonebook (libical) :
-    # conditionnels, coupés si absents — l'audio Bluetooth (A2DP/HSP/HFP) est
-    # du lot J5 (ADR-036 D6).
-    run chroot_run "cd '$d' && ./configure --prefix=/usr --libdir=/usr/lib --localstatedir=/var --with-udevdir=/usr/lib/udev --with-systemdsystemunitdir=/usr/lib/systemd/system --with-dbusconfdir=/etc/dbus-1/system.d"
+    # bluetoothctl/hciconfig) est en place. --disable-obex : le profil OBEX
+    # (échange d'objets — transfert de fichiers OPP, carnet d'adresses PBAP)
+    # exige libical (absent de l'image) ; le transfert OBEX n'est pas essentiel
+    # en J4 (incrément ultérieur si voulu — vendorer libical). L'audio
+    # Bluetooth (A2DP/HSP/HFP — profils intégrés, sans dépendance externe)
+    # reste compilé ; le routage par flux/périphérique = lot J5 (ADR-036 D6).
+    run chroot_run "cd '$d' && ./configure --prefix=/usr --libdir=/usr/lib --localstatedir=/var --with-udevdir=/usr/lib/udev --with-systemdsystemunitdir=/usr/lib/systemd/system --with-dbusconfdir=/etc/dbus-1/system.d --disable-obex"
     log "compilation bluez"
     run chroot_run "cd '$d' && make -j$JOBS"
     log "installation bluez"
