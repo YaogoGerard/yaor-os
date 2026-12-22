@@ -16,6 +16,10 @@ couleurs). Vérifie que les WORKFLOWS utilisateur fonctionnent :
                              déverrouillage d'urgence Mod+Shift+L du compositor)
   T8 mode greeter (J3)      (drapeau /etc/yaor/greeter → yaor-greeter seul client ;
                              succès → done + bureau ; sans drapeau → session directe)
+  T9 réseau (J4)            (NetworkManager actif, Ethernet DHCP, DNS resolved,
+                             iwd/networkd retirés, wg présent — ADR-036 D1/D5)
+  T10 bluetooth (J4)       (bluetoothd actif, org.bluez sur le bus système ;
+                             QEMU n'émule pas d'adaptateur — ADR-036 D6)
 
 Sortie : une ligne PASS/FAIL par test + récap ; code 0 si tout passe.
 Usage : e2e-suite.py <ser-socket> <mon-socket> <outdir>
@@ -493,6 +497,80 @@ def _send_keys(keys, wait=0.3):
         mon(f"sendkey {combo}", wait)
 
 
+def t9_reseau():
+    """T9 — réseau (J4, ADR-036) : NetworkManager gestionnaire unique."""
+    details = []
+    ok = True
+    out = ser_cmd("systemctl is-active NetworkManager", 4)
+    if "active" not in out:
+        ok = False
+        details.append("NetworkManager inactif")
+    # Ethernet DHCP par NetworkManager (QEMU : virtio-net user-mode).
+    devs = ser_cmd("nmcli -t -f DEVICE,TYPE,STATE device", 5)
+    if ":ethernet:connected" not in devs:
+        ok = False
+        details.append("Ethernet non connecté: " + devs.replace("\n", "|"))
+    # D1 : systemd-networkd et iwd sont retirés — un seul démon réseau.
+    actifs = ser_cmd(
+        "systemctl is-active systemd-networkd iwd 2>&1 | grep -cx active || true", 5
+    )
+    if actifs.strip() not in ("0", ""):
+        ok = False
+        details.append(f"networkd/iwd encore actifs ({actifs.strip()})")
+    # DNS : systemd-resolved conservé comme backend de NM.
+    res = ser_cmd("systemctl is-active systemd-resolved", 4)
+    if "active" not in res:
+        ok = False
+        details.append("systemd-resolved inactif")
+    stub = ser_cmd("readlink /etc/resolv.conf", 3)
+    if "stub-resolv" not in stub:
+        ok = False
+        details.append("resolv.conf pas sur le stub resolved: " + stub.strip())
+    # D5 : filaire WireGuard présent (module noyau + outils).
+    wg = ser_cmd("wg --version 2>&1", 4)
+    if "wireguard-tools" not in wg:
+        ok = False
+        details.append("wg absent")
+    record(
+        "T9 réseau NetworkManager",
+        ok,
+        "; ".join(details)
+        or "NM actif, Ethernet DHCP, resolved DNS, iwd/networkd retirés, wg présent",
+    )
+
+
+def t10_bluetooth():
+    """T10 — Bluetooth (J4, ADR-036 D6) : bluetoothd et son API D-Bus.
+
+    QEMU n'émule aucun adaptateur (`BT_HCIVHCI` ne crée rien au boot) : on
+    vérifie le démon et la présence du nom `org.bluez` sur le bus système,
+    pas un appairage.
+    """
+    details = []
+    ok = True
+    ser_cmd("systemctl start bluetooth", 8)
+    time.sleep(2)
+    out = ser_cmd("systemctl is-active bluetooth", 4)
+    if "active" not in out:
+        ok = False
+        details.append("bluetoothd inactif")
+    name = ser_cmd("busctl --system list 2>/dev/null | grep -c org.bluez || true", 5)
+    if name.strip() != "1":
+        ok = False
+        details.append(f"org.bluez absent du bus ({name.strip()})")
+    # L'interface D-Bus répond (adaptateur absent = réponse vide, pas d'erreur).
+    adapt = ser_cmd("busctl --system tree org.bluez 2>/dev/null | grep -c hci || true", 5)
+    if adapt.strip() not in ("0", "1"):
+        ok = False
+        details.append("arbre org.bluez illisible")
+    record(
+        "T10 bluetoothd",
+        ok,
+        "; ".join(details)
+        or "bluetoothd actif, org.bluez sur le bus (aucun adaptateur en QEMU)",
+    )
+
+
 def t7_verrouillage():
     """T7 — verrouillage de session (lot J3).
 
@@ -704,6 +782,10 @@ def main():
     t3_themes()
     t4_notification()
     t6_apps()
+    # Lot J4 : réseau (NetworkManager) et Bluetooth (bluetoothd) — sans effet
+    # sur la session, avant le verrouillage.
+    t9_reseau()
+    t10_bluetooth()
     # Lot J3 : verrouillage — thème glass-braise + Caméléon coupé par T3
     # (fond de panneau #0B0B0F, contrôle pixel de l'écran de verrou).
     t7_verrouillage()
