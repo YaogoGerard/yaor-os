@@ -1198,7 +1198,11 @@ phase_bluez() {
     # en J4 (incrément ultérieur si voulu — vendorer libical). L'audio
     # Bluetooth (A2DP/HSP/HFP — profils intégrés, sans dépendance externe)
     # reste compilé ; le routage par flux/périphérique = lot J5 (ADR-036 D6).
-    run chroot_run "cd '$d' && ./configure --prefix=/usr --libdir=/usr/lib --localstatedir=/var --with-udevdir=/usr/lib/udev --with-systemdsystemunitdir=/usr/lib/systemd/system --with-dbusconfdir=/etc/dbus-1/system.d --disable-obex"
+    # --disable-manpages : les man pages bluez sont générées depuis du
+    # reStructuredText via rst2man (docutils, absent du chroot) — on les écarte.
+    # Les man pages wg/wg-quick (pré-générées dans le tarball wireguard-tools)
+    # sont installées ; un incrément docutils ultérieur les rendrait si voulu.
+    run chroot_run "cd '$d' && ./configure --prefix=/usr --libdir=/usr/lib --localstatedir=/var --with-udevdir=/usr/lib/udev --with-systemdsystemunitdir=/usr/lib/systemd/system --with-dbusconfdir=/etc/dbus-1/system.d --disable-obex --disable-manpages"
     log "compilation bluez"
     run chroot_run "cd '$d' && make -j$JOBS"
     log "installation bluez"
