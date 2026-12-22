@@ -2576,10 +2576,14 @@ phase_configure_system() {
     # on l'active sans échec bloquant (l'activation D-Bus couvre le cas).
     chroot_run "systemctl enable NetworkManager.service"
     chroot_run "systemctl enable bluetooth.service 2>/dev/null || true"
-    # Retrait d'iwd du rootfs INCRÉMENTAL : les fichiers d'une build antérieure
-    # (binaire, unité, profils) persistent — on les retire pour un image propre
-    # (ADR-036 D1). networkd reste (paquet systemd) mais son unité est désactivée.
-    chroot_run "rm -f /usr/bin/iwd /usr/lib/systemd/system/iwd.service; rm -rf /var/lib/iwd"
+    # Retrait d'iwd et de ses configurations du rootfs INCRÉMENTAL : les
+    # fichiers d'une build antérieure persistent (binaire, unité, profils,
+    # /etc/iwd, configurations networkd /etc/systemd/network, service D-Bus
+    # net.connman.iwd) — on les retire pour une image propre (ADR-036 D1 :
+    # NM est le gestionnaire unique, iwd/networkd sont retirés). networkd
+    # reste (paquet systemd) mais son unité est désactivée ; NM gère le
+    # filaire comme le Wi-Fi (plus de /etc/systemd/network).
+    chroot_run "rm -f /usr/bin/iwd /usr/lib/systemd/system/iwd.service /usr/share/dbus-1/system-services/net.connman.iwd.service; rm -rf /var/lib/iwd /etc/iwd /etc/systemd/network"
 
     section "Activation des services (mode installé)"
     # yaor-slot.service (essai/retour arrière, avant sysinit) et

@@ -2,7 +2,8 @@
 
 Cette arborescence **reflète la racine du système** : chaque fichier placé sous
 `config/rootfs/` est installé au même chemin dans l'image. Par exemple,
-`config/rootfs/etc/iwd/main.conf` devient `/etc/iwd/main.conf`.
+`config/rootfs/usr/share/dbus-1/system.d/org.bluez.conf` devient
+`/usr/share/dbus-1/system.d/org.bluez.conf`.
 
 `usr/share/terminfo/x/xterm-256color` : entrée terminfo COMPILÉE (format
 terminfo = données indépendantes de l'architecture) pour `yaor-terminal`
@@ -17,10 +18,8 @@ configuration fournie par YAOR prime sur les fichiers par défaut des paquets.
 
 | Fichier | Rôle | Référence |
 |---|---|---|
-| `etc/systemd/network/20-wired.network` | DHCP sur le filaire (`systemd-networkd`) | ADR-013 |
-| `etc/systemd/network/25-wireless.network` | DHCP sur le Wi-Fi (`systemd-networkd`) | ADR-013 |
-| `etc/systemd/resolved.conf.d/yaor.conf` | pas de DNS de repli ni de DNSSEC | ADR-013 |
-| `etc/iwd/main.conf` | `iwd` limité à la couche 2 | ADR-013 |
+| `etc/systemd/resolved.conf.d/yaor.conf` | pas de DNS de repli ni de DNSSEC — `systemd-resolved` est le backend DNS de NetworkManager (`dns=systemd-resolved`) | ADR-013, ADR-036 |
+| `usr/share/dbus-1/system.d/org.bluez.conf` | politique D-Bus de `org.bluez` — bluez ne livre pas la sienne et le bus système refuse `own` par défaut (`<deny own="*"/>`) ; sans elle bluetoothd échoue au démarrage | ADR-036 (J4) |
 | `etc/pam.d/*` | chaînes PAM, dont `pam_systemd`, les services dédiés `yaor-auth` / `yaor-lock` / `yaor-login` ; réécritures de `chpasswd` / `newusers` / `chfn` / `chsh` (shadow installe « `password include system-auth` » — pile password vide, J1). **Pas de `systemd-user`** : la pile vendor `usr/lib/pam.d/systemd-user` (systemd) prime — celle de J0 omittaient `pam_systemd` (qui pose `$XDG_RUNTIME_DIR`) et cassait `user@<uid>` au boot ; supprimée en J2 | ADR-014, ADR-035 (J1/J2) |
 | `etc/systemd/system/seatd.service` | siège seatd (`-g seat`) pour le backend libseat de la session desktop | ADR-024, ADR-035 |
 | `etc/sudoers`, `etc/sudoers.d/00-wheel` | administration par le groupe `wheel` | ADR-012, ADR-014 |
@@ -36,13 +35,21 @@ configuration fournie par YAOR prime sur les fichiers par défaut des paquets.
 La phase de configuration système assure aussi ce qui n'est pas un simple
 fichier :
 
-- **activer les services** : `systemctl enable systemd-networkd
-  systemd-resolved iwd yaor-slot.service yaor-slot-confirm.service` ;
-  `dbus.socket` et `systemd-logind.service` n'ont pas de section `[Install]` :
-  leurs paquets les activent par des liens symboliques posés à l'installation ;
+- **activer les services (J4, ADR-036)** : `systemctl enable
+  NetworkManager.service` (strict — porte `[Install]`) et `bluetooth.service`
+  (non bloquant : l'activation D-Bus `org.bluez` couvre le cas), plus
+  `yaor-slot.service` / `yaor-slot-confirm.service`. `systemd-networkd` et
+  `iwd` sont **désactivés** — NetworkManager est le gestionnaire réseau
+  unique (REQ-SW-024) ; `dbus.socket` et `systemd-logind.service` n'ont pas
+  de section `[Install]` : leurs paquets les activent par des liens
+  symboliques posés à l'installation ;
+- **retirer iwd et ses configurations** du rootfs incrémental (binaire, unité,
+  `/var/lib/iwd`, `/etc/iwd`, configurations networkd `/etc/systemd/network`,
+  service D-Bus `net.connman.iwd`) — NetworkManager gère le filaire comme le
+  Wi-Fi (ADR-036 D1) ;
 - faire pointer **`/etc/resolv.conf`** vers
-  `/run/systemd/resolve/stub-resolv.conf` ;
-- créer le groupe **`wheel`** et le dossier **`/var/lib/iwd`** (profils Wi-Fi) ;
+  `/run/systemd/resolve/stub-resolv.conf` (NetworkManager y adosse son DNS) ;
+- créer le groupe **`wheel`** ;
 - créer le compte desktop **`yaor`** (UID 1000 figé, groupe primaire
   homonyme, membre de `wheel` + `audio`/`video`/`render`/`input` + `seat`,
   mot de passe verrouillé — la session graphique s'ouvre par `PAMName=`,
