@@ -98,13 +98,15 @@ ALL_PHASES=(
     # shadow (comptes et /etc/shadow) et sudo-rs (élévation, lié à libpam).
     dbus shadow sudo-rs
     # Réseau (ADR-013 → J4, ADR-036) : libnl (netlink — requis par
-    # NetworkManager et wpa_supplicant), libndp (Neighbor Discovery — dépendance
-    # dure de NM), wpa_supplicant (backend Wi-Fi de NM, D2), wireguard-tools
-    # (wg/wg-quick, D5) — après openssl/readline/dbus. iwd est RETIRÉ :
-    # NetworkManager devient le gestionnaire réseau unique (remplace networkd +
-    # iwd ; un seul démon, REQ-SW-024 — ADR-036 D1). linux-firmware fournit les
-    # microprogrammes des pilotes du noyau.
-    readline libnl libndp wpa_supplicant wireguard-tools linux-firmware
+    # NetworkManager et wpa_supplicant), autoconf/automake/libtool (outils de
+    # build — libndp, archive GitHub sans `configure` généré, exige autoreconf),
+    # libndp (Neighbor Discovery — dépendance dure de NM), wpa_supplicant
+    # (backend Wi-Fi de NM, D2), wireguard-tools (wg/wg-quick, D5) — après
+    # openssl/readline/dbus/perl. iwd est RETIRÉ : NetworkManager devient le
+    # gestionnaire réseau unique (remplace networkd + iwd ; un seul démon,
+    # REQ-SW-024 — ADR-036 D1). linux-firmware fournit les microprogrammes des
+    # pilotes du noyau.
+    readline libnl autoconf automake libtool libndp wpa_supplicant wireguard-tools linux-firmware
     # Lot stockage (1/3) : socle GLib et moteurs requis par polkit, libblockdev
     # et udisks. gettext fournit les outils (msgfmt) qu'ils exigent.
     gettext libffi glib libgudev duktape
@@ -1020,12 +1022,51 @@ phase_libnl() {
     run chroot_run "cd '$d' && make install"
 }
 
+# --- Autotools (outils de build, J4) : autoconf, automake, libtool ----------
+# libndp (archive GitHub d'un tag) ne fournit PAS de `configure` pré-généré
+# (contrairement aux tarballs de release : bluez, NM…) — son `autogen.sh`
+# exige `autoreconf`, donc autoconf + automake + libtool. Packages PURS
+# (perl/m4/shell, aucune compilation C) ; ils rejoignent les outils de build
+# déjà présents dans l'image (gcc/make/meson/ninja/cmake — image dev-friendly).
+# Bâtis AVANT libndp (voir ALL_PHASES). Trio stable et compatible entre lui.
+
+phase_autoconf() {
+    require_archive autoconf
+    local d; d="$(ci_work autoconf)"
+    log "installation autoconf"
+    run chroot_run "cd '$d' && ./configure --prefix=/usr"
+    run chroot_run "cd '$d' && make install"
+}
+
+phase_automake() {
+    require_archive automake
+    local d; d="$(ci_work automake)"
+    log "installation automake"
+    run chroot_run "cd '$d' && ./configure --prefix=/usr"
+    run chroot_run "cd '$d' && make install"
+}
+
+phase_libtool() {
+    require_archive libtool
+    local d; d="$(ci_work libtool)"
+    log "installation libtool"
+    run chroot_run "cd '$d' && ./configure --prefix=/usr"
+    run chroot_run "cd '$d' && make install"
+}
+
 # libndp : Neighbor Discovery Protocol (IPv6) — dépendance DURE de
 # NetworkManager (meson.build l.291, sans option pour la désactiver).
-# Bibliothèque C autonome (netlink brut, pas de libnl) ; autotools.
+# Bibliothèque C autonome (netlink brut, pas de libnl) ; autotools — son
+# `configure` n'est pas fourni (archive GitHub de tag) : `autoreconf` (les
+# trois phases ci-dessus) est lancé ici avant la compilation.
 phase_libndp() {
     require_archive libndp
     local d; d="$(ci_work libndp)"
+    # L'archive GitHub d'un tag ne contient pas `configure` : on le génère
+    # (autoreconf = autoconf + automake + libtool + m4, tous en place). C'est
+    # exactement ce que fait autogen.sh en amont.
+    log "generate libndp configure (autoreconf)"
+    run chroot_run "cd '$d' && autoreconf --force --install -I m4"
     log "configure libndp"
     run chroot_run "cd '$d' && ./configure --prefix=/usr --libdir=/usr/lib --disable-static"
     log "compilation libndp"
