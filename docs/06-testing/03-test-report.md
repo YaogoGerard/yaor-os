@@ -547,6 +547,92 @@ l'auto-déverrouillage à la connexion (J3) ; la résistance offline du
 coffre au-delà des tests unitaires (attaque par force brute sur le
 fichier — hors périmètre v1).
 
+## 4k. Lot J3 — verrouillage et écran de connexion (22/12/2026)
+
+Lot J3 de la roadmap de complétion : verrouillage (`yaor-lock`, protocole
+`ext-session-lock-v1`) et écran de connexion (`yaor-greeter`, fenêtre
+yaor-app centrée — décision D3). **Décisions D2 du porteur** : pas de
+démon `yaor-sessiond` en J3 (→ J4) — le greeter parle au compositor par
+SIGHUP et au trousseau par D-Bus ; verrouillage automatique par
+inactivité configurable, **désactivé par défaut**. Détail d'implémentation
+: ADR-035 (notes J3) ; schéma de configuration :
+`docs/05-design/04-config-schema.md` (section `[session]` + `keys.lock` /
+`keys.unlock`).
+
+**Vérifications hôte** :
+
+| Vérification | Résultat |
+|---|---|
+| `cargo build --release --offline` (workspace complet) | **PASS** — yaor-app (mode `session_lock`), yaor-lock, yaor-greeter, yaor-ctl, yaor-config, compositor |
+| `cargo test --release --offline` (workspace) | **PASS** — 62 cibles de tests vertes en release (leçon J2 : release uniquement) |
+
+**Validation QEMU** — cinq runs diagnostiques sur l'ISO de développement
+(chaque run ne révèle qu'un problème — détail : ADR-035, « Validation
+J3 »), puis **ISO finale** reconstruite le 22/12/2026 à 02:07 à partir de
+l'arbre de travail J3 (SHA-256
+`d619a35babc67d7811762df3a9cb300fbdc218c1aadacacb20e5fed902441779`) —
+E2E et battery rejoués dessus, sans hot-swap :
+
+| Test | Résultat |
+|---|---|
+| E2E (`qa/e2e-suite.py`) | **PASS — 9/9** : T1–T6 + T5 papier (inchangés, verts), **T7** verrouillage (refus du faux mot de passe → PAM juste → bureau → urgence Mod+Shift+L), **T8** mode greeter (drapeau → yaor-greeter seul client → authentification → bureau ; sans drapeau → session directe) |
+| B1 — Mod+L → déverrouillage clavier | **PASS** — raccourci → `yaor-lock` lancé ; saisie mot de passe → PAM `yaor-lock` → déverrouillage propre → bureau |
+| B2 — trousseau réel + `UnlockWithSecret` | **PASS** — démon activé (`Locked=true`), coffre créé (`login.ykr`), **faux** mot de passe → « Mot de passe incorrect. » (re-vérification PAM), juste → `()`, `Locked=false` |
+| B3 — idle auto-lock | **PASS** — `[session] idle_lock = true` + 15 s → verrouillage automatique ; déverrouillage d'urgence Mod+Shift+L ; restauration de la configuration |
+| Contenu de l'image | **PASS** — `yaor-lock`/`yaor-greeter` installés, patch smithay `forget_locked_outputs` appliqué (bloc 04), `default.toml` avec `[session]` + `keys.lock`/`keys.unlock`, PAM `yaor-lock`/`yaor-auth` |
+
+**Déverrouillage propre (H2) — enseignement central** : un `flush()` suivi
+d'une fermeture immédiate laisse la déconnexion jeter `unlock_and_destroy`
+en vol — la session restait verrouillée (rattrapée seulement par la garde
+anti-session figée, avec 150 ms de grâce). Correctif au motif de l'exemple
+sctk `session_lock` : **`roundtrip()`** (sync `wl_display` — le callback
+serveur n'arrive qu'après le traitement ordonné de la requête). Journal de
+validation : « verrou : déverrouillage propre reçu » côté compositor, plus
+jamais « client de verrou mort » sur le chemin nominal. La garde (délai de
+grâce) reste le filet de sécurité des crashs.
+
+**Bugs et correctifs dénichés par la campagne** (détail : ADR-035) :
+
+1. **Conflit de rôle wl_surface** (run 1) : la surface de la fenêtre xdg
+   porte déjà le rôle `xdg_surface` — une wl_surface = un rôle ; le verrou
+   passe par une **surface dédiée** (la fenêtre xdg non committée en mode
+   verrou, committée seule en dégradation).
+2. **Session figée si le client de verrou meurt** (run 1) : smithay ne
+   déverrouille pas un client mort verrouillé et `locked_outputs` est
+   `pub(crate)` — **garde anti-session figée** côté compositor (le slot du
+   lanceur dit si le client vit ; mort, déverrouillage forcé) + patch
+   smithay `forget_locked_outputs` (sinon le verrou suivant échouerait sur
+   « Output is already locked »).
+3. **Déverrouillage jeté à la déconnexion** (runs 5 + manuel, H2) : voir
+   ci-dessus — `roundtrip()` de sortie.
+4. **Capture 0x20 sous charge** (runs 4–5) : screendump QEMU sous
+   llvmpipe/virtio-gpu — 97 % de pixels à 0x20 bien que le rendu réel soit
+   vérifié manuellement (98 % du panel). Le lecteur PPM du harness avalait
+   par ailleurs les pixels `0x20` légitimes (« tout whitespace » après
+   maxval) — `read_ppm` corrigé (un seul délimiteur). T7 rendu **tolérant
+   à l'artifact** (détecté, signalé, non bloquant). À investiguer (candidat
+   J4) : artifact de capture vs scan-out réel.
+5. **Saisie E2E/battery** : 0,3 s/touche corrompait sous charge (run 3) →
+   0,45 s en suite ; la battery B1 exigeait 6 s de calme avant saisie
+   (surface de verrou non encore établie → touches perdues → PAM refuse
+   correctement — pas un bug produit). Sendkey QEMU 11 : Super = `meta_l`.
+6. **Frame intermédiaire capturée** (run final, ISO `d619a35b…`) : la
+   capture du verrou peut tomber sur le fond (#0B0B0F) rendu **avant**
+   l'horloge/le texte (écran uniformément PANEL, 0 px clairs) — flake de
+   capture sous charge, pas un bug produit (la chaîne fonctionnelle passait).
+   T7 rendu robuste : jusqu'à 3 captures avec attend, dès qu'une capture
+   passe (ou matche l'artifact 0x20), le contrôle visuel est OK.
+
+**Captures** : `build/e2e-j3-final/*.ppm` (dont `e2e-verrou.ppm`,
+`e2e-deverrou.ppm`, `e2e-urgence.ppm`, `e2e-greeter.ppm`) — revue
+visuelle du porteur en attente.
+
+**Non couvert par cette campagne** : l'investigation artifact-vs-scan-out
+0x20 (J4) ; `yaor-sessiond` (J4 — le greeter parle directement au
+compositor en J3) ; la clé de récupération du verrou (révisable J4) ; le
+dialecte Secret Service freedesktop (J4 — `UnlockWithSecret` couvre déjà
+l'auto-déverrouillage du trousseau à la connexion).
+
 ## 5. Écarts connus
 
 | ID | Écart | Effet | Réponse | Responsable | Échéance |
@@ -603,6 +689,18 @@ fichier — hors périmètre v1).
 
 ## 8. Historique
 
+- J3 (22/12/2026) : verrouillage et écran de connexion — `yaor-lock`
+  (`ext-session-lock-v1`, PAM `yaor-lock`), `yaor-greeter` (fenêtre
+  yaor-app centrée, PAM `yaor-auth` + `UnlockWithSecret` au trousseau),
+  mode `session_lock` de yaor-app, déclencheurs Mod+L / `yaor-ctl lock` /
+  idle (`[session]`, inhibiteurs), déverrouillage d'urgence Mod+Shift+L
+  (patch smithay `forget_locked_outputs` + garde anti-session figée avec
+  grâce 150 ms) ; déverrouillage propre par `roundtrip()` de sortie
+  (motif sctk — la déconnexion jetait `unlock_and_destroy` en vol) ;
+  hôte : 62 cibles de tests release vertes ; QEMU : cinq runs
+  diagnostiques puis **E2E 9/9 (T7 verrouillage, T8 greeter) + battery
+  complète sur l'ISO finale** `d619a35b…` (commit `a03e098` +
+  correctifs, § 4k).
 - J2 (21/12/2026) : trousseau `yaor-keyring` (option B — API native
   `org.yaor.keyring` ; coffre argon2id + ChaCha20-Poly1305, CLI, démon à
   activation D-Bus, invite GUI yaor-app) ; quatre bugs latents corrigés

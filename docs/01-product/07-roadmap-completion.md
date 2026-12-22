@@ -21,7 +21,7 @@ sont **réalignées** sur la numérotation canonique J1–J8 ci-dessous — J0
 | J0 | Socle session/PAM : compte `yaor` (UID 1000), PAM dédié, seatd, linger | ✅ livré 20/12/2026 (`1e7ae9a`, rapport § 4h) |
 | J1 | Agent polkit : `yaor-polkit-agent` (bus système, dialogue yaor-app, helper setuid, surveillant polkitd) | ✅ livré 21/12/2026 (`32e467c` + `ee1dd00`, rapport § 4i) |
 | J2 | Trousseau de clés : API native `org.yaor.keyring` (option B — dialecte Secret Service → J4) | ✅ livré 21/12/2026 (`96acbfa`, rapport § 4j) |
-| J3 | Verrouillage et écran de connexion | à venir |
+| J3 | Verrouillage et écran de connexion : `yaor-lock` (ext-session-lock-v1) + `yaor-greeter` | ✅ livré 22/12/2026 (`a03e098` + correctifs, rapport § 4k) |
 | J4 | Réseau : NetworkManager et Bluetooth | à venir |
 | J5 | Audio : contrôle PipeWire par application/périphérique | à venir |
 | J6 | Montage USB et corbeille (côté utilisateur) | à venir |
@@ -58,12 +58,31 @@ n'est dans l'image. Le trousseau :
 
 ### J3 — Verrouillage et écran de connexion
 
-`yaor-lock` sur `ext-session-lock-v1` + `ext-idle-notify-v1` (protocoles
-côté compositor déjà exposés — ADR-031), puis gestionnaire de connexion
-natif (`yaor-sessiond` + greeter) sur la pile `yaor-login` ;
-auto-déverrouillage du trousseau (J2) ; le mode autologin configurable
-(ADR-035 décision A) couvre le live et les bancs tant que J4 n'est pas
-livré.
+**Périmètre ajusté (décisions D2/D3 du porteur, 21/12 — ADR-035 notes
+J3)** : pas de démon `yaor-sessiond` en J3 (→ J4) ; le greeter parle au
+compositor par SIGHUP et au trousseau par D-Bus ; greeter = fenêtre
+yaor-app centrée ; verrouillage automatique par inactivité configurable,
+**désactivé par défaut**.
+
+- `yaor-app` gagne un mode `session_lock` (socle) ; `yaor-lock`
+  (écran de verrou : horloge, utilisateur, champ masqué) vérifie PAM
+  (`yaor-lock`, identité seule) sur fil dédié ;
+- déclencheurs : Mod+L, `yaor-ctl lock` (fichier trigger + SIGHUP),
+  inactivité (`[session] idle-lock`, `idle_lock_after` 600 s par défaut,
+  inhibiteurs `idle-inhibit-v1` respectés) — slot dédié du lanceur (pas
+  de doublon) ;
+- **déverrouillage d'urgence** Mod+Shift+L : intercepté par le
+  compositor même verrouillé, sans authentification (client de verrou
+  mort — smithay ne déverrouille pas —, mot de passe oublié) ; patch
+  smithay `forget_locked_outputs` (le protocole n'a pas de déverrouillage
+  serveur) ;
+- `yaor-greeter` : drapeau `/etc/yaor/greeter` → seul client de la
+  session (liste des utilisateurs uid ≥ 1000, PAM `yaor-auth`) ; succès →
+  fichier done + `UnlockWithSecret` au trousseau (**re-vérification PAM
+  obligatoire**) + SIGHUP → bureau. **Autologin reste le défaut jusqu'à
+  J4** ;
+- QA : E2E T7 (verrouillage complet + urgence) et T8 (mode greeter) ;
+  sendkey QEMU 11 : Super = `meta_l`.
 
 ### J4 — Réseau : NetworkManager et Bluetooth
 

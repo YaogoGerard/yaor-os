@@ -43,12 +43,20 @@ quit          = "Mod+Shift+E"      # arrêt propre (équivalent SIGTERM)
   v0.6/v0.7 (`minimize`, `workspace*`, `launcher`, `center`, `overview`, `alt_tab*`)
   le sont aussi — liste effective dans `components/yaor-config/default.toml`.
   Rebind vérifié à l'usage (t-yaor-config : close=Mod+X).
+- Verrouillage (lot J3) : `lock` (Mod+L) pose l'écran de verrou
+  (`yaor-lock`, ext-session-lock-v1) ; `unlock` (Mod+Shift+L) est le
+  déverrouillage D'URGENCE — intercepté par le compositor même session
+  verrouillée, sans authentification (client de verrou mort, mot de
+  passe oublié ; ADR-035, révisable J4). `yaor-ctl lock` verrouille
+  aussi (fichier trigger + SIGHUP).
 
 ## Sections livrées après v0.5
 
 `[profile]` (REQ-SW-007), `[dock]`, `[wallpaper]`, `[logo]`, `[theme]` (ADR-027/028,
-palette et jetons structurels : ADR-033) et `[clients]` (v0.8, ADR-030/031) sont
-désormais effectives. Le fichier unique
+palette et jetons structurels : ADR-033), `[clients]` (v0.8, ADR-030/031) et
+`[session]` (lot J3 : `idle_lock` — verrouillage automatique par inactivité,
+désactivé par défaut — et `idle_lock_after` en secondes) sont désormais
+effectives. Le fichier unique
 `desktop.toml` reste la règle : les fichiers séparés de la vue préliminaire
 (`theme.toml`, `windows.toml`, `launcher.toml`…) ne sont pas admis, et les sections
 inconnues sont ignorées. Les clés, bornes et valeurs d'usine font foi dans
