@@ -394,23 +394,23 @@ mod nm {
     }
 }
 
-/// Connexion D-Bus système partagée : zbus tient son fil de dispatch, et
-/// l'interface relit l'état toutes les quelques secondes — on ne rouvre pas
-/// une connexion à chaque lecture.
-fn nm_connection() -> Result<&'static zbus::blocking::Connection, String> {
+/// Connexion D-Bus système partagée (NetworkManager, BlueZ) : zbus tient son
+/// fil de dispatch et les interfaces relisent l'état à chaque action — on ne
+/// rouvre pas une connexion à chaque lecture.
+fn bus() -> Result<&'static zbus::blocking::Connection, String> {
     static CONN: std::sync::OnceLock<zbus::blocking::Connection> = std::sync::OnceLock::new();
     if let Some(conn) = CONN.get() {
         return Ok(conn);
     }
     let conn = zbus::blocking::Connection::system()
-        .map_err(|e| format!("NetworkManager injoignable : {e}"))?;
+        .map_err(|e| format!("bus système injoignable : {e}"))?;
     let _ = CONN.set(conn);
     CONN.get().ok_or_else(|| "connexion D-Bus indisponible".to_string())
 }
 
-/// Message d'erreur lisible : le texte D-Bus de NetworkManager d'abord
-/// (« Secrets were required… »), sinon le nom de l'erreur.
-fn nm_error(e: zbus::Error) -> String {
+/// Message d'erreur lisible : le texte D-Bus du service d'abord (« Secrets
+/// were required… »), sinon le nom de l'erreur.
+fn dbus_error(e: zbus::Error) -> String {
     match e {
         zbus::Error::MethodError(name, message, _) => message
             .map(|m| m.trim().to_string())
@@ -471,8 +471,8 @@ fn obj_path(path: &zbus::zvariant::OwnedObjectPath) -> Result<zbus::zvariant::Ob
 
 /// Chemin D-Bus du périphérique réseau nommé `iface`.
 fn device_path(conn: &zbus::blocking::Connection, iface: &str) -> Result<zbus::zvariant::OwnedObjectPath, String> {
-    let nm = nm::NetworkManagerProxy::new(conn).map_err(nm_error)?;
-    for path in nm.get_devices().map_err(nm_error)? {
+    let nm = nm::NetworkManagerProxy::new(conn).map_err(dbus_error)?;
+    for path in nm.get_devices().map_err(dbus_error)? {
         let Some(dev) = device_proxy(conn, &path) else {
             continue;
         };
@@ -491,14 +491,14 @@ fn active_ssid(
     let Some(wl) = wireless_proxy(conn, device) else {
         return Err("adaptateur sans interface Wireless".to_string());
     };
-    let ap = wl.active_access_point().map_err(nm_error)?;
+    let ap = wl.active_access_point().map_err(dbus_error)?;
     if ap.as_str() == "/" {
         return Ok(None);
     }
     let Some(ap) = access_point_proxy(conn, &ap) else {
         return Ok(None);
     };
-    let ssid = String::from_utf8_lossy(&ap.ssid().map_err(nm_error)?).into_owned();
+    let ssid = String::from_utf8_lossy(&ap.ssid().map_err(dbus_error)?).into_owned();
     Ok(if ssid.is_empty() { None } else { Some(ssid) })
 }
 
@@ -517,8 +517,8 @@ fn find_profile(
     conn: &zbus::blocking::Connection,
     ssid: &str,
 ) -> Result<Option<zbus::zvariant::OwnedObjectPath>, String> {
-    let settings = nm::SettingsProxy::new(conn).map_err(nm_error)?;
-    for path in settings.list_connections().map_err(nm_error)? {
+    let settings = nm::SettingsProxy::new(conn).map_err(dbus_error)?;
+    for path in settings.list_connections().map_err(dbus_error)? {
         let Some(profile) = connection_proxy(conn, &path) else {
             continue;
         };
@@ -619,7 +619,7 @@ struct NmWifi;
 
 impl WifiBackend for NmWifi {
     fn device(&self) -> Option<WifiDevice> {
-        let conn = nm_connection().ok()?;
+        let conn = bus().ok()?;
         let nm = nm::NetworkManagerProxy::new(conn).ok()?;
         let powered = nm.wireless_enabled().unwrap_or(true);
         for path in nm.get_devices().ok()? {
@@ -641,7 +641,7 @@ impl WifiBackend for NmWifi {
     }
 
     fn networks(&self, iface: &str, connected: Option<&str>) -> Vec<WifiNetwork> {
-        let Some(conn) = nm_connection().ok() else {
+        let Some(conn) = bus().ok() else {
             return Vec::new();
         };
         let Ok(device) = device_path(conn, iface) else {
@@ -689,7 +689,7 @@ impl WifiBackend for NmWifi {
     }
 
     fn scan(&self, iface: &str) -> Result<(), String> {
-        let conn = nm_connection()?;
+        let conn = bus()?;
         let device = device_path(conn, iface)?;
         let Some(wl) = wireless_proxy(conn, &device) else {
             return Err("adaptateur sans interface Wireless".to_string());
@@ -697,7 +697,7 @@ impl WifiBackend for NmWifi {
         match wl.request_scan(std::collections::HashMap::new()) {
             Ok(()) => Ok(()),
             Err(e) => {
-                let message = nm_error(e);
+                let message = dbus_error(e);
                 // Scan déjà en cours : rien à faire de plus.
                 if message.contains("not allowed immediately") {
                     Ok(())
@@ -709,46 +709,408 @@ impl WifiBackend for NmWifi {
     }
 
     fn connect(&self, iface: &str, ssid: &str, passphrase: Option<&str>) -> Result<(), String> {
-        let conn = nm_connection()?;
+        let conn = bus()?;
         let device = device_path(conn, iface)?;
         let dev = obj_path(&device)?;
         let root = zbus::zvariant::ObjectPath::try_from("/")
             .map_err(|e| format!("chemin D-Bus : {e}"))?;
-        let nm = nm::NetworkManagerProxy::new(conn).map_err(nm_error)?;
+        let nm = nm::NetworkManagerProxy::new(conn).map_err(dbus_error)?;
         if let Some(profile) = find_profile(conn, ssid)? {
             if let Some(passphrase) = passphrase {
                 let Some(connection) = connection_proxy(conn, &profile) else {
                     return Err(format!("profil « {ssid} » illisible"));
                 };
-                let mut settings = connection.get_settings().map_err(nm_error)?;
+                let mut settings = connection.get_settings().map_err(dbus_error)?;
                 let mut security = std::collections::HashMap::new();
                 security.insert("key-mgmt".to_string(), ov("wpa-psk"));
                 security.insert("psk".to_string(), ov(passphrase.to_string()));
                 settings.insert("802-11-wireless-security".to_string(), security);
-                connection.update(settings).map_err(nm_error)?;
+                connection.update(settings).map_err(dbus_error)?;
             }
             let existing = obj_path(&profile)?;
-            nm.activate_connection(&existing, &dev, &root).map_err(nm_error)?;
+            nm.activate_connection(&existing, &dev, &root).map_err(dbus_error)?;
             return Ok(());
         }
         nm.add_and_activate_connection(connection_settings(ssid, passphrase), &dev, &root)
-            .map_err(nm_error)?;
+            .map_err(dbus_error)?;
         Ok(())
     }
 
     fn disconnect(&self, iface: &str) -> Result<(), String> {
-        let conn = nm_connection()?;
+        let conn = bus()?;
         let device = device_path(conn, iface)?;
         let Some(dev) = device_proxy(conn, &device) else {
             return Err(format!("« {iface} » inconnu de NetworkManager"));
         };
-        dev.disconnect().map_err(nm_error)
+        dev.disconnect().map_err(dbus_error)
     }
 
     fn set_powered(&self, _iface: &str, on: bool) -> Result<(), String> {
-        let conn = nm_connection()?;
-        let nm = nm::NetworkManagerProxy::new(conn).map_err(nm_error)?;
-        nm.set_wireless_enabled(on).map_err(nm_error)
+        let conn = bus()?;
+        let nm = nm::NetworkManagerProxy::new(conn).map_err(dbus_error)?;
+        nm.set_wireless_enabled(on).map_err(dbus_error)
+    }
+}
+
+// --- Bluetooth (org.bluez, D-Bus) -------------------------------------------------
+
+/// Adaptateur Bluetooth tel que BlueZ le décrit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BtAdapter {
+    /// Chemin D-Bus (`/org/bluez/hci0`).
+    pub path: String,
+    /// Adresse matérielle (`AA:BB:CC:DD:EE:FF`).
+    pub address: String,
+    /// Nom visible (`Alias` de BlueZ).
+    pub alias: String,
+    pub powered: bool,
+    pub discoverable: bool,
+    /// Recherche d'appareils en cours.
+    pub discovering: bool,
+}
+
+/// Périphérique Bluetooth connu ou vu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BtDevice {
+    pub address: String,
+    /// Chemin D-Bus (`/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF`).
+    pub path: String,
+    /// Nom annoncé, ou l'adresse si l'appareil ne se nomme pas.
+    pub name: String,
+    pub paired: bool,
+    pub connected: bool,
+}
+
+/// État du Bluetooth de la machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BtState {
+    pub adapter: BtAdapter,
+    pub devices: Vec<BtDevice>,
+}
+
+/// Accès Bluetooth : BlueZ par D-Bus en production, factice en test.
+pub trait BtBackend {
+    /// Adaptateur et appareils — `None` = pas d'adaptateur ou bluetoothd
+    /// injoignable (l'interface masque alors le contrôle).
+    fn state(&self) -> Option<BtState>;
+    fn set_powered(&self, on: bool) -> Result<(), String>;
+    fn set_discoverable(&self, on: bool) -> Result<(), String>;
+    fn start_discovery(&self) -> Result<(), String>;
+    fn connect(&self, address: &str) -> Result<(), String>;
+    fn disconnect(&self, address: &str) -> Result<(), String>;
+    fn pair(&self, address: &str) -> Result<(), String>;
+    fn remove(&self, address: &str) -> Result<(), String>;
+}
+
+/// État Bluetooth lu via un backend injectable (`Bluez` en production,
+/// factice en test). `None` = pas d'adaptateur : l'interface masque le
+/// contrôle (jamais de simulation).
+pub fn read_bluetooth_with(backend: &dyn BtBackend) -> Option<BtState> {
+    backend.state()
+}
+
+/// État Bluetooth réel de la machine (`None` sans adaptateur, sans
+/// bluetoothd ou sur un bus injoignable).
+pub fn read_bluetooth() -> Option<BtState> {
+    read_bluetooth_with(&Bluez)
+}
+
+/// Allume/éteint l'adaptateur.
+pub fn bt_set_powered(on: bool) -> Result<(), String> {
+    Bluez.set_powered(on)
+}
+
+/// Rend l'adaptateur découvrable (appairage possible).
+pub fn bt_set_discoverable(on: bool) -> Result<(), String> {
+    Bluez.set_discoverable(on)
+}
+
+/// Lance la recherche d'appareils autour de la machine.
+pub fn bt_start_discovery() -> Result<(), String> {
+    Bluez.start_discovery()
+}
+
+/// Appaire l'appareil `address` (requiert un agent d'appairage enregistré).
+pub fn bt_pair(address: &str) -> Result<(), String> {
+    Bluez.pair(address)
+}
+
+/// Connecte un appareil déjà appairé.
+pub fn bt_connect(address: &str) -> Result<(), String> {
+    Bluez.connect(address)
+}
+
+/// Déconnecte un appareil.
+pub fn bt_disconnect(address: &str) -> Result<(), String> {
+    Bluez.disconnect(address)
+}
+
+/// Oublie un appareil (retire le profil et les clés).
+pub fn bt_remove(address: &str) -> Result<(), String> {
+    Bluez.remove(address)
+}
+
+/// Noms des enfants immédiats d'un objet D-Bus. BlueZ n'expose ni
+/// `ObjectManager` ni méthode de liste : l'introspection (`<node
+/// name="dev_AA_BB_CC_DD_EE_FF"/>`) est le seul moyen de voir les appareils.
+///
+/// Le premier `<node>` du document décrit l'objet lui-même : il est écarté.
+pub fn bluez_children(introspection: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    for chunk in introspection.split("<node").skip(2) {
+        let Some(after) = chunk.split_once("name=\"").map(|(_, rest)| rest) else {
+            continue;
+        };
+        let Some(end) = after.find('"') else {
+            continue;
+        };
+        names.push(after[..end].to_string());
+    }
+    names
+}
+
+/// Proxies D-Bus de BlueZ (version bloquante uniquement, cf. `nm`).
+mod bluez {
+    #[zbus::proxy(
+        interface = "org.bluez.Adapter1",
+        default_service = "org.bluez",
+        assume_defaults = true,
+        gen_async = false
+    )]
+    pub trait Adapter {
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn address(&self) -> zbus::Result<String>;
+
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn alias(&self) -> zbus::Result<String>;
+
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn powered(&self) -> zbus::Result<bool>;
+
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn discoverable(&self) -> zbus::Result<bool>;
+
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn discovering(&self) -> zbus::Result<bool>;
+
+        #[zbus(property)]
+        fn set_powered(&self, on: bool) -> zbus::Result<()>;
+
+        #[zbus(property)]
+        fn set_discoverable(&self, on: bool) -> zbus::Result<()>;
+
+        fn start_discovery(&self) -> zbus::Result<()>;
+
+        fn stop_discovery(&self) -> zbus::Result<()>;
+    }
+
+    #[zbus::proxy(
+        interface = "org.bluez.Device1",
+        default_service = "org.bluez",
+        assume_defaults = true,
+        gen_async = false
+    )]
+    pub trait Device {
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn address(&self) -> zbus::Result<String>;
+
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn name(&self) -> zbus::Result<String>;
+
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn paired(&self) -> zbus::Result<bool>;
+
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn connected(&self) -> zbus::Result<bool>;
+
+        fn connect(&self) -> zbus::Result<()>;
+
+        fn disconnect(&self) -> zbus::Result<()>;
+
+        fn pair(&self) -> zbus::Result<()>;
+
+        fn remove(&self) -> zbus::Result<()>;
+    }
+}
+
+fn bt_adapter_proxy<'a>(
+    conn: &'a zbus::blocking::Connection,
+    path: &str,
+) -> Option<bluez::AdapterProxy<'a>> {
+    bluez::AdapterProxy::builder(conn)
+        .path(path.to_string())
+        .ok()?
+        .build()
+        .ok()
+}
+
+fn bt_device_proxy<'a>(
+    conn: &'a zbus::blocking::Connection,
+    path: &str,
+) -> Option<bluez::DeviceProxy<'a>> {
+    bluez::DeviceProxy::builder(conn)
+        .path(path.to_string())
+        .ok()?
+        .build()
+        .ok()
+}
+
+/// Chemin de l'adaptateur (`/org/bluez/hci0`) : premier enfant de `/org/bluez`
+/// dont le nom commence par `hci`. (L'arbre D-Bus complet est `/` → `org` →
+/// `bluez` → `hci0` : on se place directement à la racine des adaptateurs.)
+fn bluez_adapter_path(conn: &zbus::blocking::Connection) -> Result<String, String> {
+    let root = bluez::AdapterProxy::builder(conn)
+        .path("/org/bluez")
+        .map_err(dbus_error)?
+        .build()
+        .map_err(dbus_error)?;
+    // `introspect()` renvoie une erreur D-Bus (`fdo::Error`), pas `zbus::Error`.
+    let xml = root.inner().introspect().map_err(|e| e.to_string())?;
+    bluez_children(&xml)
+        .into_iter()
+        .find(|name| name.starts_with("hci"))
+        .map(|name| format!("/org/bluez/{name}"))
+        .ok_or_else(|| "aucun adaptateur Bluetooth".to_string())
+}
+
+/// Chemin D-Bus de l'appareil `address` — convention BlueZ : `dev_AA_BB_...`.
+fn device_for(conn: &zbus::blocking::Connection, address: &str) -> Result<String, String> {
+    let adapter = bluez_adapter_path(conn)?;
+    let direct = format!("{adapter}/dev_{}", address.replace(':', "_"));
+    if let Some(dev) = bt_device_proxy(conn, &direct) {
+        if dev.address().ok().as_deref() == Some(address) {
+            return Ok(direct);
+        }
+    }
+    Err(format!("appareil « {address} » inconnu de l'adaptateur"))
+}
+
+/// Appareils connus ou vus par l'adaptateur : connectés d'abord, puis
+/// appairés, puis le reste — puis par nom.
+fn devices_of(conn: &zbus::blocking::Connection, adapter: &str) -> Vec<BtDevice> {
+    let Some(proxy) = bt_adapter_proxy(conn, adapter) else {
+        return Vec::new();
+    };
+    let Ok(xml) = proxy.inner().introspect() else {
+        return Vec::new();
+    };
+    let mut devices = Vec::new();
+    for node in bluez_children(&xml).into_iter().filter(|n| n.starts_with("dev_")) {
+        let path = format!("{adapter}/{node}");
+        let Some(dev) = bt_device_proxy(conn, &path) else {
+            continue;
+        };
+        let Ok(address) = dev.address() else {
+            continue;
+        };
+        if address.is_empty() {
+            continue;
+        }
+        let name = dev.name().unwrap_or_default();
+        devices.push(BtDevice {
+            name: if name.is_empty() {
+                address.clone()
+            } else {
+                name
+            },
+            address,
+            path,
+            paired: dev.paired().unwrap_or(false),
+            connected: dev.connected().unwrap_or(false),
+        });
+    }
+    devices.sort_by(|a, b| {
+        b.connected
+            .cmp(&a.connected)
+            .then(b.paired.cmp(&a.paired))
+            .then(a.name.cmp(&b.name))
+    });
+    devices
+}
+
+/// Backend BlueZ : D-Bus système, API bloquante.
+struct Bluez;
+
+impl BtBackend for Bluez {
+    fn state(&self) -> Option<BtState> {
+        let conn = bus().ok()?;
+        let path = bluez_adapter_path(conn).ok()?;
+        let adapter = bt_adapter_proxy(conn, &path)?;
+        let devices = devices_of(conn, &path);
+        Some(BtState {
+            adapter: BtAdapter {
+                address: adapter.address().unwrap_or_default(),
+                alias: adapter.alias().unwrap_or_default(),
+                powered: adapter.powered().unwrap_or(false),
+                discoverable: adapter.discoverable().unwrap_or(false),
+                discovering: adapter.discovering().unwrap_or(false),
+                path,
+            },
+            devices,
+        })
+    }
+
+    fn set_powered(&self, on: bool) -> Result<(), String> {
+        let conn = bus()?;
+        let path = bluez_adapter_path(conn)?;
+        let Some(adapter) = bt_adapter_proxy(conn, &path) else {
+            return Err("adaptateur Bluetooth injoignable".to_string());
+        };
+        adapter.set_powered(on).map_err(dbus_error)
+    }
+
+    fn set_discoverable(&self, on: bool) -> Result<(), String> {
+        let conn = bus()?;
+        let path = bluez_adapter_path(conn)?;
+        let Some(adapter) = bt_adapter_proxy(conn, &path) else {
+            return Err("adaptateur Bluetooth injoignable".to_string());
+        };
+        adapter.set_discoverable(on).map_err(dbus_error)
+    }
+
+    fn start_discovery(&self) -> Result<(), String> {
+        let conn = bus()?;
+        let path = bluez_adapter_path(conn)?;
+        let Some(adapter) = bt_adapter_proxy(conn, &path) else {
+            return Err("adaptateur Bluetooth injoignable".to_string());
+        };
+        adapter.start_discovery().map_err(dbus_error)
+    }
+
+    fn connect(&self, address: &str) -> Result<(), String> {
+        let conn = bus()?;
+        let path = device_for(conn, address)?;
+        let Some(dev) = bt_device_proxy(conn, &path) else {
+            return Err(format!("appareil « {address} » injoignable"));
+        };
+        dev.connect().map_err(dbus_error)
+    }
+
+    fn disconnect(&self, address: &str) -> Result<(), String> {
+        let conn = bus()?;
+        let path = device_for(conn, address)?;
+        let Some(dev) = bt_device_proxy(conn, &path) else {
+            return Err(format!("appareil « {address} » injoignable"));
+        };
+        dev.disconnect().map_err(dbus_error)
+    }
+
+    fn pair(&self, address: &str) -> Result<(), String> {
+        let conn = bus()?;
+        let path = device_for(conn, address)?;
+        let Some(dev) = bt_device_proxy(conn, &path) else {
+            return Err(format!("appareil « {address} » injoignable"));
+        };
+        dev.pair().map_err(dbus_error)
+    }
+
+    fn remove(&self, address: &str) -> Result<(), String> {
+        let conn = bus()?;
+        let path = device_for(conn, address)?;
+        let Some(dev) = bt_device_proxy(conn, &path) else {
+            return Err(format!("appareil « {address} » injoignable"));
+        };
+        dev.remove().map_err(dbus_error)
     }
 }
 
@@ -1268,6 +1630,109 @@ mod tests {
             read_wifi_with(&backend).is_none(),
             "pas d'adaptateur : contrôle masqué"
         );
+    }
+
+    #[test]
+    fn enfants_dbus_lus_par_introspection() {
+        let xml = "<!DOCTYPE node>\n\
+<node name=\"/\">\n  \
+  <node name=\"hci0\"/>\n  \
+  <node name=\"hci1\"/>\n\
+</node>\n";
+        assert_eq!(
+            bluez_children(xml),
+            vec!["hci0".to_string(), "hci1".to_string()]
+        );
+        assert!(bluez_children("<node name=\"/\"/>").is_empty());
+        assert!(bluez_children("").is_empty());
+    }
+
+    /// Backend factice : même contrat que le Wi-Fi, sans bus ni matériel.
+    struct BtFactice;
+
+    impl BtBackend for BtFactice {
+        fn state(&self) -> Option<BtState> {
+            Some(BtState {
+                adapter: BtAdapter {
+                    path: "/org/bluez/hci0".into(),
+                    address: "AA:BB:CC:DD:EE:FF".into(),
+                    alias: "yaor".into(),
+                    powered: true,
+                    discoverable: false,
+                    discovering: false,
+                },
+                devices: vec![BtDevice {
+                    address: "11:22:33:44:55:66".into(),
+                    path: "/org/bluez/hci0/dev_11_22_33_44_55_66".into(),
+                    name: "Casque".into(),
+                    paired: true,
+                    connected: false,
+                }],
+            })
+        }
+        fn set_powered(&self, _on: bool) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_discoverable(&self, _on: bool) -> Result<(), String> {
+            Ok(())
+        }
+        fn start_discovery(&self) -> Result<(), String> {
+            Ok(())
+        }
+        fn connect(&self, _address: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn disconnect(&self, _address: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn pair(&self, _address: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn remove(&self, _address: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn bluetooth_composé_depuis_le_backend() {
+        let state = read_bluetooth_with(&BtFactice).expect("état bluetooth");
+        assert_eq!(state.adapter.alias, "yaor");
+        assert!(state.adapter.powered);
+        assert_eq!(state.devices.len(), 1);
+        assert_eq!(state.devices[0].name, "Casque");
+        assert!(state.devices[0].paired);
+    }
+
+    #[test]
+    fn bluetooth_masqué_sans_adaptateur() {
+        struct Vide;
+        impl BtBackend for Vide {
+            fn state(&self) -> Option<BtState> {
+                None
+            }
+            fn set_powered(&self, _: bool) -> Result<(), String> {
+                unreachable!("hors test")
+            }
+            fn set_discoverable(&self, _: bool) -> Result<(), String> {
+                unreachable!("hors test")
+            }
+            fn start_discovery(&self) -> Result<(), String> {
+                unreachable!("hors test")
+            }
+            fn connect(&self, _: &str) -> Result<(), String> {
+                unreachable!("hors test")
+            }
+            fn disconnect(&self, _: &str) -> Result<(), String> {
+                unreachable!("hors test")
+            }
+            fn pair(&self, _: &str) -> Result<(), String> {
+                unreachable!("hors test")
+            }
+            fn remove(&self, _: &str) -> Result<(), String> {
+                unreachable!("hors test")
+            }
+        }
+        assert!(read_bluetooth_with(&Vide).is_none());
     }
 
     #[test]
