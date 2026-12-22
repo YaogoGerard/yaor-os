@@ -1,0 +1,19 @@
+// YAOR — réseau : piloté par l'utilisateur local actif (ADR-036, jalon J4).
+//
+// NetworkManager demande une authentification administrative (polkit
+// « auth_admin_keep ») pour tout ce qui touche aux réglages système :
+// création ou mise à jour d'un profil Wi-Fi, activation d'une connexion…
+// Le bureau YAOR est mono-utilisateur et la session n'embarque pas d'agent
+// d'authentification polkit : sans cette règle, un « se connecter » depuis le
+// centre de contrôle échouerait faute d'invite possible.
+//
+// Le groupe « wheel » porte l'administration sur YAOR (sudoers, règle udisks —
+// ADR-014) : il obtient le contrôle réseau et la modification des réglages,
+// sans invite. Les autres sujets retombent sur les règles par défaut.
+polkit.addRule(function(action, subject) {
+    if (subject.isInGroup("wheel") &&
+        action.id.indexOf("org.freedesktop.NetworkManager.") === 0) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

@@ -3095,6 +3095,9 @@ dependencies = [
 [[package]]
 name = "yaor-sys"
 version = "0.2.0"
+dependencies = [
+ "zbus",
+]
 
 [[package]]
 name = "yaor-terminal"

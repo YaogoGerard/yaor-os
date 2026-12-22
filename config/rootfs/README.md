@@ -24,6 +24,7 @@ configuration fournie par YAOR prime sur les fichiers par défaut des paquets.
 | `etc/systemd/system/seatd.service` | siège seatd (`-g seat`) pour le backend libseat de la session desktop | ADR-024, ADR-035 |
 | `etc/sudoers`, `etc/sudoers.d/00-wheel` | administration par le groupe `wheel` | ADR-012, ADR-014 |
 | `etc/polkit-1/rules.d/49-yaor-udisks.rules` | actions `udisks2` pour `wheel` | ADR-014 |
+| `etc/polkit-1/rules.d/50-yaor-network.rules` | contrôle réseau et réglages NetworkManager pour `wheel` — sans elle, la session (sans agent polkit) ne peut pas créer ni activer un profil Wi-Fi | ADR-036 (J4) |
 | `etc/repart.d/*.conf` | schéma GPT (ESP, BIOS boot, slots A/B, `/var`) | ADR-015, REQ-SW-026 |
 | `etc/sysupdate.d/10-root.transfer` | mise à jour de la racine par image (slots A/B) | ADR-015, REQ-SW-020 |
 | `etc/sysupdate.d/20-boot.transfer` | mise à jour du **noyau** sur l'ESP (`yaor/vmlinuz-<v>`) | ADR-015, ADR-022 |

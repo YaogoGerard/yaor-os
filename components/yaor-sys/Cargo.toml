@@ -1,10 +1,19 @@
 # yaor-sys — état et commandes système du bureau (v0.7) : batterie,
 # luminosité, réseau, volume, ne-pas-déranger, actions d'alimentation.
-# Std seulement. Chaque lecteur prend la RACINE sysfs en paramètre : les
-# tests tournent sur de faux répertoires, sans toucher à la machine.
+# Chaque lecteur prend la RACINE sysfs en paramètre : les tests tournent sur
+# de faux répertoires, sans toucher à la machine.
+#
+# J4 (ADR-036) : le Wi-Fi est piloté par NetworkManager via D-Bus (zbus, API
+# bloquant) et non plus par `iwctl`/iwd — les appelants restent synchrones et
+# les tests injectent un backend factice (`WifiBackend`).
 [package]
 name = "yaor-sys"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+
+# Client D-Bus de NetworkManager (J4, ADR-036) — la même crate que
+# yaor-keyring, déjà épinglée dans l'arbre vendu (components/Cargo.lock).
+[dependencies.zbus]
+version = "5"

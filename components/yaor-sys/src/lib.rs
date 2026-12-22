@@ -1,13 +1,14 @@
 //! État et commandes système du bureau YAOR (v0.7).
 //!
-//! Aucune dépendance : lectures de `/sys`, `/proc` et appels à de petits
-//! binaires standards (`amixer`, `systemctl`, `stat`). Tout est facultatif — une
-//! machine sans batterie, sans rétroéclairage ou sans `amixer` renvoie
+//! Lectures de `/sys`, `/proc`, appels à de petits binaires standards
+//! (`amixer`, `systemctl`, `stat`) et, depuis J4 (ADR-036), D-Bus pour le
+//! Wi-Fi (NetworkManager). Tout est facultatif — une machine sans batterie,
+//! sans rétroéclairage, sans `amixer` ou sans adaptateur Wi-Fi renvoie
 //! `None`, et l'interface masque simplement le contrôle correspondant.
 
 pub mod sound;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 // --- batterie ---------------------------------------------------------------------
 
@@ -164,231 +165,591 @@ pub fn read_network(root: &Path) -> Option<Network> {
         .cloned()
 }
 
-// --- Wi-Fi (iwd / iwctl) ----------------------------------------------------------
+// --- Wi-Fi (NetworkManager, D-Bus) ------------------------------------------------
 
-/// Réseau Wi-Fi découvert (scan iwd).
+/// Réseau Wi-Fi découvert (scan NetworkManager).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WifiNetwork {
     pub ssid: String,
-    /// Force du signal 0..=100 (étoiles iwctl × 25).
+    /// Force du signal 0..=100 (`Strength` de NetworkManager).
     pub signal: u8,
     pub secured: bool,
     pub connected: bool,
 }
 
-/// État réel d'une station Wi-Fi (pilotée par iwd via `iwctl`).
+/// État réel d'une station Wi-Fi (pilotée par NetworkManager).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WifiState {
     pub device: String,
     pub powered: bool,
-    /// État iwd brut : `connected`, `disconnected`, `connecting`, `off`…
+    /// Libellé NetworkManager : `connected`, `disconnected`, `connecting`…
     pub state: String,
     pub connected: Option<String>,
     pub networks: Vec<WifiNetwork>,
 }
 
-/// Première interface Wi-Fi sous `root` (`/sys/class/net`) : dossier
-/// `wireless` ou `phy80211`. `None` = pas de matériel Wi-Fi.
-pub fn find_wifi_iface(root: &Path) -> Option<String> {
-    let mut names: Vec<String> = std::fs::read_dir(root)
-        .ok()?
-        .flatten()
-        .filter_map(|e| e.file_name().into_string().ok())
-        .collect();
-    names.sort();
-    names.into_iter().find(|name| {
-        let dir = root.join(name);
-        dir.join("wireless").exists() || dir.join("phy80211").exists()
-    })
+/// Adaptateur Wi-Fi tel que NetworkManager le décrit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WifiDevice {
+    pub iface: String,
+    pub powered: bool,
+    /// `NMDeviceState` brut (30 = déconnecté, 100 = activé).
+    pub state: u32,
+    pub connected: Option<String>,
 }
 
-/// Découpe une ligne en `(clé, valeur)` iwctl (≥ 2 espaces séparent les
-/// colonnes ; la valeur peut contenir des espaces, ex. un SSID).
-fn iwctl_kv(line: &str) -> Option<(String, String)> {
-    let line = line.trim();
-    if line.is_empty() || line.starts_with('-') || line.contains('*') {
-        return None;
+/// `NM_DEVICE_TYPE_WIFI` (l'énumération D-Bus de NetworkManager).
+const NM_DEVICE_TYPE_WIFI: u32 = 2;
+
+/// Libellé stable d'un `NMDeviceState` (l'interface ne voit jamais l'entier brut).
+pub fn nm_state_label(state: u32) -> &'static str {
+    match state {
+        10 => "unmanaged",
+        20 => "unavailable",
+        30 => "disconnected",
+        40..=90 => "connecting",
+        100 => "connected",
+        110 => "disconnecting",
+        120 => "failed",
+        _ => "unknown",
     }
-    let bytes = line.as_bytes();
-    let mut i = 0;
-    while i + 1 < bytes.len() {
-        if bytes[i] == b' ' && bytes[i + 1] == b' ' {
-            let key = line[..i].trim();
-            let val = line[i..].trim();
-            if key.is_empty() || val.is_empty() {
-                return None;
-            }
-            return Some((key.to_string(), val.to_string()));
-        }
-        i += 1;
-    }
-    None
 }
 
-/// Analyse `iwctl station <dev> show` : (état, réseau connecté, alimentation).
-pub fn parse_iwctl_station_show(out: &str) -> (String, Option<String>, Option<bool>) {
-    let mut state = String::new();
-    let mut connected = None;
-    let mut powered = None;
-    for line in out.lines() {
-        let Some((k, v)) = iwctl_kv(line) else {
-            continue;
-        };
-        match k.as_str() {
-            "State" => state = v.to_ascii_lowercase(),
-            "Connected network" => connected = Some(v),
-            "Powered" => powered = Some(matches!(v.as_str(), "on" | "true" | "yes")),
-            _ => {}
-        }
-    }
-    (state, connected, powered)
+/// Accès Wi-Fi : NetworkManager par D-Bus en production, factice en test.
+pub trait WifiBackend {
+    /// Premier adaptateur Wi-Fi — `None` = pas de matériel (l'interface masque
+    /// alors le contrôle).
+    fn device(&self) -> Option<WifiDevice>;
+    /// Réseaux vus par `iface` (liste du scan courant).
+    fn networks(&self, iface: &str, connected: Option<&str>) -> Vec<WifiNetwork>;
+    fn scan(&self, iface: &str) -> Result<(), String>;
+    fn connect(&self, iface: &str, ssid: &str, passphrase: Option<&str>) -> Result<(), String>;
+    fn disconnect(&self, iface: &str) -> Result<(), String>;
+    fn set_powered(&self, iface: &str, on: bool) -> Result<(), String>;
 }
 
-/// Analyse `iwctl station <dev> get-networks`. Les colonnes sont repérées
-/// sur l'en-tête (`Name  Security  Signal`) : un SSID peut contenir des
-/// espaces. `connected` marque la ligne active.
-pub fn parse_iwctl_networks(out: &str, connected: Option<&str>) -> Vec<WifiNetwork> {
-    let lines: Vec<&str> = out.lines().collect();
-    let Some(hdr_idx) = lines.iter().position(|l| {
-        let t = l.trim_start();
-        t.starts_with("Name") && t.contains("Security") && t.contains("Signal")
-    }) else {
-        return Vec::new();
-    };
-    let hdr = lines[hdr_idx];
-    let Some(sec_col) = hdr.find("Security") else {
-        return Vec::new();
-    };
-    let Some(sig_col) = hdr.find("Signal") else {
-        return Vec::new();
-    };
-    let mut out_nets = Vec::new();
-    for &line in &lines[hdr_idx + 1..] {
-        if line.trim().is_empty() || line.trim().starts_with('-') {
-            continue;
-        }
-        let slice = |a: usize, b: Option<usize>| -> &str {
-            let bytes = line.as_bytes();
-            if a >= bytes.len() {
-                return "";
-            }
-            let end = b.unwrap_or(bytes.len()).min(bytes.len());
-            let start = a.min(end);
-            std::str::from_utf8(&bytes[start..end]).unwrap_or("").trim()
-        };
-        let ssid = slice(0, Some(sec_col));
-        if ssid.is_empty() {
-            continue;
-        }
-        let security = slice(sec_col, Some(sig_col));
-        let signal_s = slice(sig_col, None);
-        let stars = signal_s.chars().filter(|c| *c == '*').count().min(4);
-        let signal = if stars > 0 { (stars * 25) as u8 } else { 0 };
-        out_nets.push(WifiNetwork {
-            ssid: ssid.to_string(),
-            signal,
-            secured: !security.is_empty() && !security.eq_ignore_ascii_case("open"),
-            connected: connected.is_some_and(|c| c == ssid),
-        });
-    }
-    out_nets
-}
-
-/// Lit l'état Wi-Fi réel avec un exécuteur injectable (`iwctl` en prod,
-/// fermeture factice en test). `None` = pas de matériel Wi-Fi ou iwctl
+/// Lit l'état Wi-Fi avec un backend injectable (`NetworkManager` en
+/// production, factice en test). `None` = pas de matériel ou réseau
 /// injoignable : l'interface masque le contrôle (jamais de simulation).
-pub fn read_wifi_with(root: &Path, iwctl: &dyn Fn(&[&str]) -> Option<String>) -> Option<WifiState> {
-    let device = find_wifi_iface(root)?;
-    let show = iwctl(&["station", &device, "show"])?;
-    let (state, connected, _) = parse_iwctl_station_show(&show);
-    let powered = iwctl(&["device", &device, "show"])
-        .and_then(|o| parse_iwctl_station_show(&o).2)
-        .unwrap_or(state != "off");
-    let networks = iwctl(&["station", &device, "get-networks"])
-        .map(|o| parse_iwctl_networks(&o, connected.as_deref()))
-        .unwrap_or_default();
+pub fn read_wifi_with(backend: &dyn WifiBackend) -> Option<WifiState> {
+    let dev = backend.device()?;
+    let networks = backend.networks(&dev.iface, dev.connected.as_deref());
     Some(WifiState {
-        device,
-        powered,
-        state,
-        connected,
+        device: dev.iface,
+        powered: dev.powered,
+        state: nm_state_label(dev.state).to_string(),
+        connected: dev.connected,
         networks,
     })
 }
 
-/// Exécute `iwctl` en mode non interactif ; renvoie la sortie standard ou
-/// `None` (binaire absent / échec).
-fn iwctl_stdout(args: &[&str]) -> Option<String> {
-    let out = Command::new("iwctl")
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-/// État Wi-Fi réel de la machine (`None` sans adaptateur/iwctl).
+/// État Wi-Fi réel de la machine (`None` sans adaptateur, sans NetworkManager
+/// ou sur un bus injoignable).
 pub fn read_wifi() -> Option<WifiState> {
-    read_wifi_with(Path::new("/sys/class/net"), &iwctl_stdout)
-}
-
-fn run_iwctl(args: &[&str]) -> Result<(), String> {
-    let out = Command::new("iwctl")
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("iwctl indisponible : {e}"))?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        let err = String::from_utf8_lossy(&out.stderr);
-        let err = err.trim();
-        let msg = if err.is_empty() {
-            String::from_utf8_lossy(&out.stdout).trim().to_string()
-        } else {
-            err.to_string()
-        };
-        Err(if msg.is_empty() {
-            format!("iwctl a échoué ({})", out.status)
-        } else {
-            msg
-        })
-    }
+    read_wifi_with(&NmWifi)
 }
 
 /// Déclenche un scan Wi-Fi réel.
 pub fn wifi_scan(device: &str) -> Result<(), String> {
-    run_iwctl(&["station", device, "scan"])
+    NmWifi.scan(device)
 }
 
-/// Connecte la station `device` au réseau `ssid` (phrase secrète fournie
-/// pour un réseau protégé ; `iwctl` non interactif, échec rapporté).
+/// Connecte l'adaptateur `device` au réseau `ssid` (phrase secrète fournie
+/// pour un réseau protégé ; le profil NetworkManager est créé, ou mis à jour
+/// si le secret a changé).
 pub fn wifi_connect(device: &str, ssid: &str, passphrase: Option<&str>) -> Result<(), String> {
-    let mut args: Vec<&str> = Vec::new();
-    if let Some(p) = passphrase {
-        args.push("--passphrase");
-        args.push(p);
-    }
-    args.extend(["station", device, "connect", ssid]);
-    run_iwctl(&args)
+    NmWifi.connect(device, ssid, passphrase)
 }
 
-/// Déconnecte la station.
+/// Déconnecte l'adaptateur.
 pub fn wifi_disconnect(device: &str) -> Result<(), String> {
-    run_iwctl(&["station", device, "disconnect"])
+    NmWifi.disconnect(device)
 }
 
-/// Allume/éteint la radio Wi-Fi.
-pub fn wifi_set_powered(device: &str, on: bool) -> Result<(), String> {
-    run_iwctl(&[
-        "device",
-        device,
-        "set-property",
-        "Powered",
-        if on { "on" } else { "off" },
-    ])
+/// Allume/éteint la radio Wi-Fi (`WirelessEnabled` de NetworkManager — un
+/// interrupteur par machine, l'adaptateur n'est pas un paramètre).
+pub fn wifi_set_powered(_device: &str, on: bool) -> Result<(), String> {
+    NmWifi.set_powered(_device, on)
+}
+
+/// Proxies D-Bus de NetworkManager. Générés par zbus en version **bloquante**
+/// (`gen_async = false`) : les appelants de `yaor-sys` sont synchrones.
+///
+/// Les propriétés sont lues sans cache (`emits_changed_signal = "false"`) :
+/// chaque rafraîchissement de l'interface doit voir l'état courant, pas une
+/// valeur mémorisée.
+mod nm {
+    use std::collections::HashMap;
+    use zbus::zvariant::OwnedValue;
+
+    #[zbus::proxy(
+        interface = "org.freedesktop.NetworkManager",
+        default_service = "org.freedesktop.NetworkManager",
+        default_path = "/org/freedesktop/NetworkManager",
+        gen_async = false
+    )]
+    pub trait NetworkManager {
+        fn get_devices(&self) -> zbus::Result<Vec<zbus::zvariant::OwnedObjectPath>>;
+
+        fn activate_connection(
+            &self,
+            connection: &zbus::zvariant::ObjectPath<'_>,
+            device: &zbus::zvariant::ObjectPath<'_>,
+            specific_object: &zbus::zvariant::ObjectPath<'_>,
+        ) -> zbus::Result<zbus::zvariant::OwnedObjectPath>;
+
+        fn add_and_activate_connection(
+            &self,
+            connection: HashMap<String, HashMap<String, OwnedValue>>,
+            device: &zbus::zvariant::ObjectPath<'_>,
+            specific_object: &zbus::zvariant::ObjectPath<'_>,
+        ) -> zbus::Result<(zbus::zvariant::OwnedObjectPath, zbus::zvariant::OwnedObjectPath)>;
+
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn wireless_enabled(&self) -> zbus::Result<bool>;
+
+        #[zbus(property)]
+        fn set_wireless_enabled(&self, on: bool) -> zbus::Result<()>;
+    }
+
+    // Les chemins sont fixés à l'exécution (un objet par périphérique) :
+    // `assume_defaults` ne fournit qu'un gabarit jamais utilisé.
+    #[zbus::proxy(
+        interface = "org.freedesktop.NetworkManager.Device",
+        default_service = "org.freedesktop.NetworkManager",
+        assume_defaults = true,
+        gen_async = false
+    )]
+    pub trait Device {
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn interface(&self) -> zbus::Result<String>;
+
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn device_type(&self) -> zbus::Result<u32>;
+
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn state(&self) -> zbus::Result<u32>;
+
+        fn disconnect(&self) -> zbus::Result<()>;
+    }
+
+    #[zbus::proxy(
+        interface = "org.freedesktop.NetworkManager.Device.Wireless",
+        default_service = "org.freedesktop.NetworkManager",
+        assume_defaults = true,
+        gen_async = false
+    )]
+    pub trait Wireless {
+        fn get_access_points(&self) -> zbus::Result<Vec<zbus::zvariant::OwnedObjectPath>>;
+
+        fn request_scan(&self, options: HashMap<String, OwnedValue>) -> zbus::Result<()>;
+
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn active_access_point(&self) -> zbus::Result<zbus::zvariant::OwnedObjectPath>;
+    }
+
+    #[zbus::proxy(
+        interface = "org.freedesktop.NetworkManager.AccessPoint",
+        default_service = "org.freedesktop.NetworkManager",
+        assume_defaults = true,
+        gen_async = false
+    )]
+    pub trait AccessPoint {
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn ssid(&self) -> zbus::Result<Vec<u8>>;
+
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn strength(&self) -> zbus::Result<u8>;
+
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn flags(&self) -> zbus::Result<u32>;
+
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn wpa_flags(&self) -> zbus::Result<u32>;
+
+        #[zbus(property(emits_changed_signal = "false"))]
+        fn rsn_flags(&self) -> zbus::Result<u32>;
+    }
+
+    #[zbus::proxy(
+        interface = "org.freedesktop.NetworkManager.Settings",
+        default_service = "org.freedesktop.NetworkManager",
+        default_path = "/org/freedesktop/NetworkManager/Settings",
+        gen_async = false
+    )]
+    pub trait Settings {
+        fn list_connections(&self) -> zbus::Result<Vec<zbus::zvariant::OwnedObjectPath>>;
+    }
+
+    #[zbus::proxy(
+        interface = "org.freedesktop.NetworkManager.Settings.Connection",
+        default_service = "org.freedesktop.NetworkManager",
+        assume_defaults = true,
+        gen_async = false
+    )]
+    pub trait Connection {
+        fn get_settings(&self) -> zbus::Result<HashMap<String, HashMap<String, OwnedValue>>>;
+
+        fn update(&self, settings: HashMap<String, HashMap<String, OwnedValue>>) -> zbus::Result<()>;
+    }
+}
+
+/// Connexion D-Bus système partagée : zbus tient son fil de dispatch, et
+/// l'interface relit l'état toutes les quelques secondes — on ne rouvre pas
+/// une connexion à chaque lecture.
+fn nm_connection() -> Result<&'static zbus::blocking::Connection, String> {
+    static CONN: std::sync::OnceLock<zbus::blocking::Connection> = std::sync::OnceLock::new();
+    if let Some(conn) = CONN.get() {
+        return Ok(conn);
+    }
+    let conn = zbus::blocking::Connection::system()
+        .map_err(|e| format!("NetworkManager injoignable : {e}"))?;
+    let _ = CONN.set(conn);
+    CONN.get().ok_or_else(|| "connexion D-Bus indisponible".to_string())
+}
+
+/// Message d'erreur lisible : le texte D-Bus de NetworkManager d'abord
+/// (« Secrets were required… »), sinon le nom de l'erreur.
+fn nm_error(e: zbus::Error) -> String {
+    match e {
+        zbus::Error::MethodError(name, message, _) => message
+            .map(|m| m.trim().to_string())
+            .filter(|m| !m.is_empty())
+            .unwrap_or_else(|| name.to_string()),
+        other => other.to_string(),
+    }
+}
+
+fn device_proxy<'a>(
+    conn: &'a zbus::blocking::Connection,
+    path: &zbus::zvariant::OwnedObjectPath,
+) -> Option<nm::DeviceProxy<'a>> {
+    nm::DeviceProxy::builder(conn)
+        .path(path.as_str().to_string())
+        .ok()?
+        .build()
+        .ok()
+}
+
+fn wireless_proxy<'a>(
+    conn: &'a zbus::blocking::Connection,
+    path: &zbus::zvariant::OwnedObjectPath,
+) -> Option<nm::WirelessProxy<'a>> {
+    nm::WirelessProxy::builder(conn)
+        .path(path.as_str().to_string())
+        .ok()?
+        .build()
+        .ok()
+}
+
+fn access_point_proxy<'a>(
+    conn: &'a zbus::blocking::Connection,
+    path: &zbus::zvariant::OwnedObjectPath,
+) -> Option<nm::AccessPointProxy<'a>> {
+    nm::AccessPointProxy::builder(conn)
+        .path(path.as_str().to_string())
+        .ok()?
+        .build()
+        .ok()
+}
+
+fn connection_proxy<'a>(
+    conn: &'a zbus::blocking::Connection,
+    path: &zbus::zvariant::OwnedObjectPath,
+) -> Option<nm::ConnectionProxy<'a>> {
+    nm::ConnectionProxy::builder(conn)
+        .path(path.as_str().to_string())
+        .ok()?
+        .build()
+        .ok()
+}
+
+fn obj_path(path: &zbus::zvariant::OwnedObjectPath) -> Result<zbus::zvariant::ObjectPath<'_>, String> {
+    zbus::zvariant::ObjectPath::try_from(path.as_str())
+        .map_err(|e| format!("chemin D-Bus : {e}"))
+}
+
+/// Chemin D-Bus du périphérique réseau nommé `iface`.
+fn device_path(conn: &zbus::blocking::Connection, iface: &str) -> Result<zbus::zvariant::OwnedObjectPath, String> {
+    let nm = nm::NetworkManagerProxy::new(conn).map_err(nm_error)?;
+    for path in nm.get_devices().map_err(nm_error)? {
+        let Some(dev) = device_proxy(conn, &path) else {
+            continue;
+        };
+        if dev.interface().ok().as_deref() == Some(iface) {
+            return Ok(path);
+        }
+    }
+    Err(format!("« {iface} » inconnu de NetworkManager"))
+}
+
+/// SSID du point d'accès actif de l'adaptateur (`None` = déconnecté).
+fn active_ssid(
+    conn: &zbus::blocking::Connection,
+    device: &zbus::zvariant::OwnedObjectPath,
+) -> Result<Option<String>, String> {
+    let Some(wl) = wireless_proxy(conn, device) else {
+        return Err("adaptateur sans interface Wireless".to_string());
+    };
+    let ap = wl.active_access_point().map_err(nm_error)?;
+    if ap.as_str() == "/" {
+        return Ok(None);
+    }
+    let Some(ap) = access_point_proxy(conn, &ap) else {
+        return Ok(None);
+    };
+    let ssid = String::from_utf8_lossy(&ap.ssid().map_err(nm_error)?).into_owned();
+    Ok(if ssid.is_empty() { None } else { Some(ssid) })
+}
+
+fn setting_str(section: &std::collections::HashMap<String, zbus::zvariant::OwnedValue>, key: &str) -> Option<String> {
+    String::try_from(&**section.get(key)?).ok()
+}
+
+/// Valeur `ay` (le SSID d'un profil NetworkManager est un tableau d'octets).
+fn value_bytes(value: &zbus::zvariant::OwnedValue) -> Option<Vec<u8>> {
+    Vec::<u8>::try_from(value.try_clone().ok()?).ok()
+}
+
+/// Profil NetworkManager existant pour `ssid` — on le réutilise plutôt que
+/// d'empiler un doublon à chaque connexion.
+fn find_profile(
+    conn: &zbus::blocking::Connection,
+    ssid: &str,
+) -> Result<Option<zbus::zvariant::OwnedObjectPath>, String> {
+    let settings = nm::SettingsProxy::new(conn).map_err(nm_error)?;
+    for path in settings.list_connections().map_err(nm_error)? {
+        let Some(profile) = connection_proxy(conn, &path) else {
+            continue;
+        };
+        let Ok(settings) = profile.get_settings() else {
+            continue;
+        };
+        let Some(connection) = settings.get("connection") else {
+            continue;
+        };
+        if setting_str(connection, "type").as_deref() != Some("802-11-wireless") {
+            continue;
+        }
+        let Some(wireless) = connection.get("802-11-wireless") else {
+            continue;
+        };
+        if value_bytes(wireless).as_deref() != Some(ssid.as_bytes()) {
+            continue;
+        }
+        return Ok(Some(path));
+    }
+    Ok(None)
+}
+
+fn ov<T>(value: T) -> zbus::zvariant::OwnedValue
+where
+    T: Into<zbus::zvariant::Value<'static>>,
+{
+    zbus::zvariant::OwnedValue::try_from(value.into()).unwrap_or_else(|_| zbus::zvariant::OwnedValue::from(0u8))
+}
+
+fn section(key: &str, value: &str) -> std::collections::HashMap<String, zbus::zvariant::OwnedValue> {
+    let mut m = std::collections::HashMap::new();
+    m.insert(key.to_string(), ov(value.to_string()));
+    m
+}
+
+/// Profil `802-11-wireless` (`a{sa{sv}}`) : ouvert sans section sécurité,
+/// WPA-PSK sinon (les secrets restent dans `system-connections`, ADR-036 D3).
+fn connection_settings(ssid: &str, passphrase: Option<&str>) -> std::collections::HashMap<String, std::collections::HashMap<String, zbus::zvariant::OwnedValue>> {
+    let mut settings: std::collections::HashMap<String, std::collections::HashMap<String, zbus::zvariant::OwnedValue>> =
+        std::collections::HashMap::new();
+    let mut connection = std::collections::HashMap::new();
+    connection.insert("id".to_string(), ov(ssid.to_string()));
+    connection.insert("type".to_string(), ov("802-11-wireless"));
+    connection.insert("uuid".to_string(), ov(new_uuid()));
+    connection.insert("autoconnect".to_string(), ov(true));
+    settings.insert("connection".to_string(), connection);
+
+    let mut wireless = std::collections::HashMap::new();
+    wireless.insert("ssid".to_string(), ov(ssid.as_bytes().to_vec()));
+    wireless.insert("mode".to_string(), ov("infrastructure"));
+    settings.insert("802-11-wireless".to_string(), wireless);
+
+    if let Some(passphrase) = passphrase {
+        let mut security = std::collections::HashMap::new();
+        security.insert("key-mgmt".to_string(), ov("wpa-psk"));
+        security.insert("psk".to_string(), ov(passphrase.to_string()));
+        settings.insert("802-11-wireless-security".to_string(), security);
+    }
+
+    settings.insert("ipv4".to_string(), section("method", "auto"));
+    settings.insert("ipv6".to_string(), section("method", "auto"));
+    settings
+}
+
+/// Identifiant de profil (UUID v4) : `/dev/urandom`, sinon dérivation du
+/// temps et du pid — jamais deux profils portant le même identifiant.
+fn new_uuid() -> String {
+    use std::io::Read as _;
+    let mut bytes = [0u8; 16];
+    if std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes)).is_err() {
+        let mut x = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+            ^ ((std::process::id() as u128) << 64);
+        for byte in bytes.iter_mut() {
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            *byte = (x >> 33) as u8;
+        }
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let mut text = String::with_capacity(36);
+    for (i, byte) in bytes.iter().enumerate() {
+        if matches!(i, 4 | 6 | 8 | 10) {
+            text.push('-');
+        }
+        text.push_str(&format!("{byte:02x}"));
+    }
+    text
+}
+
+/// Backend NetworkManager : D-Bus système, API bloquante.
+struct NmWifi;
+
+impl WifiBackend for NmWifi {
+    fn device(&self) -> Option<WifiDevice> {
+        let conn = nm_connection().ok()?;
+        let nm = nm::NetworkManagerProxy::new(conn).ok()?;
+        let powered = nm.wireless_enabled().unwrap_or(true);
+        for path in nm.get_devices().ok()? {
+            let Some(dev) = device_proxy(conn, &path) else {
+                continue;
+            };
+            if dev.device_type().unwrap_or(0) != NM_DEVICE_TYPE_WIFI {
+                continue;
+            }
+            let iface = dev.interface().ok()?;
+            return Some(WifiDevice {
+                iface,
+                powered,
+                state: dev.state().unwrap_or(0),
+                connected: active_ssid(conn, &path).ok().flatten(),
+            });
+        }
+        None
+    }
+
+    fn networks(&self, iface: &str, connected: Option<&str>) -> Vec<WifiNetwork> {
+        let Some(conn) = nm_connection().ok() else {
+            return Vec::new();
+        };
+        let Ok(device) = device_path(conn, iface) else {
+            return Vec::new();
+        };
+        let Some(wl) = wireless_proxy(conn, &device) else {
+            return Vec::new();
+        };
+        let Ok(access_points) = wl.get_access_points() else {
+            return Vec::new();
+        };
+        // Un SSID peut apparaître plusieurs fois (plages, canaux) : on garde
+        // la plus forte, puis on trie par force décroissante.
+        let mut seen: std::collections::HashMap<String, WifiNetwork> = std::collections::HashMap::new();
+        for path in access_points {
+            let Some(ap) = access_point_proxy(conn, &path) else {
+                continue;
+            };
+            let Ok(raw) = ap.ssid() else {
+                continue;
+            };
+            let ssid = String::from_utf8_lossy(&raw).into_owned();
+            if ssid.is_empty() {
+                continue;
+            }
+            let network = WifiNetwork {
+                ssid: ssid.clone(),
+                signal: ap.strength().unwrap_or(0),
+                secured: ap.flags().unwrap_or(0) & 1 != 0
+                    || ap.wpa_flags().unwrap_or(0) != 0
+                    || ap.rsn_flags().unwrap_or(0) != 0,
+                connected: connected == Some(ssid.as_str()),
+            };
+            let keep = match seen.get(&ssid) {
+                Some(old) => network.signal > old.signal,
+                None => true,
+            };
+            if keep {
+                seen.insert(ssid, network);
+            }
+        }
+        let mut networks: Vec<WifiNetwork> = seen.into_values().collect();
+        networks.sort_by(|a, b| b.signal.cmp(&a.signal).then_with(|| a.ssid.cmp(&b.ssid)));
+        networks
+    }
+
+    fn scan(&self, iface: &str) -> Result<(), String> {
+        let conn = nm_connection()?;
+        let device = device_path(conn, iface)?;
+        let Some(wl) = wireless_proxy(conn, &device) else {
+            return Err("adaptateur sans interface Wireless".to_string());
+        };
+        match wl.request_scan(std::collections::HashMap::new()) {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                let message = nm_error(e);
+                // Scan déjà en cours : rien à faire de plus.
+                if message.contains("not allowed immediately") {
+                    Ok(())
+                } else {
+                    Err(message)
+                }
+            }
+        }
+    }
+
+    fn connect(&self, iface: &str, ssid: &str, passphrase: Option<&str>) -> Result<(), String> {
+        let conn = nm_connection()?;
+        let device = device_path(conn, iface)?;
+        let dev = obj_path(&device)?;
+        let root = zbus::zvariant::ObjectPath::try_from("/")
+            .map_err(|e| format!("chemin D-Bus : {e}"))?;
+        let nm = nm::NetworkManagerProxy::new(conn).map_err(nm_error)?;
+        if let Some(profile) = find_profile(conn, ssid)? {
+            if let Some(passphrase) = passphrase {
+                let Some(connection) = connection_proxy(conn, &profile) else {
+                    return Err(format!("profil « {ssid} » illisible"));
+                };
+                let mut settings = connection.get_settings().map_err(nm_error)?;
+                let mut security = std::collections::HashMap::new();
+                security.insert("key-mgmt".to_string(), ov("wpa-psk"));
+                security.insert("psk".to_string(), ov(passphrase.to_string()));
+                settings.insert("802-11-wireless-security".to_string(), security);
+                connection.update(settings).map_err(nm_error)?;
+            }
+            let existing = obj_path(&profile)?;
+            nm.activate_connection(&existing, &dev, &root).map_err(nm_error)?;
+            return Ok(());
+        }
+        nm.add_and_activate_connection(connection_settings(ssid, passphrase), &dev, &root)
+            .map_err(nm_error)?;
+        Ok(())
+    }
+
+    fn disconnect(&self, iface: &str) -> Result<(), String> {
+        let conn = nm_connection()?;
+        let device = device_path(conn, iface)?;
+        let Some(dev) = device_proxy(conn, &device) else {
+            return Err(format!("« {iface} » inconnu de NetworkManager"));
+        };
+        dev.disconnect().map_err(nm_error)
+    }
+
+    fn set_powered(&self, _iface: &str, on: bool) -> Result<(), String> {
+        let conn = nm_connection()?;
+        let nm = nm::NetworkManagerProxy::new(conn).map_err(nm_error)?;
+        nm.set_wireless_enabled(on).map_err(nm_error)
+    }
 }
 
 // --- volume (amixer) --------------------------------------------------------------
@@ -832,78 +1193,81 @@ mod tests {
     }
 
     #[test]
-    fn wifi_decoupage_et_analyse_iwctl() {
-        let show =
-            "                                 Station wlan0                                 *
---------------------------------------------------------------------------------
-Property                            Value
---------------------------------------------------------------------------------
-Scanning                            no
-State                               connected
-Connected network                   Mon WiFi
-IPv4 address                        192.168.1.20
-";
-        let (state, conn, powered) = parse_iwctl_station_show(show);
-        assert_eq!(state, "connected");
-        assert_eq!(conn.as_deref(), Some("Mon WiFi"));
-        assert_eq!(powered, None);
-        let dev = "Name                Address             Powered     Adapter     Mode\nwlan0 00:11  on  phy0  station\n";
-        let _ = dev;
-        let devshow = "Powered                             on\n";
-        assert_eq!(parse_iwctl_station_show(devshow).2, Some(true));
-        let nets = "                              Networks                                  *
---------------------------------------------------------------------------------
-Name            Security        Signal
---------------------------------------------------------------------------------
-Mon WiFi        psk             ****
-Cafe            open            **
-";
-        let parsed = parse_iwctl_networks(nets, Some("Mon WiFi"));
-        assert_eq!(parsed.len(), 2);
-        assert_eq!(parsed[0].ssid, "Mon WiFi");
-        assert_eq!(
-            (parsed[0].signal, parsed[0].secured, parsed[0].connected),
-            (100, true, true)
-        );
-        assert_eq!(parsed[1].ssid, "Cafe");
-        assert_eq!(
-            (parsed[1].signal, parsed[1].secured, parsed[1].connected),
-            (50, false, false)
-        );
-        assert!(parse_iwctl_networks("rien", None).is_empty());
+    fn etiquettes_etat_networkmanager() {
+        assert_eq!(nm_state_label(20), "unavailable");
+        assert_eq!(nm_state_label(30), "disconnected");
+        assert_eq!(nm_state_label(40), "connecting");
+        assert_eq!(nm_state_label(100), "connected");
+        assert_eq!(nm_state_label(110), "disconnecting");
+        assert_eq!(nm_state_label(999), "unknown");
+    }
+
+    /// Backend factice : l'état lu par l'interface vient de NetworkManager,
+    /// pas de la machine — les tests ne touchent pas le bus.
+    struct WifiFactice {
+        device: Option<WifiDevice>,
+    }
+
+    impl WifiBackend for WifiFactice {
+        fn device(&self) -> Option<WifiDevice> {
+            self.device.clone()
+        }
+        fn networks(&self, _iface: &str, _connected: Option<&str>) -> Vec<WifiNetwork> {
+            vec![
+                WifiNetwork {
+                    ssid: "Cafe".into(),
+                    signal: 50,
+                    secured: false,
+                    connected: false,
+                },
+                WifiNetwork {
+                    ssid: "Lab".into(),
+                    signal: 75,
+                    secured: true,
+                    connected: true,
+                },
+            ]
+        }
+        fn scan(&self, _iface: &str) -> Result<(), String> {
+            unreachable!("le scan passe par le backend réseau, hors test")
+        }
+        fn connect(&self, _iface: &str, _ssid: &str, _pass: Option<&str>) -> Result<(), String> {
+            unreachable!("la connexion passe par le backend réseau, hors test")
+        }
+        fn disconnect(&self, _iface: &str) -> Result<(), String> {
+            unreachable!("la déconnexion passe par le backend réseau, hors test")
+        }
+        fn set_powered(&self, _iface: &str, _on: bool) -> Result<(), String> {
+            unreachable!("l'alimentation passe par le backend réseau, hors test")
+        }
     }
 
     #[test]
-    fn wifi_masque_sans_materiel_ou_sans_iwctl() {
-        let root = tmp("wifi-none");
-        std::fs::create_dir_all(root.join("eth0")).unwrap();
-        let jamais = |_: &[&str]| Some(String::new());
-        assert!(
-            read_wifi_with(&root, &jamais).is_none(),
-            "pas d'interface Wi-Fi : masqué"
-        );
-        std::fs::create_dir_all(root.join("wlan0/wireless")).unwrap();
-        let absent = |_: &[&str]| None;
-        assert!(
-            read_wifi_with(&root, &absent).is_none(),
-            "iwctl absent : masqué"
-        );
-        let present = |args: &[&str]| -> Option<String> {
-            match args {
-                ["station", "wlan0", "show"] => Some("State    disconnected\n".into()),
-                ["device", "wlan0", "show"] => Some("Powered    on\n".into()),
-                ["station", "wlan0", "get-networks"] => Some(
-                    "Name  Security  Signal\n----  --------  ------\nLab   psk       ***\n".into(),
-                ),
-                _ => None,
-            }
+    fn wifi_composé_depuis_le_backend() {
+        let backend = WifiFactice {
+            device: Some(WifiDevice {
+                iface: "wlan0".into(),
+                powered: true,
+                state: 30,
+                connected: Some("Lab".into()),
+            }),
         };
-        let st = read_wifi_with(&root, &present).expect("état wi-fi");
-        assert_eq!(st.device, "wlan0");
-        assert!(st.powered);
-        assert_eq!(st.state, "disconnected");
-        assert_eq!(st.networks.len(), 1);
-        assert_eq!(st.networks[0].signal, 75);
+        let state = read_wifi_with(&backend).expect("état wi-fi");
+        assert_eq!(state.device, "wlan0");
+        assert!(state.powered);
+        assert_eq!(state.state, "disconnected");
+        assert_eq!(state.connected.as_deref(), Some("Lab"));
+        assert_eq!(state.networks.len(), 2);
+        assert!(state.networks.iter().any(|n| n.ssid == "Lab" && n.signal == 75));
+    }
+
+    #[test]
+    fn wifi_masqué_sans_materiel() {
+        let backend = WifiFactice { device: None };
+        assert!(
+            read_wifi_with(&backend).is_none(),
+            "pas d'adaptateur : contrôle masqué"
+        );
     }
 
     #[test]
