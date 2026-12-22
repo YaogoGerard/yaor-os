@@ -15,6 +15,7 @@
 
 mod ui;
 
+use std::os::fd::AsRawFd as _;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -90,6 +91,9 @@ struct App {
     /// Volume en attente d'écriture (amixer est un processus : on espace les appels).
     pending_volume: Option<u8>,
     last_volume_write: Instant,
+    /// Agent d'appairage Bluetooth (`org.bluez.Agent1`) : sa connexion D-Bus
+    /// doit rester vivante tant que l'appairage doit fonctionner.
+    bt_agent: Option<yaor_sys::BtAgentSession>,
     exit: bool,
 }
 
@@ -258,7 +262,141 @@ impl App {
                 }
                 self.draw();
             }
+            Action::ToggleBluetooth => {
+                self.model.bt_open = !self.model.bt_open;
+                self.model.bt_error = None;
+                if self.model.bt_open {
+                    self.refresh_bluetooth();
+                    let search = self
+                        .model
+                        .bluetooth
+                        .as_ref()
+                        .is_some_and(|b| b.adapter.powered && !b.adapter.discovering);
+                    if search {
+                        self.discover();
+                    }
+                }
+                self.draw();
+            }
+            Action::BtPower => {
+                let Some(b) = self.model.bluetooth.as_ref() else {
+                    return;
+                };
+                let on = !b.adapter.powered;
+                self.model.bt_error = None;
+                match yaor_sys::bt_set_powered(on) {
+                    Ok(()) => eprintln!(
+                        "{PROG}: [{:.3}] action : Bluetooth {}",
+                        uptime(),
+                        if on { "allumé" } else { "éteint" }
+                    ),
+                    Err(e) => {
+                        eprintln!("{PROG}: [{:.3}] Bluetooth : {e}", uptime());
+                        self.model.bt_error = Some(e);
+                    }
+                }
+                self.refresh_bluetooth();
+                self.draw();
+            }
+            Action::BtDiscover => {
+                self.discover();
+                self.refresh_bluetooth();
+                self.draw();
+            }
+            Action::BtRow(i) => {
+                let Some(dev) = self
+                    .model
+                    .bluetooth
+                    .as_ref()
+                    .and_then(|b| b.devices.get(i).cloned())
+                else {
+                    return;
+                };
+                self.model.bt_error = None;
+                // connecté → déconnecter ; appairé → connecter ; sinon → appairer.
+                let res = if dev.connected {
+                    yaor_sys::bt_disconnect(&dev.address)
+                } else if dev.paired {
+                    yaor_sys::bt_connect(&dev.address)
+                } else {
+                    yaor_sys::bt_pair(&dev.address)
+                };
+                match res {
+                    Ok(()) => eprintln!(
+                        "{PROG}: [{:.3}] action : appareil Bluetooth « {} »",
+                        uptime(),
+                        dev.name
+                    ),
+                    Err(e) => {
+                        eprintln!("{PROG}: [{:.3}] appareil Bluetooth : {e}", uptime());
+                        self.model.bt_error = Some(e);
+                    }
+                }
+                self.refresh_bluetooth();
+                self.draw();
+            }
+            Action::BtConfirm | Action::BtRefuse => {
+                let confirm = matches!(a, Action::BtConfirm);
+                let decision = if confirm {
+                    yaor_sys::BtDecision::Confirm
+                } else {
+                    yaor_sys::BtDecision::Refuse
+                };
+                let Some(agent) = self.bt_agent.as_ref() else {
+                    self.model.bt_pair = None;
+                    return;
+                };
+                let _ = agent.decisions().send(decision);
+                eprintln!(
+                    "{PROG}: [{:.3}] action : appairage {}",
+                    uptime(),
+                    if confirm { "confirmé" } else { "refusé" }
+                );
+                self.model.bt_pair = None;
+                self.refresh_bluetooth();
+                self.draw();
+            }
         }
+    }
+
+    /// Lance la recherche d'appareils Bluetooth (best effort).
+    fn discover(&mut self) {
+        match yaor_sys::bt_start_discovery() {
+            Ok(()) => eprintln!("{PROG}: [{:.3}] action : recherche Bluetooth", uptime()),
+            Err(e) => {
+                eprintln!("{PROG}: [{:.3}] recherche Bluetooth : {e}", uptime());
+                self.model.bt_error = Some(e);
+            }
+        }
+    }
+
+    fn refresh_bluetooth(&mut self) {
+        self.model.bluetooth = yaor_sys::read_bluetooth();
+        if self.model.bluetooth.is_none() {
+            self.model.bt_open = false;
+            self.model.bt_pair = None;
+        }
+    }
+
+    /// Demandes de l'agent d'appairage : affichées dans la carte (une seule
+    /// à la fois ; BlueZ n'en envoie qu'une par appareil).
+    fn drain_agent(&mut self) -> bool {
+        let Some(agent) = self.bt_agent.as_ref() else {
+            return false;
+        };
+        let mut seen = false;
+        while let Ok(request) = agent.requests().try_recv() {
+            seen = true;
+            eprintln!("{PROG}: [{:.3}] agent : {:?}", uptime(), request);
+            match request {
+                yaor_sys::BtRequest::Cancel { .. } => self.model.bt_pair = None,
+                other => self.model.bt_pair = Some(other),
+            }
+            if self.model.bt_pair.is_some() {
+                self.model.bt_open = true;
+            }
+        }
+        seen
     }
 
     fn refresh_wifi(&mut self) {
@@ -671,6 +809,7 @@ fn main() -> std::process::ExitCode {
     // Profil Classique : carte ancrée en bas à droite au-dessus de la taskbar.
     model.classic = cfg.profile.name == Some(yaor_config::Profile::Classic);
     model.wifi = yaor_sys::read_wifi();
+    model.bluetooth = yaor_sys::read_bluetooth();
     eprintln!(
         "{PROG}: [{:.3}] profil {} (carte {}), wifi : {}",
         uptime(),
@@ -702,12 +841,57 @@ fn main() -> std::process::ExitCode {
         keyboard: None,
         pending_volume: None,
         last_volume_write: Instant::now(),
+        // Agent d'appairage : sans lui, BlueZ refuse d'appairer un appareil
+        // inconnu. Échec non bloquant — le reste du Bluetooth fonctionne.
+        bt_agent: match yaor_sys::bt_agent_start() {
+            Some(agent) => {
+                eprintln!("{PROG}: [{:.3}] agent d'appairage Bluetooth enregistré", uptime());
+                Some(agent)
+            }
+            None => {
+                eprintln!("{PROG}: agent d'appairage Bluetooth indisponible");
+                None
+            }
+        },
         exit: false,
     };
     let _ = conn.flush();
+    // Boucle : événements Wayland **et** réveil périodique. L'agent
+    // d'appairage Bluetooth (fil D-Bus dédié) adresse ses demandes à
+    // l'interface, qui n'a d'autre moyen de les voir que de se réveiller ;
+    // la cadence rafraîchit aussi l'état Wi-Fi/Bluetooth tant que la carte
+    // est ouverte (les appareils bougent, les scanneurs terminent).
+    let mut tick = Instant::now();
     while !app.exit {
-        if event_queue.blocking_dispatch(&mut app).is_err() {
+        if event_queue.dispatch_pending(&mut app).is_err() {
             break;
+        }
+        if app.drain_agent() {
+            app.draw();
+        }
+        if tick.elapsed() >= Duration::from_millis(1500) {
+            tick = Instant::now();
+            if app.model.wifi_open || app.model.bt_open {
+                app.refresh_wifi();
+                app.refresh_bluetooth();
+                app.draw();
+            }
+        }
+        let Some(guard) = conn.prepare_read() else {
+            std::thread::sleep(Duration::from_millis(20));
+            continue;
+        };
+        let mut pfds = [libc::pollfd {
+            fd: guard.connection_fd().as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        }];
+        // 150 ms : assez fin pour un appairage, assez lent pour ne pas réveiller
+        // le processeur pour rien.
+        let ready = unsafe { libc::poll(pfds.as_mut_ptr(), 1, 150) };
+        if ready > 0 && pfds[0].revents & libc::POLLIN != 0 {
+            // `WouldBlock` est ignoré : la boucle repart et re-prépare la lecture.
+            let _ = guard.read();
         }
         let _ = conn.flush();
     }

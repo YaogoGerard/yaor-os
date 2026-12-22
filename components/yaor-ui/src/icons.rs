@@ -25,6 +25,7 @@ pub enum Icon {
     Calc,
     Wifi,
     WifiOff,
+    Bluetooth,
     Volume,
     VolumeMute,
     Sun,
@@ -189,6 +190,17 @@ fn prims(icon: Icon) -> Vec<Prim> {
             arc(12.0, 19.0, 9.0, 225.0, 315.0),
             disc(12.0, 18.6, 1.5),
             line(4.0, 4.0, 20.0, 20.0).w(2.2),
+        ],
+        Icon::Bluetooth => vec![
+            // rune ᛒ : épine verticale, deux triangles à droite, deux
+            // diagonales à gauche — le glyphe Bluetooth
+            line(11.5, 2.0, 11.5, 22.0).w(1.7),
+            line(11.5, 2.0, 17.4, 7.6),
+            line(17.4, 7.6, 11.5, 12.0),
+            line(11.5, 12.0, 17.4, 16.4),
+            line(17.4, 16.4, 11.5, 22.0),
+            line(6.4, 5.4, 11.5, 12.0),
+            line(6.4, 18.6, 11.5, 12.0),
         ],
         Icon::Volume => vec![
             line(4.0, 9.6, 7.6, 9.6),

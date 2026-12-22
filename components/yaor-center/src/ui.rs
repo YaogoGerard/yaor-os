@@ -5,7 +5,7 @@
 //! binaire exécute, et dessine via `Painter` (CPU aujourd'hui, GL demain).
 
 use yaor_notify::Notification;
-use yaor_sys::{NetKind, PowerAction, Snapshot, WifiNetwork, WifiState};
+use yaor_sys::{BtRequest, BtState, NetKind, PowerAction, Snapshot, WifiNetwork, WifiState};
 use yaor_ui::icons::Icon;
 use yaor_ui::text::Weight;
 use yaor_ui::{fit_text, Painter, Rect, Theme};
@@ -38,6 +38,18 @@ pub enum Action {
     ToggleWifi,
     /// Clic sur un réseau listé : connexion (ou déconnexion si déjà connecté).
     WifiRow(usize),
+    /// Ouvre/ferme la section Bluetooth (seulement si un adaptateur existe).
+    ToggleBluetooth,
+    /// Bouton marche/arrêt de l'adaptateur Bluetooth.
+    BtPower,
+    /// Lance la recherche d'appareils Bluetooth.
+    BtDiscover,
+    /// Clic sur un appareil : connecter, déconnecter ou appairer.
+    BtRow(usize),
+    /// Confirmation d'un appairage demandée par l'agent (`org.bluez.Agent1`).
+    BtConfirm,
+    /// Refus d'un appairage (ou expiration : l'agent refuse de lui-même).
+    BtRefuse,
 }
 
 /// Zone cliquable.
@@ -55,6 +67,12 @@ pub enum Hit {
     Clear,
     Power(PowerAction),
     WifiRow(usize),
+    Bluetooth,
+    BtPower,
+    BtDiscover,
+    BtRow(usize),
+    BtConfirm,
+    BtRefuse,
 }
 
 /// État du centre : instantané système + historique + glisser en cours.
@@ -74,6 +92,13 @@ pub struct Model {
     /// Saisie de la phrase secrète : (SSID cible, texte saisi).
     pub wifi_pass: Option<(String, String)>,
     pub wifi_error: Option<String>,
+    /// État Bluetooth réel (`None` = pas d'adaptateur ou bluetoothd absent).
+    pub bluetooth: Option<BtState>,
+    /// Section Bluetooth dépliée dans la carte.
+    pub bt_open: bool,
+    pub bt_error: Option<String>,
+    /// Appairage en cours : demande de l'agent à confirmer ou refuser.
+    pub bt_pair: Option<BtRequest>,
     /// Profil Classique : carte 360 px, rayon 8, ancrée en bas à droite.
     pub classic: bool,
     /// Hauteur d'écran (pour l'ancrage bas du profil Classique).
@@ -85,7 +110,7 @@ pub struct Model {
 pub struct Layout {
     pub card: Rect,
     pub gear: Rect,
-    pub tiles: [Rect; 4],
+    pub tiles: [Rect; 5],
     pub vol_icon: Rect,
     pub vol_track: (i32, i32, i32), // x0, x1, y du milieu
     pub bri_track: Option<(i32, i32, i32)>,
@@ -96,6 +121,12 @@ pub struct Layout {
     pub power: [Rect; 3],
     pub wifi_rows: Vec<Rect>,
     pub wifi_field: Option<Rect>,
+    /// Boutons et lignes de la section Bluetooth (zeros = section fermée).
+    pub bt_power: Rect,
+    pub bt_scan: Rect,
+    pub bt_confirm: Rect,
+    pub bt_refuse: Rect,
+    pub bt_rows: Vec<Rect>,
 }
 
 impl Model {
@@ -117,6 +148,10 @@ impl Model {
             wifi_open: false,
             wifi_pass: None,
             wifi_error: None,
+            bluetooth: None,
+            bt_open: false,
+            bt_error: None,
+            bt_pair: None,
             classic: false,
             screen_h: 720,
         }
@@ -149,7 +184,7 @@ impl Model {
         let inner = card_w - 2 * PAD;
         let x0 = sw - card_w - 12;
         let mut y = top + PAD;
-        let tw = (inner - 3 * 10) / 4;
+        let tw = (inner - 4 * 10) / 5;
         let tiles = std::array::from_fn(|i| Rect {
             x: x0 + PAD + i as i32 * (tw + 10),
             y,
@@ -187,6 +222,63 @@ impl Model {
                         });
                     }
                     y = y0 + n as i32 * 34 + 8;
+                }
+            }
+        }
+        // Bluetooth : marche/arrêt, appairage en cours, appareils, recherche.
+        let none = Rect { x: 0, y: 0, w: 0, h: 0 };
+        let mut bt_power = none;
+        let mut bt_scan = none;
+        let mut bt_confirm = none;
+        let mut bt_refuse = none;
+        let mut bt_rows = Vec::new();
+        if self.bt_open {
+            if let Some(b) = &self.bluetooth {
+                bt_power = Rect {
+                    x: x0 + card_w - PAD - 40,
+                    y,
+                    w: 40,
+                    h: 24,
+                };
+                y += 24 + 10;
+                if let Some(_req) = &self.bt_pair {
+                    let half = (inner - 10) / 2;
+                    bt_confirm = Rect {
+                        x: x0 + PAD,
+                        y,
+                        w: half,
+                        h: 30,
+                    };
+                    bt_refuse = Rect {
+                        x: x0 + PAD + half + 10,
+                        y,
+                        w: half,
+                        h: 30,
+                    };
+                    y += 30 + 10;
+                } else if b.devices.is_empty() {
+                    y += 24;
+                } else {
+                    let n = b.devices.len().min(5);
+                    let y0 = y;
+                    for i in 0..n {
+                        bt_rows.push(Rect {
+                            x: x0 + PAD,
+                            y: y0 + i as i32 * 34,
+                            w: inner,
+                            h: 32,
+                        });
+                    }
+                    y = y0 + n as i32 * 34 + 8;
+                }
+                if self.bt_pair.is_none() {
+                    bt_scan = Rect {
+                        x: x0 + PAD,
+                        y,
+                        w: inner,
+                        h: 28,
+                    };
+                    y += 28 + 10;
                 }
             }
         }
@@ -243,6 +335,11 @@ impl Model {
             power,
             wifi_rows,
             wifi_field,
+            bt_power,
+            bt_scan,
+            bt_confirm,
+            bt_refuse,
+            bt_rows,
         }
     }
 
@@ -264,13 +361,42 @@ impl Model {
         }
         for (i, t) in l.tiles.iter().enumerate() {
             if Self::inside(t, x, y) {
-                return [Hit::Network, Hit::Dnd, Hit::Glass, Hit::Settings][i];
+                return [
+                    Hit::Network,
+                    Hit::Bluetooth,
+                    Hit::Dnd,
+                    Hit::Glass,
+                    Hit::Settings,
+                ][i];
             }
         }
         if self.wifi_pass.is_none() {
             for (i, r) in l.wifi_rows.iter().enumerate() {
                 if Self::inside(r, x, y) {
                     return Hit::WifiRow(i);
+                }
+            }
+        }
+        // Section Bluetooth : l'appairage en cours passe devant tout.
+        if self.bt_open && self.bluetooth.is_some() {
+            if self.bt_pair.is_some() {
+                if Self::inside(&l.bt_confirm, x, y) {
+                    return Hit::BtConfirm;
+                }
+                if Self::inside(&l.bt_refuse, x, y) {
+                    return Hit::BtRefuse;
+                }
+            } else {
+                if Self::inside(&l.bt_power, x, y) {
+                    return Hit::BtPower;
+                }
+                for (i, r) in l.bt_rows.iter().enumerate() {
+                    if Self::inside(r, x, y) {
+                        return Hit::BtRow(i);
+                    }
+                }
+                if Self::inside(&l.bt_scan, x, y) {
+                    return Hit::BtDiscover;
                 }
             }
         }
@@ -339,6 +465,18 @@ impl Model {
                 }
             }
             Hit::WifiRow(i) => Action::WifiRow(i),
+            Hit::Bluetooth => {
+                if self.bluetooth.is_some() {
+                    Action::ToggleBluetooth
+                } else {
+                    Action::None
+                }
+            }
+            Hit::BtPower => Action::BtPower,
+            Hit::BtDiscover => Action::BtDiscover,
+            Hit::BtRow(i) => Action::BtRow(i),
+            Hit::BtConfirm => Action::BtConfirm,
+            Hit::BtRefuse => Action::BtRefuse,
             Hit::Card => Action::None,
         }
     }
@@ -419,8 +557,18 @@ impl Model {
 
         // Tuiles
         let (net_icon, net_label, net_sub, net_on) = self.network_labels();
-        let tiles: [(Icon, String, String, bool); 4] = [
+        let bt_on = self
+            .bluetooth
+            .as_ref()
+            .is_some_and(|b| b.adapter.powered);
+        let bt_sub = match &self.bluetooth {
+            Some(b) if b.adapter.powered => "Actif".to_string(),
+            Some(_) => "Éteint".to_string(),
+            None => "Absent".to_string(),
+        };
+        let tiles: [(Icon, String, String, bool); 5] = [
             (net_icon, net_label, net_sub, net_on),
+            (Icon::Bluetooth, "Bluetooth".to_string(), bt_sub, bt_on),
             (
                 Icon::Moon,
                 "Silence".to_string(),
@@ -550,6 +698,168 @@ impl Model {
                             th.text_gray,
                         );
                     }
+                }
+            }
+        }
+
+        // Bluetooth : adaptateur, appairage en cours, appareils, recherche.
+        if self.bt_open {
+            if let Some(b) = &self.bluetooth {
+                let inner_w = c.w - 2 * PAD;
+                p.text(
+                    "Bluetooth",
+                    c.x + PAD,
+                    l.bt_power.y + 4,
+                    12,
+                    Weight::Bold,
+                    th.text_fg,
+                );
+                let on = b.adapter.powered;
+                p.fill_rrect(l.bt_power, 6, if on { th.accent } else { th.button_bg });
+                p.icon(
+                    Icon::Power,
+                    l.bt_power.x + (l.bt_power.w - 16) / 2,
+                    l.bt_power.y + 4,
+                    16,
+                    if on { th.panel_bg } else { th.text_fg },
+                );
+                match &self.bt_pair {
+                    Some(req) => {
+                        let (label, code) = match req {
+                            BtRequest::Display { device, passkey } => (
+                                format!("Appareil {device}"),
+                                format!("Code : {passkey:06}"),
+                            ),
+                            BtRequest::Confirm { device, passkey } => (
+                                format!("Confirmer {device}"),
+                                format!("Code : {passkey:06}"),
+                            ),
+                            BtRequest::Pin { device, pin } => (
+                                format!("Saisir sur {device}"),
+                                format!("Code : {pin}"),
+                            ),
+                            BtRequest::Cancel { device } => {
+                                (format!("{device} a annulé"), String::new())
+                            }
+                        };
+                        p.text(
+                            &fit_text(p, &label, inner_w, 11, Weight::Bold),
+                            c.x + PAD,
+                            l.bt_confirm.y - 18,
+                            11,
+                            Weight::Bold,
+                            th.text_fg,
+                        );
+                        if !code.is_empty() {
+                            p.text(
+                                &code,
+                                c.x + PAD,
+                                l.bt_confirm.y - 4,
+                                12,
+                                Weight::Regular,
+                                th.accent,
+                            );
+                        }
+                        p.fill_rrect(l.bt_confirm, 8, th.accent);
+                        let t = "Confirmer";
+                        let tw = p.text_width(t, 11, Weight::Bold);
+                        p.text(
+                            t,
+                            l.bt_confirm.x + (l.bt_confirm.w - tw) / 2,
+                            l.bt_confirm.y + 8,
+                            11,
+                            Weight::Bold,
+                            th.panel_bg,
+                        );
+                        p.fill_rrect(l.bt_refuse, 8, th.button_bg);
+                        let t = "Refuser";
+                        let tw = p.text_width(t, 11, Weight::Bold);
+                        p.text(
+                            t,
+                            l.bt_refuse.x + (l.bt_refuse.w - tw) / 2,
+                            l.bt_refuse.y + 8,
+                            11,
+                            Weight::Bold,
+                            th.text_fg,
+                        );
+                    }
+                    None => {
+                        if b.devices.is_empty() {
+                            p.text(
+                                if b.adapter.powered {
+                                    "Aucun appareil — recherchez"
+                                } else {
+                                    "Bluetooth éteint"
+                                },
+                                c.x + PAD,
+                                l.bt_scan.y + 6,
+                                11,
+                                Weight::Regular,
+                                th.text_gray,
+                            );
+                        } else {
+                            for (r, dev) in l.bt_rows.iter().zip(&b.devices) {
+                                let bg = if dev.connected {
+                                    yaor_ui::widgets::tint(th.accent, 0x33)
+                                } else {
+                                    th.button_bg
+                                };
+                                p.fill_rrect(*r, 8, bg);
+                                let col = if dev.connected { th.accent } else { th.text_fg };
+                                p.icon(Icon::Bluetooth, r.x + 8, r.y + 7, 18, col);
+                                p.text(
+                                    &fit_text(p, &dev.name, r.w - 34 - 74, 12, Weight::Regular),
+                                    r.x + 34,
+                                    r.y + 8,
+                                    12,
+                                    Weight::Regular,
+                                    col,
+                                );
+                                let state = if dev.connected {
+                                    "Connecté"
+                                } else if dev.paired {
+                                    "Appairé"
+                                } else {
+                                    "Disponible"
+                                };
+                                let sw = p.text_width(state, 10, Weight::Regular);
+                                p.text(
+                                    state,
+                                    r.x + r.w - 8 - sw,
+                                    r.y + 10,
+                                    10,
+                                    Weight::Regular,
+                                    th.text_gray,
+                                );
+                            }
+                        }
+                        p.fill_rrect(l.bt_scan, 8, th.button_bg);
+                        let t = if b.adapter.discovering {
+                            "Recherche en cours…"
+                        } else {
+                            "Rechercher des appareils"
+                        };
+                        let tw = p.text_width(t, 11, Weight::Regular);
+                        p.text(
+                            t,
+                            l.bt_scan.x + (l.bt_scan.w - tw) / 2,
+                            l.bt_scan.y + 7,
+                            11,
+                            Weight::Regular,
+                            th.text_fg,
+                        );
+                    }
+                }
+                if let Some(err) = &self.bt_error {
+                    let y = l.bt_scan.y + l.bt_scan.h + 4;
+                    p.text(
+                        &fit_text(p, err, inner_w, 10, Weight::Regular),
+                        c.x + PAD,
+                        y,
+                        10,
+                        Weight::Regular,
+                        th.danger,
+                    );
                 }
             }
         }
@@ -756,10 +1066,16 @@ mod tests {
         let l = m.layout(SW);
         let centre = |r: Rect| (r.x + r.w / 2, r.y + r.h / 2);
         let (x, y) = centre(l.tiles[1]);
-        assert_eq!(m.press(SW, x, y), Action::ToggleDnd);
+        assert_eq!(
+            m.press(SW, x, y),
+            Action::None,
+            "Bluetooth : information seulement sans adaptateur"
+        );
         let (x, y) = centre(l.tiles[2]);
-        assert_eq!(m.press(SW, x, y), Action::ToggleGlass);
+        assert_eq!(m.press(SW, x, y), Action::ToggleDnd);
         let (x, y) = centre(l.tiles[3]);
+        assert_eq!(m.press(SW, x, y), Action::ToggleGlass);
+        let (x, y) = centre(l.tiles[4]);
         assert_eq!(m.press(SW, x, y), Action::OpenSettings);
         let (x, y) = centre(l.gear);
         assert_eq!(m.press(SW, x, y), Action::OpenSettings);
@@ -893,6 +1209,61 @@ mod tests {
         let l = m.layout(SW);
         assert!(l.wifi_field.is_some());
         assert_eq!(m.hit(SW, r.x + 5, r.y + 5), Hit::Card);
+    }
+
+    #[test]
+    fn bluetooth_reel_appareils_et_appairage() {
+        use yaor_sys::{BtAdapter, BtDevice, BtRequest, BtState};
+        let mut m = model(0);
+        // Sans adaptateur : la tuile Bluetooth reste une information.
+        let (x, y) = (m.layout(SW).tiles[1].x + 5, m.layout(SW).tiles[1].y + 5);
+        assert_eq!(m.press(SW, x, y), Action::None);
+        m.bluetooth = Some(BtState {
+            adapter: BtAdapter {
+                path: "/org/bluez/hci0".into(),
+                address: "AA:BB:CC:DD:EE:FF".into(),
+                alias: "yaor".into(),
+                powered: true,
+                discoverable: false,
+                discovering: false,
+            },
+            devices: vec![
+                BtDevice {
+                    address: "11:22:33:44:55:66".into(),
+                    path: "/org/bluez/hci0/dev_11_22_33_44_55_66".into(),
+                    name: "Casque".into(),
+                    paired: true,
+                    connected: false,
+                },
+                BtDevice {
+                    address: "77:88:99:AA:BB:CC".into(),
+                    path: "/org/bluez/hci0/dev_77_88_99_AA_BB_CC".into(),
+                    name: "Souris".into(),
+                    paired: false,
+                    connected: false,
+                },
+            ],
+        });
+        assert_eq!(
+            m.press(SW, x, y),
+            Action::ToggleBluetooth,
+            "ouvre la section Bluetooth"
+        );
+        m.bt_open = true;
+        let l = m.layout(SW);
+        assert_eq!(l.bt_rows.len(), 2);
+        assert_eq!(m.press(SW, l.bt_rows[0].x + 5, l.bt_rows[0].y + 5), Action::BtRow(0));
+        assert_eq!(m.press(SW, l.bt_scan.x + 5, l.bt_scan.y + 5), Action::BtDiscover);
+        assert_eq!(m.press(SW, l.bt_power.x + 5, l.bt_power.y + 5), Action::BtPower);
+        // Appairage en cours : le panneau passe devant les appareils.
+        m.bt_pair = Some(BtRequest::Confirm {
+            device: "77:88:99:AA:BB:CC".into(),
+            passkey: 123456,
+        });
+        let l = m.layout(SW);
+        assert!(l.bt_rows.is_empty());
+        assert_eq!(m.press(SW, l.bt_confirm.x + 5, l.bt_confirm.y + 5), Action::BtConfirm);
+        assert_eq!(m.press(SW, l.bt_refuse.x + 5, l.bt_refuse.y + 5), Action::BtRefuse);
     }
 
     #[test]
