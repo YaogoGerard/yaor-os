@@ -113,3 +113,11 @@ docs/tests, newt, gnutls (OpenSSL à la place), etc.
   docs (rapport § 4l). Le **dialecte Secret Service** (`yaor-keyring`) et
   **OpenVPN/strongSwan** restent au backlog ; l'investigation artifact-vs-scan-out
   0x20 (J3) est greffée en candidat.
+- **Livrée le 22/12/2026** (rapport § 4l) : tout le suivi ci-dessus est fait, à
+  cette précision près que l'adaptateur Bluetooth virtuel (`BT_HCIVHCI`) ne se
+  crée pas au boot sous QEMU — `bluetoothd` et son API D-Bus sont validés en VM,
+  l'appairage sur matériel (enregistrement de l'agent `KeyboardDisplay`, fumages
+  Wi-Fi/Bluetooth). Deux pièges terrain consignés au rapport : la racine des
+  adaptateurs BlueZ est `/org/bluez`, et l'enregistrement des agents a migré de
+  `Adapter1.RegisterAgent` vers `AgentManager1.RegisterAgent(o s)` (capacité
+  obligatoire).

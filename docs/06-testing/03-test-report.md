@@ -633,6 +633,73 @@ compositor en J3) ; la clé de récupération du verrou (révisable J4) ; le
 dialecte Secret Service freedesktop (J4 — `UnlockWithSecret` couvre déjà
 l'auto-déverrouillage du trousseau à la connexion).
 
+## 4l. Lot J4 — réseau NetworkManager et Bluetooth (22/12/2026)
+
+Lot J4 de la roadmap de complétion : NetworkManager devient le
+**gestionnaire réseau unique** (`systemd-networkd` et `iwd` retirés —
+ADR-036 D1, REQ-SW-024), le Wi-Fi est délégué à `wpa_supplicant` (D2),
+WireGuard seul pour le VPN (D5) et Bluetooth (`bluez` + applet) est
+livré (D6). Décisions du porteur : ADR-036 (D1–D6) ; périmètre :
+`docs/01-product/07-roadmap-completion.md` (section J4).
+
+**Vérifications hôte** (compilation et tests, arbre vendu — hors-ligne) :
+
+| Vérification | Résultat |
+|---|---|
+| `cargo build -p yaor-sys` (Wi-Fi + Bluetooth + agent, D-Bus) | **PASS** |
+| `cargo test -p yaor-sys --release` | **PASS** — 20 tests (étiquettes `NMDeviceState`, introspection BlueZ, backends factices Wi-Fi/Bluetooth) |
+| `cargo test -p yaor-center --release` | **PASS** — 13 tests (tuiles, section Bluetooth, panneau d'appairage) |
+| `cargo build -p yaor-center -p yaor-settings -p yaor-panel -p yaor-ui -p yaor-sessiond --release` | **PASS** |
+| `bash -n scripts/04_chroot_build.sh` + `python3 -m py_compile qa/e2e-suite.py` | **PASS** |
+
+**Validation terrain** (machine du porteur — NetworkManager 1.58, `wlo1`,
+`bluetoothd` sur `04:33:C2:DE:1B:37`) : les chemin D-Bus n'ont pas pu être
+validés en QEMU (pas de matériel sans-fil ni Bluetooth émulé) — fumages
+**lecture seule** (`yaor-sys/examples/nm-smoke.rs`, `bt-smoke.rs`) :
+
+| Fumage | Résultat |
+|---|---|
+| `read_wifi()` | **PASS** — `device=wlo1 powered=true state=connected connected=Some("W3-2.4G")` |
+| `wifi_scan()` puis relecture | **PASS** — 4 réseaux vus (au lieu d'un), triés par force, « protégé » et « (connecté) » corrects |
+| `read_bluetooth()` | **PASS** — adaptateur `archlinux` allumé, 4 appareils appairés listés (nom, adresse, état) |
+| `bt_set_discoverable(true/false)` | **PASS** — aller-retour, état relu |
+| `bt_agent_start()` | **PASS** — agent enregistré auprès de `org.bluez.AgentManager1` (capacité `KeyboardDisplay`) |
+| `yaor-sessiond` (SIGTERM) | **PASS** — « fin de session » + verrouillage tenté (ici « trousseau injoignable » : service absent de l'hôte, comportement attendu) |
+
+Deux pièges corrigés **grâce au terrain** (ils ne se voient qu'à l'exécution) :
+la racine des adaptateurs BlueZ est `/org/bluez` (l'arbre D-Bus complet est
+`/` → `org` → `bluez` → `hci0`) et BlueZ moderne a déplacé l'enregistrement
+des agents de `Adapter1.RegisterAgent` (supprimé) vers
+`AgentManager1.RegisterAgent(o s)` — la capacité est obligatoire.
+
+**Validation QEMU** — ISO J4 rebuildée le 22/12/2026 à 22:53 (SHA-256
+`dbaa35c5b1fcd105a1b565bf…`), VM fraîche (`-netdev user` +
+`virtio-net-pci`), **E2E 11/11 puis battery J4 11/11** :
+
+| Campagne | Résultat |
+|---|---|
+| E2E T1–T8 (non-régression) | **PASS** — session Classique, profils, thèmes, notification, rendu, apps, verrouillage, greeter |
+| **E2E T9 réseau** (nouveau) | **PASS** — NetworkManager actif, Ethernet DHCP, `systemd-networkd`/`iwd` retirés, DNS resolved, `wg` présent |
+| **E2E T10 bluetooth** (nouveau) | **PASS** — `bluetoothd` actif, `org.bluez` sur le bus système (aucun adaptateur émulé en QEMU) |
+| Battery B1 réseau | **PASS** — `ens4` géré par NM, `IP4.ADDRESS 10.0.2.15/24`, passerelle `10.0.2.2`, DNS `10.0.2.3` |
+| Battery B2 Wi-Fi sans matériel | **PASS** — l'API NM répond « aucun périphérique Wi-Fi » sans erreur ; profils lisibles |
+| Battery B3 `yaor-sessiond` | **PASS** — lancé par la session (« cycle de vie du trousseau suivi »), puis **SIGTERM de systemd → « fin de session » → « trousseau verrouillé »** : D4 vérifié de bout en bout |
+| Battery B4 WireGuard | **PASS** — `wg` v1.0.20260223, module noyau, `wg-quick` |
+
+Deux leçons de harness consignées (produit correct, assertions fausses) :
+l'image n'embarque **ni `ps` ni `pgrep`** (détection des processus par
+`/proc/*/comm`, comme la suite E2E) ; un démon tué peut laisser un
+**zombie** (son parent — le compositor, qui a `exec`'é le script de
+session — ne le récolte pas), donc l'assertion porte sur le **journal**,
+pas sur `/proc`.
+
+**Non couvert par cette campagne** : l'appairage réel (aucun adaptateur
+Bluetooth émulé sous QEMU — validé sur matériel par l'enregistrement de
+l'agent, pas par une session d'appairage) ; la connexion Wi-Fi réelle en
+VM (pas de matériel sans-fil émulé) ; les profils audio Bluetooth (J5) ;
+le dialecte Secret Service freedesktop (incrément dédié, ADR-036 D3) ;
+l'investigation artifact-vs-scan-out 0x20 (candidat J4, reporté).
+
 ## 5. Écarts connus
 
 | ID | Écart | Effet | Réponse | Responsable | Échéance |
@@ -689,6 +756,18 @@ l'auto-déverrouillage du trousseau à la connexion).
 
 ## 8. Historique
 
+- J4 (22/12/2026) : réseau NetworkManager + Bluetooth — NetworkManager
+  gestionnaire **unique** (`systemd-networkd` et `iwd` retirés, D1), Wi-Fi
+  délégué à `wpa_supplicant` (D2), secrets dans `system-connections` (D3),
+  WireGuard seul (D5), `bluez` + applet (D6) avec agent d'appairage
+  `org.bluez.Agent1` (écran + clavier, refus sans réponse) et
+  `yaor-sessiond` (D4 : verrouillage du trousseau à la suspension et à la
+  fin de session) ; `yaor-sys` parle au D-Bus de NetworkManager et de BlueZ
+  (`zbus::blocking`, backends injectables) sans changer l'interface des
+  appelants ; centre de contrôle : 5e tuile « Bluetooth », sa section et son
+  dialogue d'appairage, boucle d'événements réveillée (`poll` sur le fd
+  Wayland) ; hôte : 20 + 13 tests verts, fumages terrain Wi-Fi/Bluetooth/agent
+  validés sur matériel ; QEMU : ISO `dbaa35c5…`, E2E T1–T10 + battery J4 (§ 4l).
 - J3 (22/12/2026) : verrouillage et écran de connexion — `yaor-lock`
   (`ext-session-lock-v1`, PAM `yaor-lock`), `yaor-greeter` (fenêtre
   yaor-app centrée, PAM `yaor-auth` + `UnlockWithSecret` au trousseau),

@@ -22,7 +22,7 @@ sont **réalignées** sur la numérotation canonique J1–J8 ci-dessous — J0
 | J1 | Agent polkit : `yaor-polkit-agent` (bus système, dialogue yaor-app, helper setuid, surveillant polkitd) | ✅ livré 21/12/2026 (`32e467c` + `ee1dd00`, rapport § 4i) |
 | J2 | Trousseau de clés : API native `org.yaor.keyring` (option B — dialecte Secret Service → J4) | ✅ livré 21/12/2026 (`96acbfa`, rapport § 4j) |
 | J3 | Verrouillage et écran de connexion : `yaor-lock` (ext-session-lock-v1) + `yaor-greeter` | ✅ livré 22/12/2026 (`a03e098` + correctifs, rapport § 4k) |
-| J4 | Réseau : NetworkManager et Bluetooth | à venir |
+| J4 | Réseau : NetworkManager et Bluetooth | ✅ livré 22/12/2026 (`ecf843f`→`7301254`, rapport § 4l) |
 | J5 | Audio : contrôle PipeWire par application/périphérique | à venir |
 | J6 | Montage USB et corbeille (côté utilisateur) | à venir |
 | J7 | Outil de capture d'écran | à venir |
@@ -86,9 +86,32 @@ yaor-app centrée ; verrouillage automatique par inactivité configurable,
 
 ### J4 — Réseau : NetworkManager et Bluetooth
 
-Aujourd'hui le Wi-Fi ne marche qu'avec iwd (panneau : `/sys/class/net` +
-`iwctl`). NetworkManager : gestion Wi-Fi/Ethernet/VPN, stockage des
-identifiants dans le trousseau (J2) ; Bluetooth : bluez + applet panneau.
+**Livré** (décisions D1–D6 du porteur, ADR-036) :
+
+- **NetworkManager, gestionnaire unique** (D1) : Ethernet **et** Wi-Fi, DHCP
+  inclus ; `systemd-networkd` et `iwd` retirés de l'image (un seul démon
+  réseau — REQ-SW-024) ; `systemd-resolved` conservé comme backend DNS.
+  Wi-Fi délégué à `wpa_supplicant` (D2) ; secrets dans `system-connections`
+  (D3 — le dialecte Secret Service `org.freedesktop.secrets` est un
+  incrément dédié, pas un prérequis du Wi-Fi) ;
+- **VPN : WireGuard seul** (D5) : module noyau `CONFIG_WIREGUARD` +
+  `wireguard-tools` (`wg`, `wg-quick`) ; OpenVPN/strongSwan au backlog ;
+- **Bluetooth** (D6) : `bluez` (`bluetoothd`, API `org.bluez`) + applet dans
+  le centre de contrôle — marche/arrêt de l'adaptateur, recherche, liste des
+  appareils (connecter/déconnecter/appairer) et **dialogue d'appairage**
+  porté par un agent `org.bluez.Agent1` (capacité `KeyboardDisplay`, refus
+  sans réponse de l'utilisateur — jamais d'acceptation automatique). Les
+  profils audio (A2DP/HSP/HFP) restent à J5 ;
+- **`yaor-sessiond`** (D4) : démon utilisateur minimal qui **verrouille** le
+  trousseau à la suspension (`PrepareForSleep` de logind) et à la fin de
+  session ; l'ouverture reste au greeter (J3, `UnlockWithSecret`).
+
+Côté code, `yaor-sys` parle au D-Bus de NetworkManager et de BlueZ
+(`zbus::blocking`, backend injectable pour les tests) : les appelants
+(`yaor-center`, `yaor-settings`) ont conservé leur interface. Le centre de
+contrôle a gagné une 5e tuile « Bluetooth », sa section et son dialogue
+d'appairage ; sa boucle d'événements se réveille désormais (`poll` sur le fd
+Wayland, cadence 150 ms) pour voir arriver les demandes de l'agent.
 
 ### J5 — Audio : PipeWire par application/périphérique
 
