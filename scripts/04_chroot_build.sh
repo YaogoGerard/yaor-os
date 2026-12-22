@@ -1157,8 +1157,13 @@ phase_NetworkManager() {
     #     (BOOLEAN — pas « disabled »), -Dvapi=false (COMBO auto/true/false),
     #     -Ddocs=false (BOOLEAN) : outils de build/tests/docs hors image ;
     #   -Dselinux=false, -Dovs=false, -Dnmtui=false : fonctions hors image
-    #     (nmtui exigerait libnewt, absent).
-    run chroot_run "rm -rf '$d/build' && cd '$d' && meson setup build --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dtests=no -Ddocs=false -Dintrospection=false -Dvapi=false -Dcrypto=null -Dlibpsl=false -Dteamdctl=false -Dselinux=false -Dovs=false -Dnmtui=false"
+    #     (nmtui exigerait libnewt, absent) ;
+    #   -Dclat=false : CLAT (transition IPv6) exige libbpf >= 1.3 (absent) ;
+    #   -Dlibaudit=no : le support audit (combo, défaut « yes ») exige libaudit
+    #     (absent).
+    # Les asserts restants de meson.build sont satisfaits (systemd/libsystemd/
+    # dbus/libndp/glib/polkit trouvés) ou désactivés par les options ci-dessus.
+    run chroot_run "rm -rf '$d/build' && cd '$d' && meson setup build --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dtests=no -Ddocs=false -Dintrospection=false -Dvapi=false -Dcrypto=null -Dlibpsl=false -Dteamdctl=false -Dselinux=false -Dovs=false -Dnmtui=false -Dclat=false -Dlibaudit=no"
     log "compilation NetworkManager"
     run chroot_run "cd '$d' && ninja -C build"
     log "installation NetworkManager"
