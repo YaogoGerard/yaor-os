@@ -167,3 +167,4 @@ base	wpa_supplicant	2.12.2	https://w1.fi/releases/wpa_supplicant-2.12.2.tar.gz	6
 base	NetworkManager	1.58.1	https://gitlab.freedesktop.org/NetworkManager/NetworkManager/-/releases/1.58.1/downloads/NetworkManager-1.58.1.tar.xz	262864cfd198123d3e5dbe91937441b97ee9059d6d712e1a5bfbb1c54668d14d	
 base	bluez	5.88	https://www.kernel.org/pub/linux/bluetooth/bluez-5.88.tar.xz	6952c39eb5f8b0ee712cc50ab3bcff03be17c410dd97ca640f4849d9a1653ba3	
 base	wireguard-tools	1.0.20260223	https://git.zx2c4.com/wireguard-tools/snapshot/wireguard-tools-1.0.20260223.tar.xz	af459827b80bfd31b83b08077f4b5843acb7d18ad9a33a2ef532d3090f291fbf	
+base	libndp	1.9	https://github.com/jpirko/libndp/archive/refs/tags/v1.9.tar.gz	e564f5914a6b1b799c3afa64c258824a801c1b79a29e2fe6525b682249c65261	libndp-1.9.tar.gz

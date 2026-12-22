@@ -97,11 +97,14 @@ ALL_PHASES=(
     # Suite des sessions (ADR-014) : D-Bus (sur expat, lié à libsystemd),
     # shadow (comptes et /etc/shadow) et sudo-rs (élévation, lié à libpam).
     dbus shadow sudo-rs
-    # Réseau (ADR-013, ADR-020) : iwd (Wi-Fi, couche 2 seule) s'appuie sur
-    # libreadline pour « iwctl » et détecte D-Bus et systemd via leurs fichiers
-    # pkg-config (dbus-1, systemd) — donc après la phase systemd. linux-firmware
-    # fournit les microprogrammes des pilotes activés dans le noyau.
-    readline iwd linux-firmware
+    # Réseau (ADR-013 → J4, ADR-036) : libnl (netlink — requis par
+    # NetworkManager et wpa_supplicant), libndp (Neighbor Discovery — dépendance
+    # dure de NM), wpa_supplicant (backend Wi-Fi de NM, D2), wireguard-tools
+    # (wg/wg-quick, D5) — après openssl/readline/dbus. iwd est RETIRÉ :
+    # NetworkManager devient le gestionnaire réseau unique (remplace networkd +
+    # iwd ; un seul démon, REQ-SW-024 — ADR-036 D1). linux-firmware fournit les
+    # microprogrammes des pilotes du noyau.
+    readline libnl libndp wpa_supplicant wireguard-tools linux-firmware
     # Lot stockage (1/3) : socle GLib et moteurs requis par polkit, libblockdev
     # et udisks. gettext fournit les outils (msgfmt) qu'ils exigent.
     gettext libffi glib libgudev duktape
@@ -137,6 +140,11 @@ ALL_PHASES=(
     libbytesize
     libblockdev
     udisks
+    # Réseau J4 (ADR-036) : NetworkManager (gestionnaire réseau unique, D1) et
+    # bluez (Bluetooth, D6) — après glib/polkit/json-c/libudev (leurs dépendances,
+    # bâties plus haut), avant la pile graphique. iwd/networkd sont retirés
+    # (configure-system désactive leurs unités ; ADR-036 D1).
+    NetworkManager bluez
     # Pile graphique v0.3 (ADR-024) : génération Python (mako) et lua (scripts
     # WirePlumber), audio (alsa-lib avant pipewire), entrée (mtdev + libevdev
     # avant libinput), puis DRM/Wayland avant mesa ; wireplumber clôt l'audio.
@@ -991,6 +999,140 @@ phase_linux_firmware() {
     # Ethernet Realtek « rtl_nic », les plus répandus sur les cartes grand
     # public. Le répertoire est reconstruit de zéro (phase ré-entrantible).
     run chroot_run "cd '$d' && rm -rf /lib/firmware && mkdir -p /lib/firmware && cp -a --no-preserve=ownership rtl_nic /lib/firmware/"
+}
+
+# --- Réseau J4 (ADR-036) : libnl, wpa_supplicant, wireguard-tools -----------
+# NetworkManager et bluez sont bâtis plus bas (après glib/polkit/json-c, dont
+# ils dépendent) ; ces trois-ci n'exigent que openssl/readline/dbus (déjà en
+# place) et précèdent donc la pile graphique.
+
+# libnl : netlink côté utilisateur (routage, genl, nf-accel) — requis par
+# NetworkManager et wpa_supplicant (pilote nl80211). Autotools, bibliothèques
+# partagées seules (pas destatique).
+phase_libnl() {
+    require_archive libnl
+    local d; d="$(ci_work libnl)"
+    log "configure libnl"
+    run chroot_run "cd '$d' && ./configure --prefix=/usr --libdir=/usr/lib --disable-static"
+    log "compilation libnl"
+    run chroot_run "cd '$d' && make -j$JOBS"
+    log "installation libnl"
+    run chroot_run "cd '$d' && make install"
+}
+
+# libndp : Neighbor Discovery Protocol (IPv6) — dépendance DURE de
+# NetworkManager (meson.build l.291, sans option pour la désactiver).
+# Bibliothèque C autonome (netlink brut, pas de libnl) ; autotools.
+phase_libndp() {
+    require_archive libndp
+    local d; d="$(ci_work libndp)"
+    log "configure libndp"
+    run chroot_run "cd '$d' && ./configure --prefix=/usr --libdir=/usr/lib --disable-static"
+    log "compilation libndp"
+    run chroot_run "cd '$d' && make -j$JOBS"
+    log "installation libndp"
+    run chroot_run "cd '$d' && make install"
+}
+
+# wpa_supplicant : backend Wi-Fi de NetworkManager (ADR-036 D2). Build par
+# fichier .config (pas d'autotools/meson) : on active nl80211 + libnl3, TLS
+# OpenSSL (vendored), et l'interface de contrôle D-Bus (NEW + introspection)
+# que NetworkManager utilise. wpa_cli (readline) en bonus.
+phase_wpa_supplicant() {
+    require_archive wpa_supplicant
+    local d; d="$(ci_work wpa_supplicant)"
+    log "configure wpa_supplicant (.config)"
+    # .config minimal pour NM : pilote nl80211, libnl 3, TLS OpenSSL, contrôle
+    # D-Bus. Les options non listées prennent leur valeur par défaut.
+    run chroot_run "cd '$d/wpa_supplicant' && cat > .config <<'WEOF'
+CONFIG_DRIVER_NL80211=y
+CONFIG_LIBNL32=y
+CONFIG_TLS=openssl
+CONFIG_CTRL_IFACE_DBUS_NEW=y
+CONFIG_CTRL_IFACE_DBUS_INTROSPECTION=y
+CONFIG_IEEE80211W=y
+CONFIG_PEERKEY=y
+CONFIG_BGWS_SCAN=y
+CONFIG_SMART_CARD=n
+CONFIG_AP=n
+CONFIG_WPS2=y
+CONFIG_P2P=n
+CONFIG_FST_TEST=n
+WEOF"
+    log "compilation wpa_supplicant"
+    # Cible par défaut : wpa_supplicant + wpa_cli (+ wpa_passphrase). Les
+    # outils de test (eapol_test, serveur radius) ne sont pas construits par
+    # défaut sans les CONFIG correspondantes.
+    run chroot_run "cd '$d/wpa_supplicant' && make -j$JOBS"
+    log "installation wpa_supplicant"
+    run chroot_run "cd '$d/wpa_supplicant' && make install BINDIR=/usr/bin LIBDIR=/usr/lib INCDIR=/usr/include MANDIR=/usr/share/man"
+}
+
+# wireguard-tools : wg(8) + wg-quick(8) (ADR-036 D5). Makefile simple ;
+# l'unité systemd wg-quick@.service est fournie par le tarball.
+phase_wireguard_tools() {
+    require_archive wireguard-tools
+    local d; d="$(ci_work wireguard-tools)"
+    log "compilation wireguard-tools"
+    run chroot_run "cd '$d' && make -j$JOBS"
+    log "installation wireguard-tools"
+    run chroot_run "cd '$d' && make install PREFIX=/usr BINDIR=/usr/bin MANDIR=/usr/share/man SYSTEMUNITDIR=/usr/lib/systemd/system"
+}
+
+# --- Réseau J4 (ADR-036) : NetworkManager, bluez ----------------------------
+# Bâtis APRÈS glib/polkit/json-c (dépendances) — voir ALL_PHASES. Meson en
+# « auto-features » : chaque fonctionnalité se active si sa dépendance est
+# présente, se coupe sinon — on ne force que tests/docs/introspection (hors
+# image). Les dépendances en place : glib, dbus, libnl, libudev/gudev, polkit,
+# libuuid, readline, curl, openssl. Si meson réclame une dépendance dure
+# manquante (jansson/libndp/libpsl/dbus-glib/nss…), elle sera vendorée (même
+# flux épinglé) ou la fonctionnalité coupée — itération de build.
+
+# NetworkManager : gestionnaire réseau unique (ADR-036 D1). Backend Wi-Fi
+# wpa_supplicant (D2) ; DNS via systemd-resolved (conservé) ; secrets Wi-Fi en
+# system-connections (D3) ; plugin VPN WireGuard (D5, via wg + module noyau).
+phase_networkmanager() {
+    require_archive NetworkManager
+    local d; d="$(ci_work NetworkManager)"
+    log "configure NetworkManager (meson)"
+    # Options J4 (ADR-036) — dépendances DURES de NM 1.58 : uuid, libudev,
+    # dbus-1, libndp (vendoré), gio-unix/gmodule (glib), polkit-gobject — toutes
+    # en place. Les optionnelles hors image sont coupées :
+    #   -Dcrypto=null : pas de nss/gnutls (seul EAP-TLS/certificats en aurait
+    #     besoin — hors périmètre J4 ; le WPA-PSK est haché par wpa_supplicant/
+    #     OpenSSL, Ethernet et WireGuard n'exigent pas de crypto NM) ;
+    #   -Dlibpsl=false, -Dteamdctl=false : dépendances hors image, fonctions
+    #     non utilisées (teamdctl exigerait jansson + libteamdctl) ;
+    #   -Dtests/-Ddocs/-Dintrospection/-Dvapi : hors image.
+    run chroot_run "rm -rf '$d/build' && cd '$d' && meson setup build --prefix=/usr --libdir=/usr/lib --buildtype=release --wrap-mode=nodownload -Dtests=false -Ddocs=false -Dintrospection=disabled -Dvapi=disabled -Dcrypto=null -Dlibpsl=false -Dteamdctl=false"
+    log "compilation NetworkManager"
+    run chroot_run "cd '$d' && ninja -C build"
+    log "installation NetworkManager"
+    run chroot_run "cd '$d' && ninja -C build install"
+    # Repertoire des connexions système (PSK Wi-Fi, D3) + configuration NM.
+    run chroot_run "install -d -m 0755 /etc/NetworkManager/system-connections /var/lib/NetworkManager"
+}
+
+# bluez : bluetoothd + outils (bluetoothctl, hciconfig) — API D-Bus org.bluez
+# (ADR-036 D6). Les profils audio (A2DP/HSP/HFP) relèvent de J5. meson auto-
+# features ; dépendances en place : glib, dbus, libudev, libcap, readline,
+# json-c. L'adaptateur virtuel noyau (CONFIG_BT_HCIVHCI) permet la QA sans
+# matériel.
+phase_bluez() {
+    require_archive bluez
+    local d; d="$(ci_work bluez)"
+    log "configure bluez (autotools)"
+    # AUTOTOOLS (configure.ac), pas meson. ell est EMBARQUE dans le tarball
+    # (ell/) — --enable-external-ell reste off ; il n'est même pas exigé tant
+    # que btpclient/mesh sont désactivés (défaut). readline (client
+    # bluetoothctl/hciconfig) est en place. ALSA/phonebook (libical) :
+    # conditionnels, coupés si absents — l'audio Bluetooth (A2DP/HSP/HFP) est
+    # du lot J5 (ADR-036 D6).
+    run chroot_run "cd '$d' && ./configure --prefix=/usr --libdir=/usr/lib --localstatedir=/var --with-udevdir=/usr/lib/udev --with-systemdsystemunitdir=/usr/lib/systemd/system --with-dbusconfdir=/etc/dbus-1/system.d"
+    log "compilation bluez"
+    run chroot_run "cd '$d' && make -j$JOBS"
+    log "installation bluez"
+    run chroot_run "cd '$d' && make install"
 }
 
 # === Lot stockage (1/3) : socle GLib et moteurs ============================
@@ -2346,11 +2488,19 @@ phase_configure_system() {
     # racine live qui n'atteint pas graphical.target (cible de son [Install]).
     # Aucune activation au démarrage n'est requise.
 
-    section "Activation des services (réseau)"
-    # systemd-networkd et systemd-resolved portent [Install] (multi-user.target
-    # et sysinit.target) ; iwd aussi (multi-user.target). Seules ces unités
-    # s'activent donc par « systemctl enable ».
-    chroot_run "systemctl enable systemd-networkd systemd-resolved iwd"
+    section "Activation des services (réseau — J4, ADR-036)"
+    # NetworkManager devient le gestionnaire réseau UNIQUE (ADR-036 D1) : il
+    # remplace systemd-networkd (filaire) et iwd (Wi-Fi) — un seul démon réseau
+    # (REQ-SW-024). systemd-resolved est CONSERVÉ pour la résolution de noms
+    # (NM s'y intègre — voir plus bas). On désactive networkd + iwd, on active
+    # NetworkManager et bluetooth (D6). Les unités portent [Install]
+    # (multi-user.target) ; « systemctl enable » pose les liens dans le chroot.
+    chroot_run "systemctl disable systemd-networkd.service iwd.service 2>/dev/null || true"
+    chroot_run "systemctl enable NetworkManager.service bluetooth.service"
+    # Retrait d'iwd du rootfs INCRÉMENTAL : les fichiers d'une build antérieure
+    # (binaire, unité, profils) persistent — on les retire pour un image propre
+    # (ADR-036 D1). networkd reste (paquet systemd) mais son unité est désactivée.
+    chroot_run "rm -f /usr/bin/iwd /usr/lib/systemd/system/iwd.service; rm -rf /var/lib/iwd"
 
     section "Activation des services (mode installé)"
     # yaor-slot.service (essai/retour arrière, avant sysinit) et
@@ -2361,12 +2511,26 @@ phase_configure_system() {
     # seatd : siège KMS pour le compositor de validation (anvil v0.4, ADR-024).
     chroot_run "systemctl enable seatd.service"
 
-    section "Résolution de noms et profils Wi-Fi"
+    section "Résolution de noms (J4 — NetworkManager + systemd-resolved)"
     # systemd-resolved expose son résolveur local : /etc/resolv.conf doit y
-    # pointer (le fichier n'est fourni par aucun paquet).
+    # pointer (le fichier n'est fourni par aucun paquet). NetworkManager (ADR-036
+    # D1) utilisera resolved comme backend DNS (dns=systemd-resolved, posé plus
+    # bas dans /etc/NetworkManager/NetworkManager.conf).
     chroot_run "ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf"
-    # Profils Wi-Fi persistants d'iwd (l'unité les crée aussi à l'exécution).
-    chroot_run "mkdir -p -m 0700 /var/lib/iwd"
+    # Configuration NetworkManager : backend DNS resolved + secrets Wi-Fi en
+    # system-connections (D3 — pratique GNOME/KDE ; le rootfs live est éphémère,
+    # les PSK ne persistent que dans l'overlay de l'image installée).
+    run chroot_run "install -d /etc/NetworkManager && cat > /etc/NetworkManager/NetworkManager.conf <<'NMEOF'
+[main]
+dns=systemd-resolved
+# Les PSK Wi-Fi vivent dans system-connections (D3) ; pas de trousseau Secret
+# Service en J4 (incrément dédié — ADR-036 D3).
+[device]
+wifi.scan-rand-mac-address=no
+NMEOF"
+    # Les profils Wi-Fi d'iwd ne sont plus créés (iwd retiré, D1) ; les
+    # connexions NM (PSK Wi-Fi) vivent dans /etc/NetworkManager/system-connections
+    # (répertoire créé par phase_networkmanager).
 
     section "Activation des services (audio de session — ADR-024)"
     # Unités REPLACÉES : les unités en amont (socket-activation + sandbox
@@ -2732,6 +2896,22 @@ if [[ -f "$STAMP_DIR/ch7.configure-system" ]]; then
         rm -f "$STAMP_DIR/ch7.configure-system" \
               "$STAMP_DIR/ch8.initramfs" "$STAMP_DIR/ch9.iso"
         log "marqueurs invalidés : ch7.configure-system, ch8.initramfs, ch9.iso (cascade)"
+    fi
+fi
+
+# Invalidation du noyau : la modification de config/kernel-live.fragment
+# (options noyau — ex. J4/ADR-036 : WireGuard + Bluetooth) doit reconstruire le
+# noyau (phase kernel : mrproper + defconfig + fragment + olddefconfig + make).
+# Sans cette passe, ch7.kernel reste « déjà fait » et le nouveau fragment ne
+# serait jamais pris en compte. Le noyau (bzImage + modules) entre dans
+# l'initramfs et l'ISO : on lève aussi ch8/ch9.
+if [[ -f "$STAMP_DIR/ch7.kernel" && -f "$CONFIG_DIR/kernel-live.fragment" ]]; then
+    newer_frag="$(find "$CONFIG_DIR/kernel-live.fragment" -newer "$STAMP_DIR/ch7.kernel" -print -quit 2>/dev/null || true)"
+    if [[ -n "$newer_frag" ]]; then
+        log "config/kernel-live.fragment modifiée depuis le dernier build — noyau à reconstruire"
+        rm -f "$STAMP_DIR/ch7.kernel" \
+              "$STAMP_DIR/ch8.initramfs" "$STAMP_DIR/ch9.iso"
+        log "marqueurs invalidés : ch7.kernel, ch8.initramfs, ch9.iso (cascade)"
     fi
 fi
 
