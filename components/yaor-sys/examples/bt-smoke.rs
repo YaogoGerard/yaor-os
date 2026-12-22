@@ -29,6 +29,11 @@ fn main() {
                     if device.connected { "(connecté)" } else { "" }
                 );
             }
+            // agent d'appairage : enregistrement auprès de l'adaptateur
+            match yaor_sys::bt_agent_start() {
+                Some(_agent) => println!("bt_agent_start() -> agent enregistré"),
+                None => println!("bt_agent_start() -> None (bus/BlueZ/adaptateur)"),
+            }
             match yaor_sys::bt_set_discoverable(true) {
                 Ok(()) => println!("bt_set_discoverable(true) -> Ok"),
                 Err(e) => println!("bt_set_discoverable(true) -> Err : {e}"),

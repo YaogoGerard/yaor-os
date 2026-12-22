@@ -904,6 +904,31 @@ mod bluez {
         fn stop_discovery(&self) -> zbus::Result<()>;
     }
 
+    /// Gestion des agents d'appairage : BlueZ a déplacé l'enregistrement des
+    /// agents (anciens `Adapter1.RegisterAgent`) vers cette interface, à la
+    /// racine `/org/bluez`.
+    #[zbus::proxy(
+        interface = "org.bluez.AgentManager1",
+        default_service = "org.bluez",
+        default_path = "/org/bluez",
+        gen_async = false
+    )]
+    pub trait AgentManager {
+        /// Enregistre l'agent en déclarant sa capacité (`KeyboardDisplay` :
+        /// écran **et** clavier — code affiché à confirmer, ou épinglé à
+        /// saisir pour les appareils anciens).
+        fn register_agent(
+            &self,
+            agent: &zbus::zvariant::ObjectPath<'_>,
+            capability: &str,
+        ) -> zbus::Result<()>;
+
+        fn unregister_agent(&self, agent: &zbus::zvariant::ObjectPath<'_>) -> zbus::Result<()>;
+
+        /// Fait de l'agent celui qui traite les autorisations de service.
+        fn request_default_agent(&self, agent: &zbus::zvariant::ObjectPath<'_>) -> zbus::Result<()>;
+    }
+
     #[zbus::proxy(
         interface = "org.bluez.Device1",
         default_service = "org.bluez",
@@ -1112,6 +1137,218 @@ impl BtBackend for Bluez {
         };
         dev.remove().map_err(dbus_error)
     }
+}
+
+/// Chemin D-Bus de l'adaptateur Bluetooth (`/org/bluez/hci0`) — `None` s'il
+/// n'y a pas d'adaptateur. Sert aux clients qui pilotent BlueZ directement
+/// (agent d'appairage).
+pub fn bt_adapter_path() -> Option<String> {
+    let conn = bus().ok()?;
+    bluez_adapter_path(conn).ok()
+}
+
+// --- agent d'appairage Bluetooth (org.bluez.Agent1) -------------------------------
+
+/// Chemin D-Bus de l'agent exporté par YAOR.
+pub const BT_AGENT_PATH: &str = "/yaor/bluetooth/agent";
+
+/// Délai maximum d'une demande sans réponse de l'utilisateur : on refuse
+/// plutôt que d'accepter d'office (pas d'appairage automatique).
+const AGENT_DELAI: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Demande d'appairage adressée à l'interface (carte du centre de contrôle).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BtRequest {
+    /// Code à afficher puis à confirmer (association numérique).
+    Display { device: String, passkey: u32 },
+    /// BlueZ demande la confirmation de l'utilisateur.
+    Confirm { device: String, passkey: u32 },
+    /// Code épinglé à saisir sur l'appareil distant (associations anciennes).
+    Pin { device: String, pin: String },
+    /// L'appareil a annulé la procédure : plus de réponse attendue.
+    Cancel { device: String },
+}
+
+/// Réponse de l'utilisateur à une demande d'appairage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BtDecision {
+    Confirm,
+    Refuse,
+}
+
+/// Code épinglé de six chiffres : `/dev/urandom`, sinon horloge et pid.
+fn pin_code() -> String {
+    use std::io::Read as _;
+    let mut bytes = [0u8; 4];
+    let random = std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut bytes))
+        .is_ok();
+    if !random {
+        let mut x = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+            ^ ((std::process::id() as u128) << 64);
+        for byte in bytes.iter_mut() {
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            *byte = (x >> 33) as u8;
+        }
+    }
+    format!("{:06}", u32::from_be_bytes(bytes) % 1_000_000)
+}
+
+/// Objet D-Bus de l'agent. Il vit sur sa **propre** connexion D-Bus : ses
+/// rappels (qui attendent l'utilisateur) ne bloquent ni la lecture d'état,
+/// ni NetworkManager.
+struct BtAgentObject {
+    requests: std::sync::mpsc::Sender<BtRequest>,
+    /// Le récepteur mpsc n'est pas `Sync` : l'objet D-Bus est partagé entre
+    /// le fil de dispatch de zbus et l'appelant — d'où le verrou.
+    decisions: std::sync::Mutex<std::sync::mpsc::Receiver<BtDecision>>,
+}
+
+#[zbus::interface(name = "org.bluez.Agent1")]
+impl BtAgentObject {
+    /// Code affiché à l'écran : l'utilisateur le compare à celui montré par
+    /// l'appareil distant.
+    fn display_passkey(&mut self, device: &str, passkey: u32, _entered: u16) {
+        let _ = self
+            .requests
+            .send(BtRequest::Display { device: device.to_string(), passkey });
+    }
+
+    /// BlueZ demande confirmation : l'utilisateur valide le code affiché.
+    /// Sans réponse dans le délai, la demande est **refusée**.
+    fn request_confirmation(&mut self, device: &str, passkey: u32) -> zbus::fdo::Result<()> {
+        let _ = self
+            .requests
+            .send(BtRequest::Confirm { device: device.to_string(), passkey });
+        let reply = self
+            .decisions
+            .lock()
+            .expect("verrou des réponses")
+            .recv_timeout(AGENT_DELAI);
+        match reply {
+            Ok(BtDecision::Confirm) => Ok(()),
+            // refus explicite, expiration du délai ou fil parti : on refuse.
+            _ => Err(zbus::fdo::Error::Failed(
+                "appairage refusé par l'utilisateur".to_string(),
+            )),
+        }
+    }
+
+    /// Code épinglé à saisir sur l'appareil distant (associations anciennes).
+    fn request_pin_code(&mut self, device: &str) -> zbus::fdo::Result<String> {
+        let pin = pin_code();
+        let _ = self
+            .requests
+            .send(BtRequest::Pin { device: device.to_string(), pin: pin.clone() });
+        Ok(pin)
+    }
+
+    /// Autorisation d'un service (PAN, …) : acceptée et journalisée.
+    fn authorize_service(&mut self, device: &str, uuid: &str) {
+        eprintln!("yaor-sys : agent Bluetooth : service « {uuid} » demandé par {device}");
+    }
+
+    /// Autorisation ponctuelle : acceptée et journalisée.
+    fn request_authorization(&mut self, device: &str) {
+        eprintln!("yaor-sys : agent Bluetooth : autorisation demandée par {device}");
+    }
+
+    /// L'appareil a annulé la procédure.
+    fn cancel(&mut self, device: &str) {
+        let _ = self.requests.send(BtRequest::Cancel { device: device.to_string() });
+    }
+}
+
+/// Session d'agent : la connexion D-Bus **doit rester vivante** (elle tient
+/// le fil qui sert BlueZ) — à conserver tant que l'appairage doit marcher.
+pub struct BtAgentSession {
+    /// Connexion D-Bus de l'agent : **à conserver vivante** — elle tient le
+    /// fil qui sert BlueZ. La détruire (drop) tuerait l'agent.
+    #[allow(dead_code)]
+    connection: zbus::blocking::Connection,
+    requests: std::sync::mpsc::Receiver<BtRequest>,
+    decisions: std::sync::mpsc::Sender<BtDecision>,
+}
+
+impl BtAgentSession {
+    /// Demandes d'appairage reçues de BlueZ (l'interface les lit et redraw).
+    pub fn requests(&self) -> &std::sync::mpsc::Receiver<BtRequest> {
+        &self.requests
+    }
+
+    /// Canaux pour répondre à l'agent (plus d'une copie : l'interface peut
+    /// recevoir plusieurs demandes avant d'y répondre).
+    pub fn decisions(&self) -> std::sync::mpsc::Sender<BtDecision> {
+        self.decisions.clone()
+    }
+}
+
+/// Démarre l'agent d'appairage et l'enregistre auprès de l'adaptateur.
+///
+/// `None` si le bus, BlueZ ou l'adaptateur est injoignable : le Bluetooth
+/// reste gérable (radio, appareils déjà appairés), seul l'appairage d'un
+/// appareil inconnu devient indisponible — jamais d'acceptation automatique.
+pub fn bt_agent_start() -> Option<BtAgentSession> {
+    let (requests_tx, requests_rx) = std::sync::mpsc::channel();
+    let (decisions_tx, decisions_rx) = std::sync::mpsc::channel();
+    let object = BtAgentObject {
+        requests: requests_tx,
+        decisions: std::sync::Mutex::new(decisions_rx),
+    };
+    let connection = match zbus::blocking::connection::Builder::system() {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("yaor-sys : agent : builder système : {e}");
+            return None;
+        }
+    };
+    let connection = match connection.serve_at(BT_AGENT_PATH, object) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("yaor-sys : agent : serve_at : {e}");
+            return None;
+        }
+    };
+    let connection = match connection.build() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("yaor-sys : agent : build : {e}");
+            return None;
+        }
+    };
+    let managers = match bluez::AgentManagerProxy::new(&connection) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("yaor-sys : agent : org.bluez.AgentManager1 : {e}");
+            return None;
+        }
+    };
+    let path = match zbus::zvariant::ObjectPath::try_from(BT_AGENT_PATH) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("yaor-sys : agent : chemin {BT_AGENT_PATH} : {e}");
+            return None;
+        }
+    };
+    if let Err(e) = managers.register_agent(&path, "KeyboardDisplay") {
+        eprintln!("yaor-sys : agent : enregistrement refusé : {e}");
+        return None;
+    }
+    // Agent par défaut : c'est lui qui répond aux autorisations de service
+    // (PAN, …). Échec non bloquant — l'appairage reste possible.
+    if let Err(e) = managers.request_default_agent(&path) {
+        eprintln!("yaor-sys : agent : agent par défaut non acquis : {e}");
+    }
+    Some(BtAgentSession {
+        connection,
+        requests: requests_rx,
+        decisions: decisions_tx,
+    })
 }
 
 // --- volume (amixer) --------------------------------------------------------------
