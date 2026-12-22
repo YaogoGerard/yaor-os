@@ -1114,10 +1114,15 @@ WEOF"
 phase_wireguard_tools() {
     require_archive wireguard-tools
     local d; d="$(ci_work wireguard-tools)"
+    # PAS de Makefile racine dans ce snapshot cgit : le Makefile est dans
+    # src/. Il construit wg (outil C, UAPI WireGuard en ligne — pas
+    # d'en-têtes noyau externes) et installe wg + wg-quick (script bash) +
+    # les unités systemd (wg-quick@.service, wg-quick.target) + man +
+    # complétions bash. PREFIX vaut /usr par défaut.
     log "compilation wireguard-tools"
-    run chroot_run "cd '$d' && make -j$JOBS"
+    run chroot_run "cd '$d/src' && make -j$JOBS"
     log "installation wireguard-tools"
-    run chroot_run "cd '$d' && make install PREFIX=/usr BINDIR=/usr/bin MANDIR=/usr/share/man SYSTEMUNITDIR=/usr/lib/systemd/system"
+    run chroot_run "cd '$d/src' && make install PREFIX=/usr WITH_WGQUICK=yes WITH_SYSTEMDUNITS=yes"
 }
 
 # --- Réseau J4 (ADR-036) : NetworkManager, bluez ----------------------------
@@ -2537,7 +2542,12 @@ phase_configure_system() {
     # NetworkManager et bluetooth (D6). Les unités portent [Install]
     # (multi-user.target) ; « systemctl enable » pose les liens dans le chroot.
     chroot_run "systemctl disable systemd-networkd.service iwd.service 2>/dev/null || true"
-    chroot_run "systemctl enable NetworkManager.service bluetooth.service"
+    # NetworkManager porte [Install] (multi-user.target) : activation stricte.
+    # bluetooth.service n'a pas toujours de section [Install] (bluetoothd est
+    # aussi activationnable à la demande par D-Bus — org.freedesktop.BlueZ) :
+    # on l'active sans échec bloquant (l'activation D-Bus couvre le cas).
+    chroot_run "systemctl enable NetworkManager.service"
+    chroot_run "systemctl enable bluetooth.service 2>/dev/null || true"
     # Retrait d'iwd du rootfs INCRÉMENTAL : les fichiers d'une build antérieure
     # (binaire, unité, profils) persistent — on les retire pour un image propre
     # (ADR-036 D1). networkd reste (paquet systemd) mais son unité est désactivée.
